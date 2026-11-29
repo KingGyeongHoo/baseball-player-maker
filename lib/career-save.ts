@@ -1,3 +1,5 @@
+import {validProMaintenance} from './sim/pro-maintenance';
+import {restoreSchoolAwards} from './sim/school-awards';
 import {upgradeCareerHonors} from './sim/career-honor-upgrade';
 import {validProPitchWorkload} from './sim/pro-pitching-fatigue';
 import {validProTraining} from './sim/pro-training';
@@ -49,6 +51,7 @@ export function validateCareerState(value:unknown):asserts value is GameState {
     if(!p||typeof p.id!=="string"||ids.has(p.id)||!Number.isInteger(p.teamId)||p.teamId>=s.teams.length||p.teamId< -1||statKeys.some(k=>!Number.isFinite(p.stats?.[k])||p.stats[k]<1||p.stats[k]>100)||!p.trainingPolicy?.tickets||!validProTraining(p.trainingPolicy.proSeason)||!Array.isArray(p.career))throw new Error("선수·소속·능력 데이터가 손상됐습니다.");ids.add(p.id);
     if(p.throws!==undefined&&!["R","L"].includes(p.throws)||p.bats!==undefined&&!["R","L","B"].includes(p.bats))throw new Error("투구·타격 손 정보를 복원할 수 없습니다.");
     const assessments=p.professional?.assessments;
+    if(!validProMaintenance(p.proMaintenance))throw new Error('훈련·출전 유지 기록이 손상됐습니다.');
     if(!validInjuryData(p))throw new Error('부상 이력·회복 일정 데이터가 손상됐습니다.');
     if(p.offseasonShop!==undefined&&(p.id!==s.playerId||!p.professional||!validOffseasonShop(p.offseasonShop,s.calendar.seasonYear)))throw new Error('오프시즌 상점 기록을 복원할 수 없습니다.');
     const bonuses=p.professional?.awardBonuses;
@@ -161,7 +164,7 @@ export function serializeCareerSave(file:CareerSave){
 function validateCareerSave(file:CareerSave):CareerSave {
   if(file?.format!=="baseball-life"||file.version!==1)throw new Error("지원하지 않는 저장 형식입니다. 원본 파일은 유지됩니다.");
   validateCareerState(file.state);if(saveChecksum(JSON.stringify(file.state))!==file.checksum)throw new Error("저장 파일의 무결성 확인에 실패했습니다. 원본 파일은 유지됩니다.");
-  file.state=upgradeSchoolPositions(file.state);
+  file.state=restoreSchoolAwards(upgradeSchoolPositions(file.state));
   for(const p of file.state.players)migrateInjuryHistory(p,file.state.date);
   if(!file.state.matchProgress)settleInjuryRetirements(file.state);
   upgradeRawSeasonWar(file.state);

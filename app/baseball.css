@@ -4487,3 +4487,6 @@ tbody tr:last-child td {
 .national-wildcard-badge { display:inline-block; margin-left:6px; padding:3px 6px; border-radius:4px; background:#fff1ca; color:#886316; font-size:10px; font-weight:600; white-space:nowrap; }
 
 .stat-bar-row .equipment-value, .training-label>small.equipment-value { color: #dc2626; }
+
+.school-award-category { padding:16px 20px; }
+.school-award-mine { background:#fff4cf; }

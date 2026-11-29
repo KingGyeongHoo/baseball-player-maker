@@ -1,3 +1,4 @@
+import {schoolAwardBonus} from './school-awards';
 import { hash, overall, isPitcher, params, random, reputationScore, roleFor, roleScore, roles } from "./engine";
 import type { DraftPick, GameState, Player, Role,Position } from "./types";
 import {organizationMinimum} from "./pro-roster";
@@ -22,7 +23,7 @@ export function draftAssessment(p: Player,date=p.injuryHistory?.at(-1)?.updatedA
   const talent = p.talent[isPitcher(p.primaryRole) ? "pitching" : "batting"];
   const fit = params["draft.fit_role_weight"] * roleScore(p) + params["draft.fit_need_weight"] * 50;
   return params["draft.reputation_weight"] * (p.reputation ?? reputationScore(p) ?? 0)
-    + params["draft.talent_weight"] * talent / 10 * 100 + params["draft.fit_weight"] * fit-injuryRiskAssessment(p,date).interestPenalty;
+    + params["draft.talent_weight"] * talent / 10 * 100 + params["draft.fit_weight"] * fit-injuryRiskAssessment(p,date).interestPenalty+schoolAwardBonus(p);
 }
 export type DraftClubContext={roster:Player[];order?:number[]};
 function draftSlots(s: GameState,clubOrder?:number[]) {
@@ -62,6 +63,7 @@ function selectDraft(s: GameState, limit = Infinity,clubContext?:DraftClubContex
         const need=clubContext?Math.min(1,.35+demand(club,p.position)/Math.max(1,targets[club][p.position])):needs[club][role];
         const fit = params["draft.fit_role_weight"] * roleScore(p, role) + params["draft.fit_need_weight"] * need * 100;
         const components = {
+          ...(schoolAwardBonus(p)?{awards:schoolAwardBonus(p)}:{}),
           talent: params["draft.talent_weight"] * talent / 10 * 100,
           reputation: params["draft.reputation_weight"] * reputation,
           fit: params["draft.fit_weight"] * fit,

@@ -206,13 +206,22 @@ export function trainingLoad(recoveryStat:number,allocation:number|Policy,accumu
   const marker=weeklyDelta<=0?50+50*weeklyDelta/maxRecovery:50+50*weeklyDelta/maxAccumulation;
   return {used,maxTickets,maxRecovery,maxAccumulation,neutralTickets,neutralRatio,weeklyDelta,marker,loadRatio:used/maxTickets,...(effort??{})};
 }
-export function trainingFatigueDay(fatigue:number,recoveryStat:number,allocation:number|Policy,accumulationMultiplier=1,professional=false,seasonTrainingFatigue?:number) {
-  const delta=trainingLoad(recoveryStat,allocation,accumulationMultiplier).weeklyDelta/7;
+// Daily plan: raw tickets, independent of pitching/batting fatigue weights.
+export function proTrainingFatigue(stamina:number,recovery:number,allocation:number|Policy,multiplier=1) {
+  const used=typeof allocation==='number'?clamp(allocation,0,40):allocation.mode==='rest'?0:ticketsUsed(allocation);
+  const perTicket=3*(.9-.008*clamp(stamina)),recoveryPerTicket=clamp(recovery)/100;
+  const training=used*perTicket*multiplier,recovered=used*recoveryPerTicket;
+  return {used,perTicket,recoveryPerTicket,training,recovered,delta:training-recovered};
+}
+export function trainingFatigueDay(fatigue:number,recoveryStat:number,allocation:number|Policy,accumulationMultiplier=1,professional=false,stamina=50) {
   if(professional){
-    const afterTraining=clamp(fatigue+(seasonTrainingFatigue===undefined?Math.max(0,delta):Math.max(0,seasonTrainingFatigue)*accumulationMultiplier)),training=afterTraining-fatigue;
-    const recovered=Math.min(afterTraining,proDailyRecovery(recoveryStat));
-    return {end:afterTraining-recovered,training,recovered,peak:afterTraining};
+    const plan=proTrainingFatigue(stamina,recoveryStat,allocation,accumulationMultiplier);
+    const training=plan.training;
+    const recovered=Math.min(fatigue+training,plan.used?plan.recovered:proDailyRecovery(recoveryStat));
+    const end=clamp(fatigue+training-recovered);
+    return {end,training,recovered,peak:Math.max(fatigue,end)};
   }
+  const delta=trainingLoad(recoveryStat,allocation,accumulationMultiplier).weeklyDelta/7;
   const end=clamp(fatigue+delta),applied=end-fatigue;
   return {end,training:Math.max(0,applied),recovered:Math.max(0,-applied),peak:Math.max(fatigue,end)};
 }
@@ -220,9 +229,11 @@ export function fatigueForecast(player: Player, policy: Policy, date?:string) {
   const load=trainingLoad(equipmentStats(player).recovery,policy,conditioningMultiplier(player));
   const professional=player.careerMode==='pro'||!!player.professional;
   if(professional){
-    load.maxRecovery=proDailyRecovery(equipmentStats(player).recovery)*7;
-    load.weeklyDelta=Math.max(0,load.weeklyDelta)-load.maxRecovery;
-    load.maxAccumulation=Math.max(0,load.maxAccumulation-load.maxRecovery);
+    const stats=equipmentStats(player),plan=proTrainingFatigue(stats.stamina,stats.recovery,policy,conditioningMultiplier(player));
+    load.used=plan.used;
+    load.maxRecovery=Math.max(proDailyRecovery(stats.recovery),40*plan.recoveryPerTicket)*7;
+    load.weeklyDelta=(plan.used?plan.delta:-proDailyRecovery(stats.recovery))*7;
+    load.maxAccumulation=40*plan.perTicket*conditioningMultiplier(player)*7;
     load.marker=clamp(50+50*load.weeklyDelta/(load.weeklyDelta<=0?load.maxRecovery||1:load.maxAccumulation||1));
   }
   let end=player.fatigue,peak=end,weeklyTraining=0,recovered=0,forcedRest=player.forcedRest;
@@ -230,7 +241,7 @@ export function fatigueForecast(player: Player, policy: Policy, date?:string) {
     if(end>=params["fatigue.force_rest"])forcedRest=true;
     if(forcedRest&&end<params["fatigue.ready_return"])forcedRest=false;
     const allowed=date?injuryTrainingPolicy(player,policy,addDays(date,day)):policy;
-    const next=trainingFatigueDay(end,equipmentStats(player).recovery,forcedRest?0:allowed,conditioningMultiplier(player),professional);
+    const next=trainingFatigueDay(end,equipmentStats(player).recovery,forcedRest?0:allowed,conditioningMultiplier(player),professional,equipmentStats(player).stamina);
     end=next.end;weeklyTraining+=next.training;recovered+=next.recovered;peak=Math.max(peak,next.peak,end);
     if(end>=params["fatigue.force_rest"])forcedRest=true;
   }

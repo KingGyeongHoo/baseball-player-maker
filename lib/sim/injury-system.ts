@@ -2,14 +2,14 @@ import {random} from './engine';
 import {injuryBodies,injuryGrade,injuryRules as rules,type InjuryBody,type InjuryGrade,type RecoveryStage} from './injury-rules';
 import {ticketKeys,statKeys,type GameState,type Player,type Policy,type Stats,type Ticket} from './types';
 export type InjuryLoad={training:number;pitching:number;batting:number;fielding:number};
-export type InjuryExposure=InjuryLoad&{key:string;date:string;cause:'training'|'game'|'event'|'legacy';fatigue:number;trainingTickets?:Partial<Record<Ticket,number>>;recentLoad?:number};
+export type InjuryExposure=InjuryLoad&{key:string;date:string;cause:'training'|'game'|'event'|'legacy';fatigue:number;trainingTickets?:Partial<Record<Ticket,number>>;trainingFatigue?:number;recentLoad?:number};
 export type InjuryEpisode={
   id:string;key:string;date:string;season:number;body:InjuryBody;severity:InjuryGrade;cause:InjuryExposure['cause'];
   fatigue:number;load:InjuryLoad&{recent:number};requiredDays:number;treatmentUntil:string;unavailableUntil:string;adaptationUntil:string;
   returnedOn?:string;missedDays?:number;recurrence:boolean;previousId?:string;temporary:Partial<Stats>;permanent:Partial<Stats>;
   permanentApplied:boolean;state:RecoveryStage;retired:boolean;updatedAt:string;medicalReportRead?:boolean;
 };
-export type InjuryWorkload={date:string;load:number;keys:string[]}[];
+export type InjuryWorkload={date:string;load:number;keys:string[];trainingFatigue?:number}[];
 export type InjurySeasonAdjustment={days:number;penalty:number;reason:string};
 const clamp=(n:number,lo=0,hi=1)=>Math.max(lo,Math.min(hi,n));
 const add=(date:string,days:number)=>new Date(Date.parse(date)+days*86400000).toISOString().slice(0,10);
@@ -73,7 +73,7 @@ export function validInjuryData(p:Player){
     if(p.injury?.episodeId&&!ids.has(p.injury.episodeId))return false;
     if(p.injuryRetirement&&(!ids.has(p.injuryRetirement.episodeId)||!validDate(p.injuryRetirement.date)||typeof p.injuryRetirement.reason!=='string'||typeof p.injuryRetirement.handled!=='boolean'||!p.injuryHistory.some(row=>row.id===p.injuryRetirement!.episodeId&&row.requiredDays>365)))return false;
   }else if(p.injury?.episodeId||p.injuryRetirement)return false;
-  if(p.injuryWorkload!==undefined&&(!Array.isArray(p.injuryWorkload)||p.injuryWorkload.length>rules.recentDays||p.injuryWorkload.some(row=>!validDate(row.date)||!Number.isFinite(row.load)||row.load<0||!Array.isArray(row.keys)||row.keys.some(key=>typeof key!=='string')||new Set(row.keys).size!==row.keys.length)))return false;
+  if(p.injuryWorkload!==undefined&&(!Array.isArray(p.injuryWorkload)||p.injuryWorkload.length>rules.recentDays||p.injuryWorkload.some(row=>!validDate(row.date)||!Number.isFinite(row.load)||row.load<0||(row.trainingFatigue!==undefined&&(!Number.isFinite(row.trainingFatigue)||row.trainingFatigue<0))||!Array.isArray(row.keys)||row.keys.some(key=>typeof key!=='string')||new Set(row.keys).size!==row.keys.length)))return false;
   return !p.injury?.effects||modifiers(p.injury.effects);
 }
 export function injuryTrainingPolicy(p:Player,policy:Policy,date:string):Policy{
@@ -88,14 +88,19 @@ export function recentInjuryLoad(p:Player,date:string){
   for(const row of p.injuryWorkload??[])if(row.date<=date&&days(row.date,date)<rules.recentDays)load+=row.load;
   return load;
 }
+export const injuryRiskLevel=(probability:number)=>probability>=rules.veryHighRisk?'매우 높음':probability>=rules.highRisk?'높음':probability>=rules.cautionRisk?'주의':'낮음';
 export function injuryRiskEstimate(p:Player,exposure:InjuryExposure){
   const load=Math.min(rules.maxExposure,total(exposure)),fatigue=clamp(exposure.fatigue/100);
   const recent=recentInjuryLoad(p,exposure.date),repeat=(p.injuryHistory??[]).filter(row=>days(row.date,exposure.date)<=rules.historyDays).length;
   const stage=injuryView(p,exposure.date).stage;
   const baseline=exposure.cause==='training'?rules.trainingBaseRisk:rules.gameBaseRisk;
   const recentMultiplier=Math.min(rules.maxRecentMultiplier,1+Math.max(0,recent/(rules.recentDays*rules.recentDailyReference)-1)*rules.recentRiskWeight);
-  const probability=clamp((baseline+rules.fatigueRisk*fatigue**rules.fatigueExponent)*load*recentMultiplier*(1+Math.min(rules.maxRepeatRisk,repeat*rules.repeatRisk))*(stage==='adaptation'?rules.adaptationRisk:1),0,rules.maxRisk);
-  return {probability,recent,load,level:probability>=rules.veryHighRisk?'매우 높음':probability>=rules.highRisk?'높음':probability>=rules.cautionRisk?'주의':'낮음'};
+  const proTraining=exposure.cause==='training'&&(p.careerMode==='pro'||!!p.professional);
+  const trainingFatigue=proTraining?(p.injuryWorkload??[]).filter(row=>row.date<=exposure.date&&days(row.date,exposure.date)<rules.trainingFatigueDays).reduce((sum,row)=>sum+(row.trainingFatigue??0),Math.max(0,exposure.trainingFatigue??0)):0;
+  // Keep cumulative training strain even when the visible fatigue meter caps at 100.
+  const overloadRisk=proTraining&&load>0?rules.trainingFatigueRisk*(trainingFatigue/rules.trainingFatigueReference)**2:0;
+  const probability=clamp(((baseline+rules.fatigueRisk*fatigue**rules.fatigueExponent)*load+overloadRisk)*recentMultiplier*(1+Math.min(rules.maxRepeatRisk,repeat*rules.repeatRisk))*(stage==='adaptation'?rules.adaptationRisk:1),0,proTraining?rules.trainingMaxRisk:rules.maxRisk);
+  return {probability,recent,load,trainingFatigue,level:injuryRiskLevel(probability)};
 }
 export function injurySeverityWeights(fatigue:number){
   return Object.entries(rules.grades).map(([grade,rule],index)=>({grade:grade as InjuryGrade,weight:rule.weight*(1+index*rules.severityFatigue*clamp(fatigue/100)**rules.severityFatigueExponent)}));
@@ -136,6 +141,7 @@ export function assessInjuryExposure(s:GameState,p:Player,exposure:InjuryExposur
   if(day?.keys.includes(exposure.key))return;
   const risk=injuryRiskEstimate(p,exposure);
   if(!day){day={date:exposure.date,load:0,keys:[]};work.push(day);}day.keys.push(exposure.key);day.load+=total(exposure);
+  if(exposure.cause==='training'&&exposure.trainingFatigue!==undefined)day.trainingFatigue=(day.trainingFatigue??0)+Math.max(0,exposure.trainingFatigue);
   p.injuryWorkload=work.filter(row=>days(row.date,exposure.date)<rules.recentDays);
   if(random(s,'injury')>=risk.probability)return;
   return beginInjury(s,p,{...exposure,recentLoad:risk.recent},drawInjuryDuration(exposure.fatigue,()=>random(s,'injury')));

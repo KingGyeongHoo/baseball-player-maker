@@ -1,3 +1,4 @@
+import {SchoolPersonalAwards} from "./school-awards";
 import { useState } from "react";
 import {positionLabel} from "../../lib/sim/engine";
 import {handednessLabel} from "../../lib/player-handedness";
@@ -61,7 +62,7 @@ export default function SeasonRecords({ player, year, school, ended, mine, onMyR
     ...(showBatting?[["타율", rate(rates.average)], ["안타", total.batting.H], ["홈런", total.batting.HR]]:[]),
     ...(showPitching?dashboardRecordValues(total,true).slice(1):[]),
   ];
-  return <div className="season-records">
+  return <div className="season-records"><SchoolPersonalAwards player={player}/>
     <div className="section-intro">
       <div><span className="eyebrow">PLAYER CAREER RECORDS</span><h1>{player.name}의 연도별 기록</h1>
         <p>{school} · {positionLabel(player)} · {player.age??16+player.grade}세 · {handednessLabel(player)}</p></div>

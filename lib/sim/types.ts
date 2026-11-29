@@ -69,6 +69,8 @@ export type Injury = {
   penaltyRecoverDays: number;
 };
 export type Player = {
+  proMaintenance?: import('./pro-maintenance').ProMaintenanceHistory;
+  schoolAwards?: import('./school-awards').SchoolAward[];
   id: string;
   name: string;
   throws?: Hand;
@@ -225,7 +227,7 @@ export type DraftPick = {
   reputation: number;
   talent: number;
   fit: number;
-  components: { reputation: number; talent: number; fit: number;injury?:number };
+  components: { reputation: number; talent: number; fit: number;injury?:number;awards?:number };
   scoutingReport?: ScoutingReport;
 };
 export type ScoutingReport = {
@@ -359,6 +361,7 @@ export type MatchProgress = {
   stealPending?: boolean;
 };
 export type GameState = {
+  schoolAwardSeasons?: import('./school-awards').SchoolAwardSeason[];
   savedRetiredNumbers?:{saveId:string;club:number;number:number;playerId:string;playerName:string}[];
   proClubNamesVersion?:1|2;
   proEvents?:ProEventState;

@@ -10,6 +10,7 @@ export const injuryBodies:Record<InjuryBody,{name:string;stats:Stat[];restricted
 };
 export const injuryRules={
   version:1,gameBaseRisk:.0007,trainingBaseRisk:.0003,fatigueRisk:.007,fatigueExponent:3,maxRisk:.06,
+  trainingFatigueDays:7,trainingFatigueReference:100,trainingFatigueRisk:.05,trainingMaxRisk:.20,
   recentDays:28,recentDailyReference:.75,recentRiskWeight:.35,maxRecentMultiplier:2,
   trainingLoadScale:1,trainingBaseLoad:.25,trainingTicketReference:40,trainingBodyWeight:.3,pitchingLoadPerBatter:.045,battingLoadPerPA:.08,fieldingGameLoad:.6,
   maxExposure:3,rehabLoad:.2,rehabMaxTickets:1,adaptationRisk:1.8,repeatRisk:.12,maxRepeatRisk:.6,

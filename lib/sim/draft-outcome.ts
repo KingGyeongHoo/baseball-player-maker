@@ -1,3 +1,4 @@
+import {restoreSchoolAwards} from './school-awards';
 import { draftAssessment, draftClubs } from "./draft";
 import { getPlayer, hash } from "./engine";
 import { statKeys, type DevelopmentalOffer, type GameState } from "./types";
@@ -35,6 +36,7 @@ export function developmentalOffer(s: GameState): DevelopmentalOffer | null {
 }
 export function revealDraftResult(input: GameState): GameState {
   if (input.phase !== "ended" || input.careerMode) throw new Error("고교 드래프트가 끝난 뒤 결과를 확인할 수 있습니다.");
+  input=restoreSchoolAwards(input);
   if (input.draftOutcome?.revealed) return input;
   const s = structuredClone(input);
   s.draftOutcome = {revealed:true,offer:input.draftOutcome?.offer ?? developmentalOffer(input)};
