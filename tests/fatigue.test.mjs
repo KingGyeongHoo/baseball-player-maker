@@ -35,8 +35,9 @@ test('the conditioning indicator and forecast stop applying when a legacy activa
  const {createElement}=require('react'),{renderToStaticMarkup}=require('react-dom/server'),Editor=require('../.test-build/app/components/training-editor.js').default;
  const {player,policy}=fixture(20,50);player.professional={agedYear:2028};player.offseasonShop={spent:0,items:{},active:{id:'conditioning',year:2027}};
  const render=()=>renderToStaticMarkup(createElement(Editor,{player,policy,setPolicy(){}}));
- assert.ok(!render().includes('컨디셔닝 코치 적용중'));close(e.fatigueForecast(player,policy).maxAccumulation,75);
- player.offseasonShop.active.year=2028;assert.ok(render().includes('컨디셔닝 코치 적용중'));close(e.fatigueForecast(player,policy).maxAccumulation,37.5);
+ // 프로는 훈련 피로가 없고, 코치는 훈련으로 줄어든 회복분만 줄인다
+ assert.ok(!render().includes('컨디셔닝 코치 적용중'));const plain=e.fatigueForecast(player,policy).weeklyDelta;close(e.fatigueForecast(player,policy).maxAccumulation,0);
+ player.offseasonShop.active.year=2028;assert.ok(render().includes('컨디셔닝 코치 적용중'));assert.ok(e.fatigueForecast(player,policy).weeklyDelta<plain);
 });
 
 test('all eight fields independently accept 0-5 without an intensity budget',()=>{

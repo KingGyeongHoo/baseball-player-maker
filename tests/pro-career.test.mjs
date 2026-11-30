@@ -174,7 +174,9 @@ function recoveryWeek(input,policy){
 }
 test('pro recovery still applies daily to hitters and pitchers with zero allocation during scheduled games',()=>{
   for(const position of ['SS','SP']){const s=recoveryState(position),p=e.getPlayer(s),policy=e.defaultPolicy(p.primaryRole);for(const key of Object.keys(policy.tickets))policy.tickets[key]=0;
-    const next=recoveryWeek(s,policy),f=next.report.fatigue;assert.ok(f.recovered>59.9);assert.ok(e.getPlayer(next).fatigue<20);assert.ok(f.game>=0);assert.ok(Math.abs(next.report.fatigueAfter-(70+f.training+f.game+(f.events??0)-f.recovered))<1e-8);assert.deepEqual(e.getPlayer(next).trainingPolicy,policy);
+    const next=recoveryWeek(s,policy),f=next.report.fatigue;
+    // 투수는 회복력×0.4, 타자는 회복력×0.1에 무훈련 ×1.2를 매일 적용한다
+    if(position==='SP'){assert.ok(f.recovered>59.9);assert.ok(e.getPlayer(next).fatigue<20);}else{assert.ok(f.recovered>0);assert.ok(e.getPlayer(next).fatigue<70+f.game);}assert.ok(f.game>=0);assert.ok(Math.abs(next.report.fatigueAfter-(70+f.training+f.game+(f.events??0)-f.recovered))<1e-8);assert.deepEqual(e.getPlayer(next).trainingPolicy,policy);
   }
 });
 test('pro recovery forecast is training-only and actual game costs can outweigh a small recovery allocation',()=>{

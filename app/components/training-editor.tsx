@@ -1,5 +1,5 @@
 import {conditioningMultiplier,equipmentBonus,equipmentStats} from '../../lib/sim/offseason-shop';
-import { addDays, fatigueForecast, labels, policyForMode, proTrainingFatigue, ticketsUsed, validPolicy } from "../../lib/sim/engine";
+import { addDays, fatigueForecast, labels, policyForMode, proRecoversAsPitcher, proTrainingRecovery, ticketsUsed, validPolicy } from "../../lib/sim/engine";
 import { scoreText } from "../../lib/display";
 import PlayerTalents from './player-talents';
 import {injuryTrainingWeekPreview} from '../../lib/sim/injury-preview';
@@ -20,7 +20,7 @@ export default function TrainingEditor({player,policy,setPolicy,date,context,sho
   const professional=context?.careerMode==='pro'||player.careerMode==='pro'||!!player.professional;
   const risk=professional?injuryTrainingWeekPreview(player,policy,date??context?.date??'2028-01-01',context?.calendar.trainingDays):undefined;
   const used=policy.mode==="rest"?0:ticketsUsed(policy),forecast=fatigueForecast(player,policy,date),load=forecast,conditioning=conditioningMultiplier(player);
-  const ticketFatigue=proTrainingFatigue(equipmentStats(player).stamina,equipmentStats(player).recovery,policy,conditioning);
+  const proRecovery=proTrainingRecovery(equipmentStats(player).recovery,policy,conditioning,proRecoversAsPitcher(player));
   const training=used>0,previous=policy.mode==="rest"?policy.previousTraining:undefined;
   const update=(tickets:Policy["tickets"])=>setPolicy({...policy,mode:"normal",tickets});
   const tone=load.weeklyDelta<0?"recovery":load.weeklyDelta>0?"accumulation":"neutral";
@@ -32,7 +32,7 @@ export default function TrainingEditor({player,policy,setPolicy,date,context,sho
     <section className="ticket-summary training-load-summary" aria-label={professional?"훈련 부상 위험도":"훈련과 회복 균형"}>
       <div className="ticket-summary-main"><div className="ticket-remaining"><span>현재 배분</span><strong>{used}<small>개</small></strong></div><div className="ticket-allocation"><b>항목별 0~5</b><span>회복력 {scoreText(equipmentStats(player).recovery)}</span></div></div>
       <button className="ticket-reset" disabled={used===0} onClick={()=>update(Object.fromEntries(Object.keys(policy.tickets).map(k=>[k,0])) as Policy["tickets"])}>모두 0으로</button>
-      {risk?<div className="load-current" role="status" aria-live="polite"><strong>주간 훈련 부상 위험도 · {risk.level}</strong><span>1일 기준 · 티켓당 피로 +{(ticketFatigue.perTicket*conditioning).toFixed(2)} · 회복 −{ticketFatigue.recoveryPerTicket.toFixed(2)}</span></div>:<><div className={"load-current "+tone} role="status" aria-live="polite" aria-atomic="true"><strong>훈련 기준 · {deltaText(load.weeklyDelta)}</strong><span>훈련·회복만 반영 · 1주 기준</span></div>
+      {risk?<div className="load-current" role="status" aria-live="polite"><strong>주간 훈련 부상 위험도 · {risk.level}</strong><span>1일 회복 −{proRecovery.daily.toFixed(1)} · 기본 회복 ×{proRecovery.multiplier.toFixed(2)} · 훈련량이 많을수록 경기 피로 회복이 느려집니다</span></div>:<><div className={"load-current "+tone} role="status" aria-live="polite" aria-atomic="true"><strong>훈련 기준 · {deltaText(load.weeklyDelta)}</strong><span>훈련·회복만 반영 · 1주 기준</span></div>
       <div className="load-gauge">
         <div className="load-spectrum" role="meter" aria-label="훈련 피로와 회복 균형" aria-valuemin={0} aria-valuemax={100} aria-valuenow={load.marker} aria-valuetext={deltaText(load.weeklyDelta)} data-load-marker={load.marker}>
           <span className="load-neutral" aria-hidden="true"/><span className="load-marker" style={{left:load.marker+"%"}} aria-hidden="true"/>

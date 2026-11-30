@@ -5,8 +5,34 @@ export const proPitchingFatigueRules={
   minimumStarterStamina:50,starterLimit:80,relieverLimit:20,
   fatigueAt50:1.6,fatigueAt100:.4,continuationRatio:.3,recoveryPerPoint:.4,
 };
+// 프로 훈련은 피로를 직접 더하지 않고 하루 회복량 배율만 바꾼다.
+// 가중 훈련 부하 0%=×1.2, 25%=×1.0, 100%=×0.6 (구간별 선형)
+export const proFatigueRules={
+  batterRecoveryPerPoint:.1,restMultiplier:1.2,neutralLoad:.25,fullLoadMultiplier:.6,
+  // 균형 부하 초과분에 비례한 하루 훈련 부상 부담(풀 부하=5)
+  overloadBurden:5,
+  // 9이닝 기준 프로 타자 출전 피로(수비 위치별)
+  batterGame:{C:9,SS:7,CF:7,DH:4,other:6},
+  // 프로 타자는 피로 50부터 능력이 완만하게 하락한다(100에서 effective_min)
+  batterPenaltyStart:50,
+};
 export const proStarterEligible=(p:Player)=>equipmentStats(p).stamina>=proPitchingFatigueRules.minimumStarterStamina;
-export const proDailyRecovery=(recovery:number)=>Math.max(0,Math.min(100,recovery))*proPitchingFatigueRules.recoveryPerPoint;
+export const proDailyRecovery=(recovery:number,pitcher=true)=>Math.max(0,Math.min(100,recovery))*(pitcher?proPitchingFatigueRules.recoveryPerPoint:proFatigueRules.batterRecoveryPerPoint);
+export const proRecoveryMultiplier=(loadRatio:number,conditioning=1)=>{
+  const r=proFatigueRules,load=Math.max(0,Math.min(1,loadRatio));
+  const base=load<=r.neutralLoad?r.restMultiplier-(r.restMultiplier-1)*load/r.neutralLoad:1-(1-r.fullLoadMultiplier)*(load-r.neutralLoad)/(1-r.neutralLoad);
+  // 컨디셔닝 코치는 훈련으로 줄어든 회복분만 conditioning 비율로 줄인다
+  return base<1?1-(1-base)*conditioning:base;
+};
+export const proOverloadBurden=(loadRatio:number,conditioning=1)=>{
+  const r=proFatigueRules;
+  return Math.max(0,(Math.min(1,loadRatio)-r.neutralLoad)/(1-r.neutralLoad))*r.overloadBurden*conditioning;
+};
+export const proBatterGameFatigue=(fieldIndex:number)=>{
+  // fieldPositions 순서: C, SS, CF, 2B, 1B, 3B, LF, RF, DH
+  const g=proFatigueRules.batterGame;
+  return fieldIndex===0?g.C:fieldIndex===1?g.SS:fieldIndex===2?g.CF:fieldIndex===8?g.DH:g.other;
+};
 export const proPitcherCollapsed=(starter:boolean,runs:number,batters:number)=>runs>=(starter?4:2)&&batters>=(starter?12:5);
 export function proPitchFatigueRate(stamina:number,multiplier=1){
   const r=proPitchingFatigueRules,s=Math.max(0,Math.min(100,stamina));

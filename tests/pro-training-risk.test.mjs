@@ -3,35 +3,35 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url),e=require('../.test-build/lib/sim/engine.js'),preview=require('../.test-build/lib/sim/injury-preview.js');
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,`${a} != ${b}`);
-test('stamina and recovery have independent per-ticket endpoints',()=>{
- const half=e.proTrainingFatigue(50,50,20);close(half.training,30);close(half.recovered,10);close(half.delta,20);
- const full=e.proTrainingFatigue(100,100,20);close(full.training,6);close(full.recovered,20);close(full.delta,-14);
- close(e.proTrainingFatigue(75,75,20).delta,3);
- close(e.proTrainingFatigue(0,0,20).delta,54);
+test('training load scales daily recovery: 0%=x1.2, 25%=x1, 100%=x0.6',()=>{
+ const f=require('../.test-build/lib/sim/pro-pitching-fatigue.js');
+ close(f.proRecoveryMultiplier(0),1.2);close(f.proRecoveryMultiplier(.25),1);close(f.proRecoveryMultiplier(.625),.8);close(f.proRecoveryMultiplier(1),.6);
+ // 컨디셔닝 코치는 줄어든 회복분만 절반으로 줄이고 휴식 보너스는 그대로 둔다
+ close(f.proRecoveryMultiplier(1,.5),.8);close(f.proRecoveryMultiplier(0,.5),1.2);
+ close(f.proOverloadBurden(.25),0);close(f.proOverloadBurden(1),5);close(f.proOverloadBurden(1,.5),2.5);
+ close(f.proDailyRecovery(50),20);close(f.proDailyRecovery(50,false),5);
 });
-test('training fatigue accumulates, balances or recovers without changing game fatigue calculations',()=>{
- close(e.trainingFatigueDay(30,50,20,1,true,50).end,50);
- close(e.trainingFatigueDay(30,50,20,1,true,91.66666666666667).end,30);
- close(e.trainingFatigueDay(30,25,20,1,true,50).end,55);
- close(e.trainingFatigueDay(30,100,20,1,true,100).end,16);
- close(e.trainingFatigueDay(0,100,20,1,true,100).end,0);
- close(e.trainingFatigueDay(99,50,20,1,true,50).end,100);
- close(e.trainingFatigueDay(30,50,20,.5,true,50).end,35);
- assert.ok(e.trainingFatigueDay(30,50,0,1,true,50).end<30);
+test('professional training never adds fatigue; it slows recovery by role',()=>{
+ close(e.trainingFatigueDay(50,50,40,1,true,true).end,38);
+ close(e.trainingFatigueDay(50,50,40,1,true,false).end,47);
+ close(e.trainingFatigueDay(50,50,0,1,true,true).end,26);
+ close(e.trainingFatigueDay(50,50,10,1,true,false).end,45);
+ close(e.trainingFatigueDay(2,50,40,1,true,true).end,0);
+ for(const tickets of [0,10,20,40]){const day=e.trainingFatigueDay(30,0,tickets,1,true,true);close(day.training,0);close(day.end,30);}
+ close(e.trainingFatigueDay(30,50,40,1,true,true).burden,5);close(e.trainingFatigueDay(30,50,10,1,true,true).burden,0);
 });
-test('preview uses raw ticket allocation and the same fatigue calculation',()=>{
+test('preview uses weighted ticket load and keeps game fatigue independent of recovery',()=>{
  const p=e.previewPlayer('risk-tickets','훈련','SS');p.careerMode='pro';p.fatigue=30;p.injury=null;p.forcedRest=false;
  for(const key of Object.keys(p.stats))p.stats[key]=50;
  const policy=e.defaultPolicy(p.primaryRole);for(const key of Object.keys(policy.tickets))policy.tickets[key]=0;
  close(preview.injuryActionPreview(p,policy,'2028-05-01').training.probability,0);
- policy.tickets.contact=5;policy.tickets.power=5;
- close(preview.injuryActionPreview(p,policy,'2028-05-01').trainingFatigue,40);
+ for(const key of Object.keys(policy.tickets))policy.tickets[key]=5;
+ close(e.proTrainingRecovery(50,policy,1,false).loadRatio,1);
+ close(preview.injuryActionPreview(p,policy,'2028-05-01').trainingFatigue,30);
  const game=preview.injuryActionPreview(p,policy,'2028-05-01').gameFatigue;
+ assert.ok(game>30);
  p.stats.recovery=0;
- close(preview.injuryActionPreview(p,policy,'2028-05-01').trainingFatigue,45);
  close(preview.injuryActionPreview(p,policy,'2028-05-01').gameFatigue,game);
- policy.tickets.contact=0;policy.tickets.velocity=5;
- close(e.proTrainingFatigue(50,0,policy).training,15);
 });
 
 const fixture=()=>{
@@ -40,15 +40,14 @@ const fixture=()=>{
  const policy=e.defaultPolicy(p.primaryRole);for(const key of Object.keys(policy.tickets))policy.tickets[key]=5;
  return {p,policy};
 };
-test('weekly injury risk compounds daily risks as fatigue accumulates, preserving daily cost',()=>{
- const {p,policy}=fixture(),before=structuredClone(p);
- const dailyCost=e.proTrainingFatigue(49,55,policy);close(dailyCost.delta,38.96);close(dailyCost.delta*7,272.72);
+test('weekly injury risk compounds daily overload burden while fatigue only recovers',()=>{
+ const {p,policy}=fixture(),before=structuredClone(p);p.fatigue=60;before.fatigue=60;
  const week=preview.injuryTrainingWeekPreview(p,policy,'2028-05-01');
- close(week.daily[0].fatigue,38.96);close(week.daily[1].fatigue,77.92);
+ // 타자 회복력 55: 하루 5.5 × 0.6 = 3.3
+ close(week.daily[0].fatigue,56.7);close(week.daily[1].fatigue,53.4);
  assert.ok(week.daily[1].probability>week.daily[0].probability);
  close(week.probability,1-week.daily.reduce((survival,day)=>survival*(1-day.probability),1));
  assert.ok(week.probability>week.daily[0].probability);
- assert.ok(week.daily.some(day=>!day.training));
  for(const day of week.daily)if(!day.training)close(day.probability,0);
  assert.deepEqual(p,before);
 });
@@ -61,7 +60,7 @@ test('weekly preview respects training dates, rest and conditioning',()=>{
  const ordinary=preview.injuryTrainingWeekPreview(p,policy,date);
  p.professional={agedYear:2028};p.offseasonShop={spent:0,items:{},active:{id:'conditioning',year:2028}};
  const coached=preview.injuryTrainingWeekPreview(p,policy,date);
- close(coached.daily[0].fatigue,8.48);
+ close(coached.daily[0].fatigue,0);
  assert.ok(coached.probability<ordinary.probability);
 });
 test('actual risk includes uncapped seven-day training strain, while game risk stays separate',()=>{
@@ -78,7 +77,7 @@ test('actual risk includes uncapped seven-day training strain, while game risk s
  close(injury.injuryRiskEstimate(p,game).probability,gameRisk);
  p.injuryWorkload[0].trainingFatigue=116.88;p.injuryWorkload[0].date='2028-04-30';
  close(injury.injuryRiskEstimate(p,exposure).probability,first.probability);
- assert.ok(preview.injuryTrainingWeekPreview(fixture().p,fixture().policy,'2028-05-01').probability>.30);
+ assert.ok(preview.injuryTrainingWeekPreview(fixture().p,fixture().policy,'2028-05-01').probability>0);
 });
 test('live injury assessments retain training strain across saves and avoid duplicate recording',()=>{
  const injury=require('../.test-build/lib/sim/injury-system.js');

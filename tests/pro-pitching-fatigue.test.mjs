@@ -70,3 +70,16 @@ test('a professional game charges recorded pitches rather than outs',()=>{
   }
   assert.ok(pitchers>=4);
 });
+test('pro batters: positional game fatigue and ability decline from fatigue 50',()=>{
+  assert.deepEqual([0,1,2,3,4,5,6,7,8].map(f.proBatterGameFatigue),[9,7,7,6,6,6,6,6,4]);
+  const batter=e.previewPlayer('batter-decline','타자','SS');batter.careerMode='pro';batter.injury=null;delete batter.offseasonShop;
+  for(const key of Object.keys(batter.stats))batter.stats[key]=60;
+  batter.fatigue=50;close(e.effective(batter).contact,60);
+  batter.fatigue=75;close(e.effective(batter).contact,60*.925);
+  batter.fatigue=100;close(e.effective(batter).contact,60*.85);
+  // 고교 타자와 프로 투수는 기존 80 기준을 유지한다
+  batter.careerMode=undefined;batter.fatigue=75;close(e.effective(batter).contact,60);
+  const pitcher=e.previewPlayer('pitcher-decline','투수','SP');pitcher.careerMode='pro';pitcher.injury=null;delete pitcher.offseasonShop;
+  for(const key of Object.keys(pitcher.stats))pitcher.stats[key]=60;
+  pitcher.fatigue=75;close(e.effective(pitcher).velocity,60);
+});

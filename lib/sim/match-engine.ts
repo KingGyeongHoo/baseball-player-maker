@@ -19,7 +19,7 @@ import type {ProAppearance} from "./pro-event-types";
 import {packRecentBattingChange,packRecentPitchingChange,recentSample} from "./recent-records";
 import {finishGameRecords,pitcherEntered,recordLeadChange} from "./game-records";
 import {proBullpenPlan,proMatchParameters,proRecentTeamGames,proReliefPriority,proReliefReady} from './pro-balance';
-import {estimatedProPitches,finishProPitchingInning,proPitchFatigueRate,proPitchingFatigueRules,proPitchStint,proStarterEligible,proPitcherCollapsed} from './pro-pitching-fatigue';
+import {estimatedProPitches,proBatterGameFatigue,finishProPitchingInning,proPitchFatigueRate,proPitchingFatigueRules,proPitchStint,proStarterEligible,proPitcherCollapsed} from './pro-pitching-fatigue';
 import {farmPlayoffRoster,isFarmPostseason} from './pro-farm-postseason';
 import {stolenBaseAttempt} from './base-stealing';
 import {openFinalGameEvent} from './final-game-event';
@@ -280,7 +280,9 @@ export function simulateGame(s: GameState, game: Game, rosters: Player[][]): boo
   if(s.careerMode==="pro")game.proAppearanceComplete=!!m.proStarts;
   for (let side = 0; side < 2; side++) {
     const outs = m.sides[side].pitchers.reduce((sum, id) => sum + (game.boxScore[id]?.pitching.outs ?? 0), 0);
-    for (const id of m.sides[side].field.slice(0, 8)) { const p = player(id); p.fatigue = clamp(p.fatigue + params["fatigue.field_game"] * outs / 27 * accumulation(equipmentStats(p).stamina)*conditioningMultiplier(p,s.calendar.seasonYear)); }
+    // 프로 타자는 수비 위치별 출전 피로(지명타자 포함), 고교는 기존 야수 피로를 쓴다
+    const fielders = pro ? m.sides[side].field.slice(0, 9) : m.sides[side].field.slice(0, 8);
+    fielders.forEach((id, index) => { if (!id || pro && index === 8 && m.sides[side].pitchers.includes(id)) return; const p = player(id); p.fatigue = clamp(p.fatigue + (pro ? proBatterGameFatigue(index) : params["fatigue.field_game"]) * outs / 27 * accumulation(equipmentStats(p).stamina)*conditioningMultiplier(p,s.calendar.seasonYear)); });
   }
   for (const [id, record] of Object.entries(game.boxScore)) {
     if(s.careerMode==="pro"&&(record.batting.PA||record.pitching.BF||record.pitching.outs)){const p=player(id),side=m.sides.findIndex(row=>row.field.includes(id)||row.pitchers.includes(id));(game.proAppearances??={})[id]=m.proStarts?.[id]??{teamId:side===0?game.homeTeamId:game.awayTeamId,level:game.competitionId.startsWith("pro-playoffs-")?"postseason":game.competitionId==="pro-first"?"first":"second",position:p.position,startedField:false,startedPitching:false};}

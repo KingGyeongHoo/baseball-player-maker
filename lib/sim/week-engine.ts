@@ -11,7 +11,7 @@ import {nationalAway} from "./national-teams";
 import {proGameTeam} from "./pro-farm-roster";
 import { tryTrainingFocus } from "./training-focus";
 import { finishCompetitionDay, prepareCompetitions } from "./calendar";
-import { addDays, available, clamp, overall, draftPlayers, emptyRecord, emptyStats, getPlayer, mergeRecord, npcPolicy, params, promote, random, reputationScore, simulateGame, ticketsUsed, train, trainingEffort, trainingFatigueDay, updateReputation, validPolicy } from "./engine";
+import { addDays, available, clamp, overall, draftPlayers, emptyRecord, emptyStats, getPlayer, mergeRecord, npcPolicy, params, promote, random, reputationScore, simulateGame, ticketsUsed, train, trainingEffort, trainingFatigueDay, proRecoversAsPitcher, updateReputation, validPolicy } from "./engine";
 import { openScheduledEvent, planEventWeek, tryNationalEvent,tryWinterTrainingCenter } from "./event-system";
 import { joinPendingTransfer, recordTwoWayWeek, tryCareerOpportunity, twoWayQualified } from "./career-opportunities";
 import { statKeys, type GameState, type Player, type Policy, type Stance } from "./types";
@@ -215,13 +215,13 @@ export function advanceWeekInPlace(s: GameState, policy: Policy, stance: Stance)
           if(s.careerMode==="pro"&&!rehab)recordProRoleTraining(s,p);
         }
         const allocation=p.forcedRest||injured&&!rehab||p.trainingPolicy.mode==="rest"||!trainingCycle||allstarRest||p.id===s.playerId&&day.skipPlayerTraining?0:trainingPolicy;
-        const beforeFatigue=p.fatigue,fatigueDay=trainingFatigueDay(p.fatigue,fatigueRecoveryStats.get(p.id)??equipmentStats(p).recovery,s.careerMode==='pro'&&!trained?0:allocation,conditioningMultiplier(p),s.careerMode==='pro',equipmentStats(p).stamina);
+        const beforeFatigue=p.fatigue,fatigueDay=trainingFatigueDay(p.fatigue,fatigueRecoveryStats.get(p.id)??equipmentStats(p).recovery,s.careerMode==='pro'&&!trained?0:allocation,conditioningMultiplier(p),s.careerMode==='pro',proRecoversAsPitcher(p));
         p.fatigue=fatigueDay.end;
         if(p.id===s.playerId){day.fatigue.training+=fatigueDay.training;day.fatigue.recovered+=fatigueDay.recovered;day.fatigue.peak=Math.max(day.fatigue.peak,beforeFatigue,fatigueDay.peak,p.fatigue);day.fatigue.end=p.fatigue;}
         if (p.fatigue >= params["fatigue.force_rest"]) p.forcedRest = true;
         else if(p.forcedRest&&p.fatigue<params["fatigue.ready_return"])p.forcedRest=false;
         if(trained){const load=participation*(injuryRules.trainingBaseLoad+trainingEffort(trainingPolicy).equivalentTickets/injuryRules.trainingTicketReference)*injuryRules.trainingLoadScale;
-          const episode=assessInjuryExposure(s,p,{...emptyInjuryLoad(),key:`training:${date}`,date,cause:'training',fatigue:Math.max(beforeFatigue,fatigueDay.peak,p.fatigue),training:load,trainingFatigue:Math.max(0,fatigueDay.training-fatigueDay.recovered),trainingTickets:trainingPolicy.tickets});
+          const episode=assessInjuryExposure(s,p,{...emptyInjuryLoad(),key:`training:${date}`,date,cause:'training',fatigue:Math.max(beforeFatigue,fatigueDay.peak,p.fatigue),training:load,trainingFatigue:fatigueDay.burden*participation,trainingTickets:trainingPolicy.tickets});
           if(episode&&p.id===s.playerId)report.messages.push(`부상: ${injuryBodies[episode.body].name} ${injuryRules.grades[episode.severity].name} · 회복 필요 ${episode.requiredDays}일`);
         }
         if(s.careerMode==='pro'){

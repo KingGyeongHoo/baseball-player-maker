@@ -6,8 +6,7 @@ import { createSchool, recruitmentProfile, updateSchoolPrestige } from "./school
 import {createTalentCohort,talentFromRoll} from "./talent-generation";
 import {schoolPositionIntake} from './position-generation';
 import {assignSchoolPitchingRole} from './school-pitching-roles';
-import {proDailyRecovery,proStarterEligible,proPitchingFatigueRules} from './pro-pitching-fatigue';
-import {validProTraining} from './pro-training';
+import {proDailyRecovery,proFatigueRules,proOverloadBurden,proRecoveryMultiplier,proStarterEligible,proPitchingFatigueRules} from './pro-pitching-fatigue';
 import {talentBand,talentMultiplier} from './talent';
 import { draftPlayers as selectSchoolDraft } from "./draft";
 import { simulateGame } from "./match-engine";
@@ -64,6 +63,8 @@ export const roleLabel:(role:Role,mode?:Player["careerMode"])=>string=role=>role
 export const draftRoleLabel=(role:Role)=>role==="중간계투"||role==="마무리"?"불펜":role;
 export const positionName:(position:Position,mode?:Player["careerMode"])=>string=position=>positions[position];
 export const isPitcher = (role: Role) => ["선발", "중간계투", "마무리"].includes(role);
+// 프로 회복·피로 하락에서 투수 규칙을 쓰는 선수(겸업 포함)
+export const proRecoversAsPitcher = (p: Player) => !!p.twoWay || isPitcher(p.primaryRole);
 export const clamp = (x: number, lo = 0, hi = 100) => Math.min(hi, Math.max(lo, x));
 export const budget = (mode: Mode) => mode === "rest" ? 0 : ticketKeys.length * params["training.max_each"];
 export const emptyStats = () => Object.fromEntries(statKeys.map(k => [k, 0])) as Stats;
@@ -95,14 +96,13 @@ export function policyForMode(policy: Policy, mode: Mode): Policy {
   if (mode !== "rest") return { ...policy,mode, tickets: { ...(policy.mode === "rest" ? policy.previousTraining?.tickets ?? policy.tickets : policy.tickets) } };
   const previousTraining = policy.mode === "rest" ? policy.previousTraining : { mode: policy.mode, tickets: policy.tickets };
   return {
-    ...(policy.proSeason?{proSeason:{...policy.proSeason}}:{}),
     mode,
     tickets: Object.fromEntries(ticketKeys.map(key => [key, 0])) as Policy["tickets"],
     ...(previousTraining ? { previousTraining: { mode: previousTraining.mode, tickets: { ...previousTraining.tickets } } } : {}),
   };
 }
 export const ticketsUsed = (p: Policy) => Object.values(p.tickets).reduce((a, b) => a + b, 0);
-export const validPolicy = (p: Policy) => validProTraining(p.proSeason) && ["light", "normal", "hard", "rest"].includes(p.mode) && ticketKeys.every(k => Number.isInteger(p.tickets[k]) && p.tickets[k] >= 0 && p.tickets[k] <= params["training.max_each"]) && ticketsUsed(p) <= budget(p.mode);
+export const validPolicy = (p: Policy) => ["light", "normal", "hard", "rest"].includes(p.mode) && ticketKeys.every(k => Number.isInteger(p.tickets[k]) && p.tickets[k] >= 0 && p.tickets[k] <= params["training.max_each"]) && ticketsUsed(p) <= budget(p.mode);
 const defaultTicketSets: Record<Role, Partial<Record<Ticket, number>>> = {
     "코너 야수": {
       contact: 3,
@@ -206,42 +206,40 @@ export function trainingLoad(recoveryStat:number,allocation:number|Policy,accumu
   const marker=weeklyDelta<=0?50+50*weeklyDelta/maxRecovery:50+50*weeklyDelta/maxAccumulation;
   return {used,maxTickets,maxRecovery,maxAccumulation,neutralTickets,neutralRatio,weeklyDelta,marker,loadRatio:used/maxTickets,...(effort??{})};
 }
-// Daily plan: raw tickets, independent of pitching/batting fatigue weights.
-export function proTrainingFatigue(stamina:number,recovery:number,allocation:number|Policy,multiplier=1) {
-  const used=typeof allocation==='number'?clamp(allocation,0,40):allocation.mode==='rest'?0:ticketsUsed(allocation);
-  const perTicket=3*(.9-.008*clamp(stamina)),recoveryPerTicket=clamp(recovery)/100;
-  const training=used*perTicket*multiplier,recovered=used*recoveryPerTicket;
-  return {used,perTicket,recoveryPerTicket,training,recovered,delta:training-recovered};
+// 프로 하루 계획: 가중 훈련 부하(0~1)로 회복 배율과 훈련 부상 부담을 정한다.
+export function proTrainingRecovery(recovery:number,allocation:number|Policy,conditioning=1,pitcher=true) {
+  const loadRatio=typeof allocation==='number'?clamp(allocation,0,budget("normal"))/budget("normal"):(()=>{const e=trainingEffort(allocation);return e.weightedTickets/e.maxWeightedTickets;})();
+  const base=proDailyRecovery(recovery,pitcher),multiplier=proRecoveryMultiplier(loadRatio,conditioning);
+  return {loadRatio,base,multiplier,daily:base*multiplier,burden:proOverloadBurden(loadRatio,conditioning)};
 }
-export function trainingFatigueDay(fatigue:number,recoveryStat:number,allocation:number|Policy,accumulationMultiplier=1,professional=false,stamina=50) {
+export function trainingFatigueDay(fatigue:number,recoveryStat:number,allocation:number|Policy,accumulationMultiplier=1,professional=false,pitcher=true) {
   if(professional){
-    const plan=proTrainingFatigue(stamina,recoveryStat,allocation,accumulationMultiplier);
-    const training=plan.training;
-    const recovered=Math.min(fatigue+training,plan.used?plan.recovered:proDailyRecovery(recoveryStat));
-    const end=clamp(fatigue+training-recovered);
-    return {end,training,recovered,peak:Math.max(fatigue,end)};
+    const plan=proTrainingRecovery(recoveryStat,allocation,accumulationMultiplier,pitcher);
+    const recovered=Math.min(fatigue,plan.daily),end=clamp(fatigue-recovered);
+    return {end,training:0,recovered,peak:fatigue,burden:plan.burden};
   }
   const delta=trainingLoad(recoveryStat,allocation,accumulationMultiplier).weeklyDelta/7;
   const end=clamp(fatigue+delta),applied=end-fatigue;
-  return {end,training:Math.max(0,applied),recovered:Math.max(0,-applied),peak:Math.max(fatigue,end)};
+  return {end,training:Math.max(0,applied),recovered:Math.max(0,-applied),peak:Math.max(fatigue,end),burden:Math.max(0,applied)};
 }
 export function fatigueForecast(player: Player, policy: Policy, date?:string) {
   const load=trainingLoad(equipmentStats(player).recovery,policy,conditioningMultiplier(player));
   const professional=player.careerMode==='pro'||!!player.professional;
+  const pitcher=proRecoversAsPitcher(player);
   if(professional){
-    const stats=equipmentStats(player),plan=proTrainingFatigue(stats.stamina,stats.recovery,policy,conditioningMultiplier(player));
-    load.used=plan.used;
-    load.maxRecovery=Math.max(proDailyRecovery(stats.recovery),40*plan.recoveryPerTicket)*7;
-    load.weeklyDelta=(plan.used?plan.delta:-proDailyRecovery(stats.recovery))*7;
-    load.maxAccumulation=40*plan.perTicket*conditioningMultiplier(player)*7;
-    load.marker=clamp(50+50*load.weeklyDelta/(load.weeklyDelta<=0?load.maxRecovery||1:load.maxAccumulation||1));
+    // 프로는 훈련 피로가 없으므로 회복 쪽 값만 채운다
+    const plan=proTrainingRecovery(equipmentStats(player).recovery,policy,conditioningMultiplier(player),pitcher);
+    load.maxRecovery=plan.base*proFatigueRules.restMultiplier*7;
+    load.weeklyDelta=-plan.daily*7;
+    load.maxAccumulation=0;
+    load.marker=clamp(50+50*load.weeklyDelta/(load.maxRecovery||1));
   }
   let end=player.fatigue,peak=end,weeklyTraining=0,recovered=0,forcedRest=player.forcedRest;
   for(let day=0;day<7;day++){
     if(end>=params["fatigue.force_rest"])forcedRest=true;
     if(forcedRest&&end<params["fatigue.ready_return"])forcedRest=false;
     const allowed=date?injuryTrainingPolicy(player,policy,addDays(date,day)):policy;
-    const next=trainingFatigueDay(end,equipmentStats(player).recovery,forcedRest?0:allowed,conditioningMultiplier(player),professional,equipmentStats(player).stamina);
+    const next=trainingFatigueDay(end,equipmentStats(player).recovery,forcedRest?0:allowed,conditioningMultiplier(player),professional,pitcher);
     end=next.end;weeklyTraining+=next.training;recovered+=next.recovered;peak=Math.max(peak,next.peak,end);
     if(end>=params["fatigue.force_rest"])forcedRest=true;
   }
@@ -460,7 +458,9 @@ export function effective(p: Player, configuration:Record<string,number> = param
   const core: Stat[] = isPitcher(p.primaryRole) ? ["velocity", "control", "movement"] : ["contact", "power", "speed", "defense"];
   for (const k of core) s[k] -= penalty;
   for(const [key,value] of Object.entries(p.injury?.effects??{}))s[key as Stat]-=value!;
-  const f = p.fatigue < params["fatigue.high_start"] ? 1 : 1 - (1 - params["fatigue.effective_min"]) * (p.fatigue - params["fatigue.high_start"]) / (100 - params["fatigue.high_start"]);
+  // 프로 타자는 더 낮은 피로부터 완만하게 하락한다
+  const start = (p.careerMode === "pro" || !!p.professional) && !proRecoversAsPitcher(p) ? proFatigueRules.batterPenaltyStart : params["fatigue.high_start"];
+  const f = p.fatigue < start ? 1 : 1 - (1 - params["fatigue.effective_min"]) * (p.fatigue - start) / (100 - start);
   for (const k of statKeys) if (k !== "stamina" && k !== "recovery") s[k] = clamp(s[k] * f, 1, params["match.effective_max"]);
   return s;
 }

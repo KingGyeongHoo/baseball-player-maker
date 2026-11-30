@@ -17,7 +17,6 @@ export type PlayerHands = {throws:Hand;bats:Hand|"B"};
 export type Policy = {
   mode: Mode;
   tickets: Record<Ticket, number>;
-  proSeason?: {focus:Ticket;intensity:"recovery"|"normal"|"extra"};
   previousTraining?: {
     mode: Exclude<Mode, "rest">;
     tickets: Record<Ticket, number>;
