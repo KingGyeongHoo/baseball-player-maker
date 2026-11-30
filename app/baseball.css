@@ -4474,3 +4474,8 @@ tbody tr:last-child td {
 
 .school-award-category { padding:16px 20px; }
 .school-award-mine { background:#fff4cf; }
+/* 선수 이름 버튼을 다른 칸처럼 가운데 정렬된 일반 글자로 표시 */
+/* 세 부문 표의 열 너비를 같게 맞춘다 */
+.school-award-category table { table-layout:fixed; }
+.school-award-category td .text-button { display:inline-flex; font-size:inherit; color:var(--navy); font-weight:600; }
+.school-award-category td .text-button:hover { text-decoration:underline; }

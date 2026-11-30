@@ -33,7 +33,8 @@ export function assignSchoolPitchingRole(p:Player,entry=false){
   return applyPitchingPosition(p,entry||best.score>=current.score+schoolPitchingRoleRules.annualMinimumAdvantage?best.position:previous);
 }
 
-// 학교별 투수진을 한 번에 보고 선발 적성 상위 → 선발, 남은 투수 중 마무리 적성 상위 → 마무리, 나머지 → 중계.
+// 학교별 투수진을 한 번에 보고 선발 점수 상위 → 선발, 남은 투수 중 마무리 점수 상위 → 마무리, 나머지 → 중계.
+// 중계 점수와의 차이가 아닌 점수 자체로 비교해 전체 기량이 좋은 투수가 선발을 맡는다.
 // 재학생(entry=false, 2학년 이상)은 현재 보직 점수에 annualMinimumAdvantage를 더해 잦은 보직 변경을 막는다. 난수는 쓰지 않는다.
 export function assignSchoolTeamPitchingRoles(s:Pick<GameState,'players'>,entry=false){
   const rules=schoolPitchingRoleRules,reviews=new Map<string,SchoolPitchingReview>();
@@ -43,7 +44,7 @@ export function assignSchoolTeamPitchingRoles(s:Pick<GameState,'players'>,entry=
     const rows=staff.map(p=>{
       const current=currentPitchingPosition(p),bonus=!entry&&p.grade>=2?rules.annualMinimumAdvantage:0;
       const score=(position:PitchingPosition)=>roleScore(p,roleFor(position),position)+(position===current?bonus:0);
-      return {p,starter:score('SP')-score('RP'),closer:score('CP')-score('RP')};
+      return {p,starter:score('SP'),closer:score('CP')};
     });
     // 동점이면 id 순으로 고정
     const order=(key:'starter'|'closer')=>(a:typeof rows[number],b:typeof rows[number])=>b[key]-a[key]||(a.p.id<b.p.id?-1:a.p.id>b.p.id?1:0);

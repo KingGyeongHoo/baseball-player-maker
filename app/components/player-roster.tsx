@@ -282,7 +282,8 @@ function PlayerRoster({
             ? state.draftOutcome?.revealed
               ? state.draft
               : []
-            : draftProjection(state)
+            : // 예상 배지는 10라운드까지만 표시한다
+              draftProjection(state).filter((pick) => pick.round <= 10)
           : []
         ).map((pick) => [pick.playerId, pick]),
       ),
