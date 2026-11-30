@@ -3,22 +3,22 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url),e=require('../.test-build/lib/sim/engine.js'),preview=require('../.test-build/lib/sim/injury-preview.js');
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,`${a} != ${b}`);
-test('training load scales daily recovery: 0%=x1.2, 25%=x1, 100%=x0.6',()=>{
+test('training load scales daily recovery: 0%=x1.2, 25%=x1, 100%=x0.4',()=>{
  const f=require('../.test-build/lib/sim/pro-pitching-fatigue.js');
- close(f.proRecoveryMultiplier(0),1.2);close(f.proRecoveryMultiplier(.25),1);close(f.proRecoveryMultiplier(.625),.8);close(f.proRecoveryMultiplier(1),.6);
+ close(f.proRecoveryMultiplier(0),1.2);close(f.proRecoveryMultiplier(.25),1);close(f.proRecoveryMultiplier(.625),.7);close(f.proRecoveryMultiplier(1),.4);
  // 컨디셔닝 코치는 줄어든 회복분만 절반으로 줄이고 휴식 보너스는 그대로 둔다
- close(f.proRecoveryMultiplier(1,.5),.8);close(f.proRecoveryMultiplier(0,.5),1.2);
- close(f.proOverloadBurden(.25),0);close(f.proOverloadBurden(1),5);close(f.proOverloadBurden(1,.5),2.5);
+ close(f.proRecoveryMultiplier(1,.5),.7);close(f.proRecoveryMultiplier(0,.5),1.2);
+ close(f.proOverloadBurden(.25),0);close(f.proOverloadBurden(1),10);close(f.proOverloadBurden(1,.5),5);
  close(f.proDailyRecovery(50),20);close(f.proDailyRecovery(50,false),5);
 });
 test('professional training never adds fatigue; it slows recovery by role',()=>{
- close(e.trainingFatigueDay(50,50,40,1,true,true).end,38);
- close(e.trainingFatigueDay(50,50,40,1,true,false).end,47);
+ close(e.trainingFatigueDay(50,50,40,1,true,true).end,42);
+ close(e.trainingFatigueDay(50,50,40,1,true,false).end,48);
  close(e.trainingFatigueDay(50,50,0,1,true,true).end,26);
  close(e.trainingFatigueDay(50,50,10,1,true,false).end,45);
  close(e.trainingFatigueDay(2,50,40,1,true,true).end,0);
  for(const tickets of [0,10,20,40]){const day=e.trainingFatigueDay(30,0,tickets,1,true,true);close(day.training,0);close(day.end,30);}
- close(e.trainingFatigueDay(30,50,40,1,true,true).burden,5);close(e.trainingFatigueDay(30,50,10,1,true,true).burden,0);
+ close(e.trainingFatigueDay(30,50,40,1,true,true).burden,10);close(e.trainingFatigueDay(30,50,10,1,true,true).burden,0);
 });
 test('preview uses weighted ticket load and keeps game fatigue independent of recovery',()=>{
  const p=e.previewPlayer('risk-tickets','훈련','SS');p.careerMode='pro';p.fatigue=30;p.injury=null;p.forcedRest=false;
@@ -43,8 +43,8 @@ const fixture=()=>{
 test('weekly injury risk compounds daily overload burden while fatigue only recovers',()=>{
  const {p,policy}=fixture(),before=structuredClone(p);p.fatigue=60;before.fatigue=60;
  const week=preview.injuryTrainingWeekPreview(p,policy,'2028-05-01');
- // 타자 회복력 55: 하루 5.5 × 0.6 = 3.3
- close(week.daily[0].fatigue,56.7);close(week.daily[1].fatigue,53.4);
+ // 타자 회복력 55: 하루 5.5 × 0.4 = 2.2
+ close(week.daily[0].fatigue,57.8);close(week.daily[1].fatigue,55.6);
  assert.ok(week.daily[1].probability>week.daily[0].probability);
  close(week.probability,1-week.daily.reduce((survival,day)=>survival*(1-day.probability),1));
  assert.ok(week.probability>week.daily[0].probability);

@@ -6,11 +6,12 @@ export const proPitchingFatigueRules={
   fatigueAt50:1.6,fatigueAt100:.4,continuationRatio:.3,recoveryPerPoint:.4,
 };
 // 프로 훈련은 피로를 직접 더하지 않고 하루 회복량 배율만 바꾼다.
-// 가중 훈련 부하 0%=×1.2, 25%=×1.0, 100%=×0.6 (구간별 선형)
+// 가중 훈련 부하 0%=×1.2, 25%=×1.0, 100%=×0.4 (구간별 선형)
 export const proFatigueRules={
-  batterRecoveryPerPoint:.1,restMultiplier:1.2,neutralLoad:.25,fullLoadMultiplier:.6,
-  // 균형 부하 초과분에 비례한 하루 훈련 부상 부담(풀 부하=5)
-  overloadBurden:5,
+  batterRecoveryPerPoint:.1,restMultiplier:1.2,neutralLoad:.25,fullLoadMultiplier:.4,
+  // 균형 부하 초과분에 비례한 하루 훈련 부상 부담(풀 부하=10)
+  // 주간 위험: 항목당 3개 이하 낮음, 4개 보통, 5개 높음
+  overloadBurden:10,
   // 9이닝 기준 프로 타자 출전 피로(수비 위치별)
   batterGame:{C:9,SS:7,CF:7,DH:4,other:6},
   // 프로 타자는 피로 50부터 능력이 완만하게 하락한다(100에서 effective_min)
