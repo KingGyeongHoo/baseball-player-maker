@@ -194,3 +194,14 @@ test('two actual school rollovers generate the new ratios and leave surviving po
   for(const team of s.teams)assert.equal(s.players.filter(p=>p.teamId===team.id).length,30);
  }
 });
+test('school pitching staffs are filled by team quota: 5 SP, 2 CP, rest RP',()=>{
+  const s=e.createGame('school-pitching-quota','보직','SP');
+  const staffs=()=>s.teams.map(team=>{
+    const count={SP:0,RP:0,CP:0};
+    for(const p of s.players.filter(p=>p.teamId===team.id)){const pos=p.twoWay?.pitchingPosition??p.position;if(pos in count)count[pos]++;}
+    return count;
+  });
+  for(const count of staffs()){assert.equal(count.SP,5);assert.equal(count.CP,2);assert.ok(count.RP>=5);}
+  e.promote(s);
+  for(const count of staffs()){assert.equal(count.SP,5);assert.equal(count.CP,2);assert.ok(count.RP>=5);}
+});

@@ -5,7 +5,7 @@ import { seededPlayerName } from "./player-names";
 import { createSchool, recruitmentProfile, updateSchoolPrestige } from "./school-recruiting";
 import {createTalentCohort,talentFromRoll} from "./talent-generation";
 import {schoolPositionIntake} from './position-generation';
-import {assignSchoolPitchingRole} from './school-pitching-roles';
+import {assignSchoolPitchingRole,assignSchoolTeamPitchingRoles} from './school-pitching-roles';
 import {proDailyRecovery,proFatigueRules,proOverloadBurden,proRecoveryMultiplier,proStarterEligible,proPitchingFatigueRules} from './pro-pitching-fatigue';
 import {talentBand,talentMultiplier} from './talent';
 import { draftPlayers as selectSchoolDraft } from "./draft";
@@ -435,6 +435,7 @@ export function createGame(seed: string, name: string, position: Position, teamI
   for (let t = 0; t < params["world.teams"]; t++) {
     for (let g = 1; g <= 3; g++) for (let i = 0; i < params["world.grade_size"]; i++) s.players.push(makePlayer(s, t, g, i, 2027, intakes[g-1].get(t)![i],talents[g-1].get(`2027-${t}-${g}-${i}`)));
   }
+  assignSchoolTeamPitchingRoles(s,true);
   const p = s.players[teamId * params["world.grade_size"] * 3];
   p.name = name.trim();
   s.playerId = p.id;
@@ -646,7 +647,6 @@ export function updateReputation(s: GameState,cache?:RecentReputationCache) {
 export { draftBoard, draftPlayers, draftForecast, draftProjection, draftClubs,draftClubOrder } from "./draft";
 export function promote(s: GameState) {
   capturePlayerEvaluations(s,"season-end");
-  let pitchingReview:ReturnType<typeof assignSchoolPitchingRole>;
   // Grade 1/2 careers also have graduating NPC seniors. Evaluate their draft
   // with a private stream so recruitment does not consume the live draft RNG.
   updateSchoolPrestige(s, selectSchoolDraft({ ...s, rngStates: { ...s.rngStates } }));
@@ -662,7 +662,6 @@ export function promote(s: GameState) {
       }
     });
     p.grade++;
-    if(p.grade<=3){const review=assignSchoolPitchingRole(p);if(p.id===s.playerId)pitchingReview=review;}
     delete p.freshmanReserve;
     p.seasonStats = emptyRecord();
     p.recentAppearances = [];
@@ -675,6 +674,7 @@ export function promote(s: GameState) {
     t.wins = t.losses = t.draws = 0;
     for (let i = 0; i < params["world.grade_size"]; i++) s.players.push(makePlayer(s, t.id, 1, i, year, intake.get(t.id)![i],talents.get(`${year}-${t.id}-1-${i}`)));
   }
+  const pitchingReview=assignSchoolTeamPitchingRoles(s).get(s.playerId);
   s.calendar = calendar(year);
   syncJerseyNumbers(s);
   capturePlayerEvaluations(s,"season-start");

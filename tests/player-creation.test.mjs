@@ -64,7 +64,9 @@ test('random assignment replaces the chosen school freshman slot and preserves t
     const player = e.getPlayer(state);
     assert.equal(player.teamId, team);if(kindForPosition(position)==='pitcher'){
       assert.ok(['SP','RP','CP'].includes(player.position));
-      for(const target of ['SP','RP','CP'])assert.ok(e.roleScore(player)+1e-9>=e.roleScore(player,e.roleFor(target),target));
+      // 고교 투수 보직은 학교 단위 정원(선발 5, 마무리 2, 나머지 중계)으로 배정된다
+      const staff=state.players.filter(p=>p.teamId===team).map(p=>p.twoWay?.pitchingPosition??p.position);
+      assert.equal(staff.filter(pos=>pos==='SP').length,5);assert.equal(staff.filter(pos=>pos==='CP').length,2);
     }else assert.equal(player.position,position);
     assert.equal(player.name, '새선수'); assert.equal(player.grade, 1);
     assert.equal(state.players.length, 3000); assert.equal(state.players.filter(p => p.teamId === team).length, 30);
