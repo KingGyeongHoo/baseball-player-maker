@@ -68,7 +68,8 @@ test('a professional game charges recorded pitches rather than outs',()=>{
     pitchers++;assert.ok(record.pitches>=record.BF);close(p.fatigue,Math.min(100,record.pitches*f.proPitchFatigueRate(75)));
     assert.equal(p.seasonByLevel.first.pitching.pitches,record.pitches);
   }
-  assert.ok(pitchers>=4);
+  // 선발 순번별 교체 기준으로 선발이 길게 던질 수 있어 최소 양 팀 선발만 요구한다
+  assert.ok(pitchers>=2);
 });
 test('pro batters: positional game fatigue and ability decline from fatigue 50',()=>{
   assert.deepEqual([0,1,2,3,4,5,6,7,8].map(f.proBatterGameFatigue),[9,7,7,6,6,6,6,6,4]);

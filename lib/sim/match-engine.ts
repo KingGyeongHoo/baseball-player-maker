@@ -18,8 +18,8 @@ import {openProMatchEvent,openProPreparation,openProStealEvent} from "./pro-even
 import type {ProAppearance} from "./pro-event-types";
 import {packRecentBattingChange,packRecentPitchingChange,recentSample} from "./recent-records";
 import {finishGameRecords,pitcherEntered,recordLeadChange} from "./game-records";
-import {proBullpenPlan,proMatchParameters,proRecentTeamGames,proReliefPriority,proReliefReady} from './pro-balance';
-import {estimatedProPitches,proBatterGameFatigue,finishProPitchingInning,proPitchFatigueRate,proPitchingFatigueRules,proPitchStint,proStarterEligible,proPitcherCollapsed} from './pro-pitching-fatigue';
+import {proBullpenPlan,proMatchParameters,proRecentTeamGames,proReliefPriority,proReliefReady,proRotationSlot} from './pro-balance';
+import {estimatedProPitches,proBatterGameFatigue,finishProPitchingInning,proPitchFatigueRate,proPitchingFatigueRules,proPitchStint,proStarterEligible,proPitcherCollapsed,proRotationLeash} from './pro-pitching-fatigue';
 import {farmPlayoffRoster,isFarmPostseason} from './pro-farm-postseason';
 import {stolenBaseAttempt} from './base-stealing';
 import {openFinalGameEvent} from './final-game-event';
@@ -85,6 +85,8 @@ export function simulateGame(s: GameState, game: Game, rosters: Player[][]): boo
     const original=pregame.get(p.id);return original?{...p,fatigue:original.fatigue,lastPitched:original.lastPitched}:p;
   }),s.seed,game.date,index,recentTeamGames[index],new Set(side.pitchers),new Set(game.evaluationPlayers??[]),
     pro?(gameTeams[index]<10?s.proWorld?.clubs[gameTeams[index]]?.closerId??null:null):undefined));
+  // 선발 순번별 교체 기준(에이스는 길게, 5선발은 짧게)
+  const starterLeash=m.sides.map(side=>proRotationLeash(pro?proRotationSlot(side.pitchers.map(player),side.starter,game.date):1));
   const line = (p: Player) => game.boxScore[p.id] ??= emptyRecord();
   if(pro)m.proPitchWorkload??={version:1,stints:{}};
   const pitchStint=(p:Player,starter:boolean)=>m.proPitchWorkload!.stints[p.id]??=
@@ -123,8 +125,8 @@ export function simulateGame(s: GameState, game: Game, rosters: Player[][]): boo
       const {closerId,mainCloserId,longReliefId,setupId,bridgeId,earlyCloser}=bullpenPlans[pitchingSide]??{};
       const currentLine=game.boxScore[current.id]?.pitching;
       const limit=pro?Infinity:game.exhibition?(m.usedPitchers[pitchingSide].length<=3?3:6):starter?params['coach.starter_outs']:pitchingRole(current)==='마무리'?params['coach.closer_outs']:params['coach.relief_outs'];
-      const fatigueLimit=pro?(starter?proPitchingFatigueRules.starterLimit:proPitchingFatigueRules.relieverLimit):params['coach.replace_fatigue'];
-      const collapse=pro&&proPitcherCollapsed(starter,currentLine?.R??0,currentLine?.BF??0);
+      const fatigueLimit=pro?(starter?proPitchingFatigueRules.starterLimit*starterLeash[pitchingSide].limitRatio:proPitchingFatigueRules.relieverLimit):params['coach.replace_fatigue'];
+      const collapse=pro&&proPitcherCollapsed(starter,currentLine?.R??0,currentLine?.BF??0,starterLeash[pitchingSide].runs);
       const proMustExit=pro&&(collapse||starter&&!proStarterEligible(current)||!starter&&pitchStint(current,false).mustExit);
       const saveEntry=!game.exhibition&&!starter&&!!closerId&&current.id!==closerId&&(m.inning>=9||pro&&earlyCloser&&m.inning===8)&&m.pa===1&&m.outs===0&&game.score[pitchingSide]>game.score[side]&&game.score[pitchingSide]-game.score[side]<=3&&proReliefReady(player(closerId),game.date,undefined,recentTeamGames[pitchingSide],true);
       // A farm evaluation must produce a real outing even without a save chance.

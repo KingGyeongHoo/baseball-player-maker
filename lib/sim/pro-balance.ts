@@ -78,6 +78,13 @@ export function proStarterReady(s:GameState,p:Player,date:string,team=proGameTea
   if(pitchingRole(p)!=='선발'||!proStarterEligible(p)||!available(p,date)||p.fatigue>=params['coach.starter_fatigue']||p.lastPitched&&date<addDays(p.lastPitched,params['coach.starter_rest']+1))return false;
   return !proRecentTeamGames(s,team,date).slice(-4).some(g=>g.lineup[g.homeTeamId===team?0:1]?.[9]===p.id||(g.boxScore[p.id]?.pitching.BF??0)>0);
 }
+// 로테이션 순서: 등록 단계·보장 선발 여부·선발 기량 순. 앞 5명이 1~5선발이다.
+export const proRotationOrder=(pitchers:Player[],date:string)=>[...pitchers].filter(p=>pitchingRole(p)==='선발').sort((a,b)=>farmSelectionTier(a)-farmSelectionTier(b)||Number(guaranteedProStarter(b,b.position,date))-Number(guaranteedProStarter(a,a.position,date))||roleScore(b,pitchingRole(b))-roleScore(a,pitchingRole(a))||a.id.localeCompare(b.id));
+// 로테이션 밖 선발(오프너·대체 선발 등)은 6번째로 본다.
+export const proRotationSlot=(pitchers:Player[],id:string,date:string)=>{
+  const index=proRotationOrder(pitchers,date).findIndex(p=>p.id===id);
+  return index<0?6:index+1;
+};
 export function proRotationStarter(s:GameState,pitchers:Player[],date:string){
   if(s.proWorld?.stage==='postseason')return undefined;
   if(!pitchers.length)return undefined;
@@ -85,7 +92,7 @@ export function proRotationStarter(s:GameState,pitchers:Player[],date:string){
   for(const game of proRecentTeamGames(s,team,date)){
     const id=game.lineup[game.homeTeamId===team?0:1]?.[9];if(id)starts.set(id,(starts.get(id)??0)+1);
   }
-  const starters=[...pitchers].filter(p=>pitchingRole(p)==='선발').sort((a,b)=>farmSelectionTier(a)-farmSelectionTier(b)||Number(guaranteedProStarter(b,b.position,date))-Number(guaranteedProStarter(a,a.position,date))||roleScore(b,pitchingRole(b))-roleScore(a,pitchingRole(a))||a.id.localeCompare(b.id));
+  const starters=proRotationOrder(pitchers,date);
   const ready=starters.slice(0,5).filter(p=>proStarterReady(s,p,date,team));
   const backup=starters.slice(5).find(p=>proStarterReady(s,p,date,team));
   if(backup&&!ready.length)return backup;

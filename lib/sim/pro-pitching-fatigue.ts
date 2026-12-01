@@ -4,6 +4,9 @@ import {equipmentStats} from './offseason-shop';
 export const proPitchingFatigueRules={
   minimumStarterStamina:50,starterLimit:80,relieverLimit:20,
   fatigueAt50:.95,fatigueAt100:.475,continuationRatio:.3,recoveryPerPoint:.4,
+  // 선발 순번(기량순 1~5선발)별 교체 기준: 피로 한도 비율(starterLimit 기준)과 실점 강판 기준.
+  // 6번째 이후 대체 선발은 5선발 기준을 쓴다.
+  rotationLeash:[{limitRatio:1.25,runs:6},{limitRatio:1.2,runs:5},{limitRatio:1.15,runs:5},{limitRatio:1,runs:4},{limitRatio:.85,runs:3}],
 };
 // 프로 훈련은 피로를 직접 더하지 않고 하루 회복량 배율만 바꾼다.
 // 가중 훈련 부하 0%=×1.2, 25%=×1.0, 100%=×0.4 (구간별 선형)
@@ -34,7 +37,11 @@ export const proBatterGameFatigue=(fieldIndex:number)=>{
   const g=proFatigueRules.batterGame;
   return fieldIndex===0?g.C:fieldIndex===1?g.SS:fieldIndex===2?g.CF:fieldIndex===8?g.DH:g.other;
 };
-export const proPitcherCollapsed=(starter:boolean,runs:number,batters:number)=>runs>=(starter?4:2)&&batters>=(starter?12:5);
+export const proRotationLeash=(slot:number)=>{
+  const leash=proPitchingFatigueRules.rotationLeash;
+  return leash[Math.min(leash.length,Math.max(1,Math.floor(slot)))-1];
+};
+export const proPitcherCollapsed=(starter:boolean,runs:number,batters:number,starterRuns=4)=>runs>=(starter?starterRuns:2)&&batters>=(starter?12:5);
 export function proPitchFatigueRate(stamina:number,multiplier=1){
   const r=proPitchingFatigueRules,s=Math.max(0,Math.min(100,stamina));
   return (r.fatigueAt50+(s-50)*(r.fatigueAt100-r.fatigueAt50)/50)*multiplier;
