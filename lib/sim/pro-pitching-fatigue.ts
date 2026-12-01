@@ -3,7 +3,7 @@ import {equipmentStats} from './offseason-shop';
 
 export const proPitchingFatigueRules={
   minimumStarterStamina:50,starterLimit:80,relieverLimit:20,
-  fatigueAt50:1.6,fatigueAt100:.4,continuationRatio:.3,recoveryPerPoint:.4,
+  fatigueAt50:.95,fatigueAt100:.475,continuationRatio:.3,recoveryPerPoint:.4,
 };
 // 프로 훈련은 피로를 직접 더하지 않고 하루 회복량 배율만 바꾼다.
 // 가중 훈련 부하 0%=×1.2, 25%=×1.0, 100%=×0.4 (구간별 선형)

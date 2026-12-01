@@ -8,12 +8,12 @@ const balance=require('../.test-build/lib/sim/pro-balance.js');
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
 
 test('shared pitch cost gives the agreed starter and bullpen budgets',()=>{
-  for(const [stamina,rate,starter,relief] of [[50,1.6,50,12],[75,1,80,20],[100,.4,200,50]]){
+  for(const [stamina,rate,starter,relief] of [[50,.95,84,21],[75,.7125,112,28],[100,.475,168,42]]){
     close(f.proPitchFatigueRate(stamina),rate);
     assert.equal(f.proPitchStint(0,f.proPitchFatigueRate(stamina),true).budget,starter);
     assert.equal(f.proPitchStint(0,f.proPitchFatigueRate(stamina),false).budget,relief);
   }
-  close(f.proPitchFatigueRate(25),2.2);
+  close(f.proPitchFatigueRate(25),1.1875);
   assert.equal(f.proPitchStint(8,1,false).budget,12);
   assert.equal(f.proPitchStint(0,.5,false).budget,40);
 });
@@ -65,7 +65,7 @@ test('a professional game charges recorded pitches rather than outs',()=>{
   let pitchers=0;
   for(const p of rosters.flat()){
     const record=game.boxScore[p.id]?.pitching;if(!record?.BF)continue;
-    pitchers++;assert.ok(record.pitches>=record.BF);close(p.fatigue,Math.min(100,record.pitches));
+    pitchers++;assert.ok(record.pitches>=record.BF);close(p.fatigue,Math.min(100,record.pitches*f.proPitchFatigueRate(75)));
     assert.equal(p.seasonByLevel.first.pitching.pitches,record.pitches);
   }
   assert.ok(pitchers>=4);
