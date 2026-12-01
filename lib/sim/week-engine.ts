@@ -215,7 +215,7 @@ export function advanceWeekInPlace(s: GameState, policy: Policy, stance: Stance)
           if(s.careerMode==="pro"&&!rehab)recordProRoleTraining(s,p);
         }
         const allocation=p.forcedRest||injured&&!rehab||p.trainingPolicy.mode==="rest"||!trainingCycle||allstarRest||p.id===s.playerId&&day.skipPlayerTraining?0:trainingPolicy;
-        const beforeFatigue=p.fatigue,fatigueDay=trainingFatigueDay(p.fatigue,fatigueRecoveryStats.get(p.id)??equipmentStats(p).recovery,s.careerMode==='pro'&&!trained?0:allocation,conditioningMultiplier(p),s.careerMode==='pro',proRecoversAsPitcher(p));
+        const beforeFatigue=p.fatigue,fatigueDay=trainingFatigueDay(p.fatigue,fatigueRecoveryStats.get(p.id)??equipmentStats(p).recovery,s.careerMode==='pro'&&!trained?0:allocation,conditioningMultiplier(p),s.careerMode==='pro',proRecoversAsPitcher(p),trained?participation:1);
         p.fatigue=fatigueDay.end;
         if(p.id===s.playerId){day.fatigue.training+=fatigueDay.training;day.fatigue.recovered+=fatigueDay.recovered;day.fatigue.peak=Math.max(day.fatigue.peak,beforeFatigue,fatigueDay.peak,p.fatigue);day.fatigue.end=p.fatigue;}
         if (p.fatigue >= params["fatigue.force_rest"]) p.forcedRest = true;

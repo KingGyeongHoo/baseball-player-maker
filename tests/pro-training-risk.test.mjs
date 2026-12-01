@@ -9,13 +9,16 @@ test('training load scales daily recovery: 0%=x1.2, 25%=x1, 100%=x0.4',()=>{
  // 컨디셔닝 코치는 줄어든 회복분만 절반으로 줄이고 휴식 보너스는 그대로 둔다
  close(f.proRecoveryMultiplier(1,.5),.7);close(f.proRecoveryMultiplier(0,.5),1.2);
  close(f.proOverloadBurden(.25),0);close(f.proOverloadBurden(1),10);close(f.proOverloadBurden(1,.5),5);
- close(f.proDailyRecovery(50),20);close(f.proDailyRecovery(50,false),5);
+ close(f.proDailyRecovery(50),20);close(f.proDailyRecovery(50,false),10);
 });
 test('professional training never adds fatigue; it slows recovery by role',()=>{
  close(e.trainingFatigueDay(50,50,40,1,true,true).end,42);
- close(e.trainingFatigueDay(50,50,40,1,true,false).end,48);
+ close(e.trainingFatigueDay(50,50,40,1,true,false).end,46);
+ // 타자의 경기일 참여율 25%는 회복 배율에도 반영된다(풀 부하→균형 부하 ×1.0). 투수는 그대로다.
+ close(e.trainingFatigueDay(50,50,40,1,true,false,.25).end,40);close(e.trainingFatigueDay(50,50,40,1,true,true,.25).end,42);
+ close(e.trainingFatigueDay(50,50,40,1,true,false,.25).burden,10);
  close(e.trainingFatigueDay(50,50,0,1,true,true).end,26);
- close(e.trainingFatigueDay(50,50,10,1,true,false).end,45);
+ close(e.trainingFatigueDay(50,50,10,1,true,false).end,40);
  close(e.trainingFatigueDay(2,50,40,1,true,true).end,0);
  for(const tickets of [0,10,20,40]){const day=e.trainingFatigueDay(30,0,tickets,1,true,true);close(day.training,0);close(day.end,30);}
  close(e.trainingFatigueDay(30,50,40,1,true,true).burden,10);close(e.trainingFatigueDay(30,50,10,1,true,true).burden,0);
@@ -43,8 +46,8 @@ const fixture=()=>{
 test('weekly injury risk compounds daily overload burden while fatigue only recovers',()=>{
  const {p,policy}=fixture(),before=structuredClone(p);p.fatigue=60;before.fatigue=60;
  const week=preview.injuryTrainingWeekPreview(p,policy,'2028-05-01');
- // 타자 회복력 55: 하루 5.5 × 0.4 = 2.2
- close(week.daily[0].fatigue,57.8);close(week.daily[1].fatigue,55.6);
+ // 타자 회복력 55: 하루 11 × 0.4 = 4.4
+ close(week.daily[0].fatigue,55.6);close(week.daily[1].fatigue,51.2);
  assert.ok(week.daily[1].probability>week.daily[0].probability);
  close(week.probability,1-week.daily.reduce((survival,day)=>survival*(1-day.probability),1));
  assert.ok(week.probability>week.daily[0].probability);

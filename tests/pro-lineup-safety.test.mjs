@@ -86,3 +86,17 @@ test('an evaluation DH cannot turn an incomplete field into a nine-slot lineup w
  assert.ok(Array.from(result.field).every(Boolean));
  assert.ok(Array.from(result.order).every(Boolean));
 });
+
+test('tired professional hitters take a rest day only when a rested substitute exists',()=>{
+ const s=pc.acknowledgeCareer(pc.createProfessionalDemo('batter-rest-day','휴식유격','SS')),base=e.getPlayer(s);
+ const roster=['C','SS','CF','2B','1B','3B','LF','RF','DH','SS','SP'].map((position,i)=>{
+  const p=structuredClone(base);p.id=`rest-${i}`;p.position=position;p.primaryRole=e.roleFor(position);p.eligiblePositions=[position];p.teamId=0;p.throws='R';p.fatigue=0;p.injury=null;p.forcedRest=false;p.trainingPolicy=e.defaultPolicy(p.primaryRole);delete p.twoWay;
+  for(const key of Object.keys(p.stats))p.stats[key]=i===9?40:70;
+  return p;
+ });
+ const [starter,backup]=[roster[1],roster[9]];
+ assert.equal(e.lineup(roster,'2028-05-01').field[1],starter);
+ starter.fatigue=85;assert.equal(e.lineup(roster,'2028-05-01').field[1],backup);
+ backup.fatigue=90;assert.equal(e.lineup(roster,'2028-05-01').field[1],starter);
+ starter.fatigue=79;backup.fatigue=0;assert.equal(e.lineup(roster,'2028-05-01').field[1],starter);
+});
