@@ -65,9 +65,11 @@ test('legacy DH qualification uses recorded game box scores, never a fixed DH re
 function closed(){const s=fixture();life.closeProfessionalSeason(s);return pc.acknowledgeCareer(s);}
 test('season close and the separate awards action defer releases until the stove button',()=>{
  let s=fixture(),p=e.getPlayer(s);p.age=26;p.professional.rookieYear=2020;
+ // WAR 값을 직접 덮어쓰면 세부 WAR·평가·순위 기록이 어긋나 저장 검증에 걸리므로
+ // 실제로 부진한 시즌 기록(WAR 약 -2.3)을 만든다
+ p.seasonByLevel.first=e.emptyRecord();Object.assign(p.seasonByLevel.first.batting,{PA:550,AB:510,H:140,'2B':20,HR:10,BB:40,RBI:50,R:50});p.seasonStats=structuredClone(p.seasonByLevel.first);
  const assessment=require('../.test-build/lib/sim/pro-assessment.js');
- const row=assessment.recordSeasonAssessment(s,p);delete row.noAppearances;row.war.equivalentWins=-2;row.war.score=67;
- row.seasonEvaluation=require('../.test-build/lib/sim/pro-season-evaluation.js').seasonEvaluation(row.war);row.score=row.seasonEvaluation.score;
+ const row=assessment.recordSeasonAssessment(s,p);assert.ok(row.war.equivalentWins<-2);
  life.closeProfessionalSeason(s);
  assert.equal(p.professional.employment,'active');assert.equal(s.proWorld.stove,undefined);
  assert.equal(ceremonies.seasonEndActionLabel(s),'골든글러브 시상식');
@@ -143,24 +145,38 @@ function dismissSeasonAwards(s){
  return s.careerNotice?.code?.startsWith('club-award:')?pc.acknowledgeCareer(s):s;
 }
 
-test('season MVP applies crown tiers and the overall WAR gap within the selected league',()=>{
+test('season MVP weighs core titles, then the overall WAR gap, within the selected league',()=>{
  const s=fixture(),pitcher=s.players.find(p=>p.id==='award-SP'),batter=e.getPlayer(s);
  s.players=[pitcher,batter];
  pitcher.seasonByLevel.first=e.emptyRecord();batter.seasonByLevel.first=e.emptyRecord();
  pitcher.seasonByLevel.first.pitching.BF=1;
  Object.assign(batter.seasonByLevel.first.batting,{PA:1,AB:1,H:1});
- const crowns=(p,field,count,level='first')=>Array.from({length:count},(_,i)=>({level,field,metric:String(i),winners:[{playerId:p.id}]}));
- const winner=(pitchCount,batCount)=>evaluation.seasonMvpAward(s,'first',[
-  ...crowns(pitcher,'pitching',pitchCount),...crowns(batter,'batting',batCount),...crowns(pitcher,'pitching',6,'second'),
+ const crowns=(p,field,metrics,level='first')=>metrics.map(metric=>({level,field,metric,winners:[{playerId:p.id}]}));
+ const winner=(pitchMetrics,batMetrics)=>evaluation.seasonMvpAward(s,'first',[
+  ...crowns(pitcher,'pitching',pitchMetrics),...crowns(batter,'batting',batMetrics),...crowns(pitcher,'pitching',['wins','era','SO'],'second'),
  ]).playerId;
- assert.equal(winner(1,1),batter.id);
- assert.equal(winner(2,2),pitcher.id);
- assert.equal(winner(2,3),batter.id);
- assert.equal(winner(3,3),pitcher.id);
- assert.equal(winner(3,4),batter.id);
- Object.assign(batter.seasonByLevel.first.batting,{PA:550,AB:500,BB:50,H:250,HR:65});
- assert.equal(winner(3,0),batter.id);
- assert.equal(winner(4,0),batter.id);
+ const war=evaluation.seasonMvpAward(s,'first',[]).playerId;
+ // 3점 미만은 WAR 비교
+ assert.equal(winner(['holds'],['R','SB','obp']),war);
+ // 득점·출루율·도루 3관왕(2점) < 다승·탈삼진(5점)
+ assert.equal(winner(['wins','SO'],['R','obp','SB']),pitcher.id);
+ // 홈런·타점(4점) < 다승·평균자책점(5점), 3점 미만 투수에게는 승리
+ assert.equal(winner(['wins','era'],['HR','RBI']),pitcher.id);
+ assert.equal(winner(['holds','saves','winRate'],['HR','RBI']),batter.id);
+ // 타자 트리플 크라운은 투수 2개 핵심 타이틀보다 우선
+ assert.equal(winner(['wins','era','holds'],['avg','HR','RBI']),batter.id);
+ const batting=(H,HR)=>{batter.seasonByLevel.first=e.emptyRecord();Object.assign(batter.seasonByLevel.first.batting,{PA:550,AB:500,BB:50,H,HR});};
+ // WAR 차이 1 미만(약 0.96)이면 타이틀 점수가 우선
+ batting(120,12);assert.equal(winner(['wins','era'],['SB']),pitcher.id);
+ // WAR 차이 1 이상 2 미만(약 1.25): 타이틀이 1개라도 있어야 무조건 MVP
+ batting(125,14);assert.equal(winner(['wins','era'],[]),pitcher.id);assert.equal(winner(['wins','era'],['SB']),batter.id);
+ // WAR 차이 2 이상(약 2.54): 타이틀 없이도, 트리플 크라운보다도 우선
+ batting(150,20);assert.equal(winner(['wins','era','SO'],[]),batter.id);
+ // 시즌 WAR 기준 이상이면 2위와 차이가 작아도 무조건 MVP(기준값을 낮춰 검사)
+ pitcher.seasonByLevel.first=structuredClone(fixture().players.find(p=>p.id==='award-SP').seasonByLevel.first);
+ batting(180,35);assert.equal(winner(['wins','era','SO'],[]),pitcher.id);
+ const dominant=evaluation.mvpTitleRules.dominantWar;evaluation.mvpTitleRules.dominantWar=4;
+ try{assert.equal(winner(['wins','era','SO'],[]),batter.id);}finally{evaluation.mvpTitleRules.dominantWar=dominant;}
 });
 
 test('gold gloves select one unified pitcher and each of nine batting positions, plus one MVP, only from first-team records',()=>{
