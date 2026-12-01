@@ -74,32 +74,47 @@ export function goldGloveAwards(s:GameState):ProAward[]{
     const best=ranked[0];return best?[{year:s.calendar.seasonYear,kind:`골든글러브 · ${slot==="P"?"투수":positions[slot]}`,category:"goldGlove" as const,position:slot,field:pitching?"pitching" as const:"batting" as const,playerId:best.p.id,playerName:best.p.name,club:awardClub(best.p),value:best.raw,records:structuredClone(best.p.seasonByLevel!.first)}]:[];
   });
 }
+// MVP 타이틀 점수: 핵심 타이틀일수록 무겁다. 투타 점수를 합산한다.
+export const mvpTitleRules={
+  points:{
+    batting:{avg:2,HR:2,RBI:2,H:2,obp:1,slg:1,R:.5,SB:.5} as Record<string,number>,
+    pitching:{wins:2.5,era:2.5,SO:2.5,winRate:.5,holds:.5,saves:.5} as Record<string,number>,
+  },
+  // 이 점수 미만은 타이틀 점수 없이 WAR만 비교한다
+  minimumPoints:3,
+  // WAR 1위의 무조건 MVP 조건(트리플 크라운보다 우선)
+  // 시즌 WAR 10 이상, 2위와 2 이상 차이, 또는 1 이상 차이 + 해당 리그 타이틀 1개 이상
+  dominantWar:10,clearWarGap:2,titledWarGap:1,
+  tripleCrown:{batting:['avg','HR','RBI'],pitching:['wins','era','SO']},
+};
 export function seasonMvpAward(s:GameState,level:ProLevel,titles=individualAwards(s),context=createProWarContext(s)):ProAward|undefined{
-  const crowns=new Map<string,{batting:number;pitching:number}>();
+  const crowns=new Map<string,{batting:number;pitching:number;points:number;metrics:Set<string>}>();
   for(const title of titles)if(title.level===level)for(const {playerId} of title.winners){
-    const count=crowns.get(playerId)??{batting:0,pitching:0};
+    const count=crowns.get(playerId)??{batting:0,pitching:0,points:0,metrics:new Set<string>()};
     count[title.field]++;
+    count.points+=mvpTitleRules.points[title.field][title.metric]??0;
+    count.metrics.add(`${title.field}:${title.metric}`);
     crowns.set(playerId,count);
   }
+  const tripleCrown=(id:string)=>(['batting','pitching'] as const).some(field=>mvpTitleRules.tripleCrown[field].every(metric=>crowns.get(id)?.metrics.has(`${field}:${metric}`)));
   const candidates=s.players.flatMap(p=>{
     const records=p.seasonByLevel?.[level];
     if(!p.professional||!records||!(records.batting.PA||records.pitching.BF||records.pitching.outs||records.games?.pitching||Object.values(records.fielding?.outs??{}).some(Boolean)))return [];
     const line=proWarAssessment(p,context)[level];
     const position=p.twoWay?.pitchingPosition??p.position,relief=position==='RP'||position==='CP';
-    const {batting=0,pitching=0}=crowns.get(p.id)??{};
-    return [{p,records,batting,pitching,war:levelWarValue(line,relief),pitchingWar:line.pitching*(relief?proWarRules.relieverWinScale:1),battingWar:line.batting+line.fielding+line.positional}];
+    const {batting=0,pitching=0,points=0}=crowns.get(p.id)??{};
+    return [{p,records,batting,pitching,points,war:levelWarValue(line,relief),pitchingWar:line.pitching*(relief?proWarRules.relieverWinScale:1),battingWar:line.batting+line.fielding+line.positional}];
   }).sort((a,b)=>b.war-a.war||a.p.id.localeCompare(b.p.id));
   const [leader,runnerUp]=candidates;if(!leader)return;
-  const clearLeader=runnerUp&&leader.war-runnerUp.war>=1.5;
+  const gap=runnerUp?leader.war-runnerUp.war:Infinity,titled=leader.batting+leader.pitching>0;
+  const leaderOverride=leader.war>=mvpTitleRules.dominantWar||gap>=mvpTitleRules.clearWarGap||gap>=mvpTitleRules.titledWarGap&&titled;
+  // WAR 1위 무조건 조건 > 트리플 크라운 > 타이틀 점수(3점 이상) > WAR 순
   const priority=(row:typeof leader)=>{
-    if(row.batting+row.pitching>=4||row===leader&&clearLeader)return 5;
-    if(row.pitching>=3)return 4;
-    if(row.batting>=3)return 3;
-    if(row.pitching>=2)return 2;
-    if(row.batting>=2)return 1;
-    return 0;
+    if(row===leader&&leaderOverride)return 2000;
+    if(tripleCrown(row.p.id))return 1000+row.points;
+    return row.points>=mvpTitleRules.minimumPoints?row.points:0;
   };
-  // Candidates are already sorted by WAR, the tiebreaker within each tier.
+  // 후보는 이미 WAR 순으로 정렬되어 있어 같은 우선순위에서는 WAR이 높은 선수가 남는다
   const best=candidates.reduce((highest,row)=>priority(row)>priority(highest)?row:highest,leader);
   const pitch=best.pitching!==best.batting?best.pitching>best.batting:best.pitchingWar>best.battingWar;
   return {year:s.calendar.seasonYear,kind:level==='second'?'2군 시즌 MVP':'시즌 MVP',category:'mvp',...(level==='second'?{level}:{}),playerId:best.p.id,playerName:best.p.name,club:awardClub(best.p),value:best.war,field:pitch?'pitching':'batting',records:structuredClone(best.records)};
