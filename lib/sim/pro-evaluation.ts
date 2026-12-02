@@ -2,7 +2,7 @@ import {clamp,emptyRecord,isPitcher,mergeRecord,ops,ovr,positions,roleScore,proS
 import type {GameState,Player,Position,ProLevel,RecordLine} from "./types";
 import type {ProAward,ProIndividualAward} from "./pro-types";
 import {individualAwards} from './pro-individual-awards';
-import {createProWarContext,levelWarValue,proWarAssessment,proWarRules,type ProWarContext} from './pro-war';
+import {createProWarContext,levelWarValue,proWarAssessment,type ProWarContext} from './pro-war';
 import {clubAwardNames} from './pro-career-evaluation';
 import {injuryRiskAssessment} from './injury-system';
 
@@ -101,9 +101,9 @@ export function seasonMvpAward(s:GameState,level:ProLevel,titles=individualAward
     const records=p.seasonByLevel?.[level];
     if(!p.professional||!records||!(records.batting.PA||records.pitching.BF||records.pitching.outs||records.games?.pitching||Object.values(records.fielding?.outs??{}).some(Boolean)))return [];
     const line=proWarAssessment(p,context)[level];
-    const position=p.twoWay?.pitchingPosition??p.position,relief=position==='RP'||position==='CP';
     const {batting=0,pitching=0,points=0}=crowns.get(p.id)??{};
-    return [{p,records,batting,pitching,points,war:levelWarValue(line,relief),pitchingWar:line.pitching*(relief?proWarRules.relieverWinScale:1),battingWar:line.batting+line.fielding+line.positional}];
+    // MVP는 화면에 표시되는 실제 시즌 WAR로 비교한다(구원 3배 미적용).
+    return [{p,records,batting,pitching,points,war:levelWarValue(line,false),pitchingWar:line.pitching,battingWar:line.batting+line.fielding+line.positional}];
   }).sort((a,b)=>b.war-a.war||a.p.id.localeCompare(b.p.id));
   const [leader,runnerUp]=candidates;if(!leader)return;
   const gap=runnerUp?leader.war-runnerUp.war:Infinity,titled=leader.batting+leader.pitching>0;

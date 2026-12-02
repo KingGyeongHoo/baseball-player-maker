@@ -195,6 +195,15 @@ test('old retired bullpen saves recalculate honors and retired numbers once with
  const again=save.decodeCareerSave(save.serializeCareerSave(save.encodeCareerSave(restored))).state;
  assert.deepEqual(again.proWorld.retirementHonors,restored.proWorld.retirementHonors);assert.deepEqual(again.proWorld.retiredNumbers,restored.proWorld.retiredNumbers);
 });
+test('raw club WAR is stored per season and bullpen pitching is tripled only when summed for retired numbers',()=>{
+ const {s,p,pro,club}=fixture(16);
+ for(const row of pro.assessments){row.role='불펜';row.seasonRank.role='bullpen';row.war.first.batting=0;row.war.first.pitching=1;const first=row===pro.assessments[0];row.firstWarByClub={[club]:first?15:0};row.firstPitchingWarByClub={[club]:first?15:0};}
+ assert.equal(honors.retirementEligibility(s,p,true).progress.clubWar,45);assert.equal(pro.assessments[0].firstWarByClub[club],15);
+ // 투구 WAR이 없는 구버전 값은 이미 환산된 것으로 보고 그대로 합산한다
+ delete pro.assessments[0].firstPitchingWarByClub;assert.equal(honors.retirementEligibility(s,p,true).progress.clubWar,15);
+ for(const row of pro.assessments)row.role=p.primaryRole,row.seasonRank.role='starter',row.firstPitchingWarByClub={[club]:row===pro.assessments[0]?15:0};
+ assert.equal(honors.retirementEligibility(s,p,true).progress.clubWar,15);
+});
 test('a live legacy career upgrades cached grades once and preserves the input state',()=>{
  const {s,p,pro}=fixture(13);delete s.proWorld.careerHonorRulesVersion;
  for(const row of pro.assessments){row.role='불펜';row.seasonRank.role='bullpen';row.war.first.batting=0;row.war.first.pitching=1;row.cumulativeGrade='F';}

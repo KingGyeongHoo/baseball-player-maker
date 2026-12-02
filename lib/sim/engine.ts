@@ -7,7 +7,7 @@ import {createTalentCohort,talentFromRoll} from "./talent-generation";
 import {schoolPositionIntake} from './position-generation';
 import {assignSchoolPitchingRole,assignSchoolTeamPitchingRoles} from './school-pitching-roles';
 import {proDailyRecovery,proFatigueRules,proOverloadBurden,proRecoveryMultiplier,proStarterEligible,proPitchingFatigueRules} from './pro-pitching-fatigue';
-import {talentBand,talentMultiplier} from './talent';
+import {talentMultiplier} from './talent';
 import { draftPlayers as selectSchoolDraft } from "./draft";
 import { simulateGame } from "./match-engine";
 import { advanceWeek, refreshWeekReport } from "./week-engine";
@@ -280,9 +280,9 @@ export function roleScore(p:Player,role=p.primaryRole,position?:Position){
   return score;
 }
 export const reputationScore = (p: Player) => p.careerMode==="pro"||p.professional?null:reputationBreakdown(p).total;
+// 재능은 선수 생성 직후부터 정확한 점수로 공개한다.
 export function talentLabel(p: Player, type: "batting" | "pitching") {
-  const n = p.talentExposure[type];
-  return n < params["talent.hint"] ? "미상" : n < params["talent.reveal"] ? talentBand(p.talent[type]).label : `${p.talent[type]} / 10`;
+  return `${p.talent[type]} / 10`;
 }
 // Newly generated school players keep one training plan throughout their past
 // seasons. Hoist its constant factors, but preserve every weekly growth step.

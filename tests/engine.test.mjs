@@ -282,12 +282,7 @@ test('rest, injury recovery date, forced rest and talent disclosure', () => {
   assert.deepEqual(e.getPlayer(s).stats, snapshot);
   close(e.getPlayer(s).fatigue, Math.max(0,beforeRestFatigue-e.trainingLoad(snapshot.recovery,0).maxRecovery));
   const player = e.getPlayer(s);
-  player.talentExposure.batting = 9.99;
-  assert.equal(e.talentLabel(player, 'batting'), '미상');
-  player.talentExposure.batting = 10;
-  assert.notEqual(e.talentLabel(player, 'batting'), '미상');
-  player.talentExposure.batting = 30;
-  assert.match(e.talentLabel(player, 'batting'), /\/ 10/);
+  for (const week of [0, 10, 30]) { player.talentExposure.batting = week; assert.equal(e.talentLabel(player, 'batting'), `${player.talent.batting} / 10`); }
 });
 test('completed games preserve PA, outs, hits, runs, and pitcher attribution', () => {
   let s = newGame('games');

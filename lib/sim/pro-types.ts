@@ -91,6 +91,8 @@ export type ProSeasonAssessment={
   clubGamesShortage?:boolean;
   war?:ProWarAssessment;
   firstWarByClub?:Record<string,number>;
+  // 있으면 firstWarByClub이 실제 시즌 WAR이고, 없으면 구원 3배가 이미 반영된 구버전 값이다.
+  firstPitchingWarByClub?:Record<string,number>;
   salary?:number|null;
   year:number;date:string;score:number|null;grade:string;cumulative:number|null;cumulativeGrade:string;
   ability:number;role:Role;squad:ProSquad|null;developmental:boolean;reserveSeason:boolean;firstTeam?:boolean;secondOnly?:boolean;firstGames?:number|null;

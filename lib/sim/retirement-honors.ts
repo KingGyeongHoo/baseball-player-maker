@@ -1,6 +1,6 @@
 import {careerRegistrationRatio,isBullpenSeason,meetsCareerRegistration,playerCareerEvaluation} from './pro-career-evaluation';
 import {buildCareerHonorBonusIndex,careerHonorBonusYears} from './career-honor-bonus';
-import {levelWarValue} from './pro-war';
+import {levelWarValue,proWarRules} from './pro-war';
 import type {ProfessionalPlayer,ProSeasonAssessment,RetirementHonorProgress} from './pro-types';
 import type {GameState,Player} from './types';
 
@@ -30,7 +30,11 @@ export function recordHonorRegistration(s:GameState,p:Player){
 }
 
 function recordedClubWar(p:Player,row:ProSeasonAssessment,club:number){
-  if(row.firstWarByClub)return row.firstWarByClub[club]??0;
+  if(row.firstWarByClub){
+    const war=row.firstWarByClub[club]??0,pitching=row.firstPitchingWarByClub?.[club];
+    // 실제 값으로 저장된 시즌만 누적 합산 시 구원 투구 WAR을 3배로 환산한다.
+    return pitching!==undefined&&isBullpenSeason(row)?war+pitching*(proWarRules.relieverWinScale-1):war;
+  }
   if(!row.war)return 0;
   const history=p.career.find(record=>record.careerMode==='pro'&&record.year===row.year);
   const registration=Object.entries(row.honorRegistration?.firstDaysByClub??{}).filter(([,days])=>days>0).map(([id])=>Number(id));

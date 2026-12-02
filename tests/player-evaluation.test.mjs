@@ -59,9 +59,9 @@ test('100 PA and 30 IP boundaries never discard second-team information or cause
   const league=batting(10000,2500,200,800),left=m.performanceEvidence(batting(99,28,4,10),league,'batting'),right=m.performanceEvidence(batting(100,28,4,10),league,'batting');assert.ok(Math.abs(left.score-right.score)<1);
   const s=fixture(true),p=e.getPlayer(s);p.seasonByLevel.first=batting(99,28,4,10);p.seasonByLevel.second=batting(200,70,10,20);const before=report(s);p.seasonByLevel.first.batting.PA++;p.seasonByLevel.first.batting.AB++;assert.deepEqual(report(s).performance.second,before.performance.second);
 });
-test('hidden talent and private aging offsets do not leak into current reports or projections',()=>{
-  for(const pro of [false,true]){const s=fixture(pro),p=e.getPlayer(s);p.talentExposure={batting:0,pitching:0};p.talent={batting:1,pitching:1};if(p.professional)p.professional.agingOffset=-2;
-    const before=report(s),projection=evaluationProjections(before,r.evaluationReference(s).parameters);p.talent={batting:10,pitching:10};if(p.professional)p.professional.agingOffset=2;
+test('private aging offsets do not leak into current reports or projections',()=>{
+  for(const pro of [false,true]){const s=fixture(pro),p=e.getPlayer(s);if(p.professional)p.professional.agingOffset=-2;
+    const before=report(s),projection=evaluationProjections(before,r.evaluationReference(s).parameters);if(p.professional)p.professional.agingOffset=2;
     assert.deepEqual(report(s),before);assert.deepEqual(evaluationProjections(report(s),r.evaluationReference(s).parameters),projection);
   }
 });

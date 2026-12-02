@@ -316,7 +316,7 @@ export function recordSeasonAssessment(
       salary:pro.contract&&pro.contract.startYear<=s.calendar.seasonYear&&pro.contract.endYear>=s.calendar.seasonYear?pro.contract.salary:null,
       score,
       ...(noAppearances?{noAppearances:true as const}:{}),
-      ...(evaluation.war ? { war: evaluation.war, ...(!noAppearances?{firstWarByClub:firstTeamClubWar(p,context)}:{}) } : {}),
+      ...(evaluation.war ? { war: evaluation.war, ...(!noAppearances?(({total,pitching})=>({firstWarByClub:total,firstPitchingWarByClub:pitching}))(firstTeamClubWar(p,context)):{}) } : {}),
       ...(evaluation.seasonEvaluation ? { seasonEvaluation: evaluation.seasonEvaluation } : {}),
       grade: noAppearances?'F':rosterGrade(score, true),
       ability: roleScore(p),

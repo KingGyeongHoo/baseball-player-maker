@@ -133,14 +133,18 @@ export function singleGameWar(record:RecordLine,context:ProWarContext,level:ProL
   return levelWarValue(warLine(record,context[level]),false);
 }
 
+// 구단별 1군 시즌 WAR은 실제 값으로 저장한다. 구원 3배는 누적 합산 때만
+// 적용하도록 투구 WAR을 따로 남긴다.
 export function firstTeamClubWar(p:Player,context:ProWarContext){
-  const position=p.twoWay?.pitchingPosition??p.position;
-  const relief=position==='RP'||position==='CP';
   const entries=Object.entries(p.seasonByClub??{}).filter(([,row])=>row.first.batting.PA>0||row.first.pitching.BF>0||row.first.fielding?.chances);
-  if(entries.length)return Object.fromEntries(entries.map(([club,row])=>[club,levelWarValue(warLine(row.first,context.first),relief)]));
   const club=p.professional?.contract?.club??p.teamId%10;
-  const line=warLine(p.seasonByLevel?.first,context.first);
-  return club>=0&&(line.pa||line.bf||line.fieldingOuts)?{[club]:levelWarValue(line,relief)}:{};
+  const seasonLine=warLine(p.seasonByLevel?.first,context.first);
+  const lines:[string,ProWarLine][]=entries.length?entries.map(([id,row])=>[id,warLine(row.first,context.first)])
+    :club>=0&&(seasonLine.pa||seasonLine.bf||seasonLine.fieldingOuts)?[[String(club),seasonLine]]:[];
+  return {
+    total:Object.fromEntries(lines.map(([id,line])=>[id,levelWarValue(line,false)])),
+    pitching:Object.fromEntries(lines.map(([id,line])=>[id,line.pitching])),
+  };
 }
 
 export function validProWarAssessment(value: unknown): value is ProWarAssessment {

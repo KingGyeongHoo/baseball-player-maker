@@ -14,8 +14,7 @@ export function playerSeasonWar(player:Player,season:PlayerSeason,scope:string,c
     first:second?emptyRecord():season.records,second:second?season.records:emptyRecord(),
   }},context);
   const lines=scope==='all'?[calculated.first,calculated.second]:[second?calculated.second:calculated.first];
-  const role=player.professional?.assessments?.find(r=>r.year===season.year)?.role;
-  const relief=role?['중간계투','마무리'].includes(role):['RP','CP'].includes(player.twoWay?.pitchingPosition??player.position);
   const sum=(fn:(line:ProWarLine)=>number)=>lines.reduce((total,line)=>total+fn(line),0);
-  return {batting:sum(r=>r.batting+r.fielding+r.positional),pitching:sum(r=>r.pitching*(relief?3:1))};
+  // 시즌 표시·리더보드는 실제 WAR만 쓴다. 구원 3배는 누적 커리어 평가 전용이다.
+  return {batting:sum(r=>r.batting+r.fielding+r.positional),pitching:sum(r=>r.pitching)};
 }

@@ -1,10 +1,9 @@
-import {available,emptyRecord,hash,isPitcher,labels,mergeRecord,params,roleFor,roleLabel,selectionScore,talentLabel} from "./engine";
+import {available,emptyRecord,hash,isPitcher,labels,mergeRecord,roleFor,roleLabel,selectionScore,talentLabel} from "./engine";
 import {draftAssessment} from "./draft";
 import {migratePackedRecord} from '../record-schema';
 import {evaluationReference,EVALUATION_MODEL,gradeTool,standardMatchup} from "./evaluation-reference";
 import {performanceEvidence,weightedRecords} from "./evaluation-metrics";
 import {reputationBreakdown} from "./evaluation-reputation";
-import {talentBand} from './talent';
 import {statKeys,type GameState,type Player,type RecordLine,type Role,type Stat} from "./types";
 import type {EvaluationField,EvaluationReason,EvaluationSnapshot,EvaluationObservation,EvaluationContextArchive,PerformanceEvidence} from "./player-evaluation-types";
 import {gameCounterKeys} from "./game-records";
@@ -61,10 +60,7 @@ export function multiyearEvidence(s:GameState,p:Player,level:"first"|"second"|"s
   return performanceEvidence(player,league,field,level==="school",level==="first",prior);
 }
 function publicTalent(p:Player,field:EvaluationField){
-  const exposure=p.talentExposure[field],label=talentLabel(p,field);
-  if(exposure<params["talent.hint"])return {label:"미상",min:0,max:10};
-  if(exposure<params["talent.reveal"]){const band=talentBand(p.talent[field]);return {label,min:band.min,max:band.max};}
-  return {label,min:p.talent[field],max:p.talent[field]};
+  return {label:talentLabel(p,field),min:p.talent[field],max:p.talent[field]};
 }
 function roleTools(role:Role):Stat[]{return role==="선발"?[...pitchingKeys,"stamina","recovery"]:isPitcher(role)?[...pitchingKeys,"recovery"]:role==="포수"?["defense","arm","bq","contact","power"]:role==="센터라인"?["defense","speed","arm","contact"]:["contact","power","defense","arm"];}
 type EvaluationInputs=Omit<EvaluationSnapshot,"performance"|"multiyear"|"model"|"roles">;

@@ -25,15 +25,14 @@ test('talents 0 through 10 grow linearly from 1x to 2x in normal and event train
     close(p.stats.stamina,control.stats.stamina);close(p.stats.bq,control.stats.bq);
   }
 });
-test('10-week bands use all five requested colors, with hidden values protected and numeric labels at 30 weeks',()=>{
+test('talent is shown as an exact score with its band color from creation, regardless of training weeks',()=>{
   const p=player();
   for(const [value,label,tone] of [[0,'없음','none'],[1,'낮음','low'],[3,'낮음','low'],[4,'보통','normal'],[6,'보통','normal'],[7,'높음','high'],[9,'높음','high'],[10,'천재','genius']]){
     p.talent={batting:value,pitching:value};
-    for(const week of [9.99,10,29.99,30]){
+    for(const week of [0,9.99,10,30]){
       p.talentExposure={batting:week,pitching:week};const text=e.talentLabel(p,'batting'),html=renderToStaticMarkup(createElement(Talents,{player:p}));
-      assert.equal(text,week<10?'미상':week<30?label:`${value} / 10`);
-      assert.ok(html.includes(`talent-${week<10?'unknown':tone}`));assert.ok(html.includes(text));
-      if(week<10)assert.ok(!html.includes(`talent-${tone}`));
+      assert.equal(text,`${value} / 10`);assert.ok(label);
+      assert.ok(html.includes(`talent-${tone}`));assert.ok(html.includes(text));assert.ok(!html.includes('talent-unknown'));
     }
   }
 });
@@ -41,7 +40,7 @@ test('training settings and other-player record details render the same talent p
   const p=player();p.talent={batting:10,pitching:0};
   const editor=renderToStaticMarkup(createElement(Editor,{player:p,policy:p.trainingPolicy,setPolicy(){},showTalents:true}));
   const records=renderToStaticMarkup(createElement(Records,{player:p,year:2027,school:'검증고',ended:false,mine:false,onMyRecords(){}}));
-  for(const html of [editor,records]){assert.ok(html.includes('talent-genius'));assert.ok(html.includes('천재'));assert.ok(html.includes('talent-none'));assert.ok(html.includes('없음'));assert.ok(html.includes('타자 재능'));assert.ok(html.includes('투수 재능'));}
+  for(const html of [editor,records]){assert.ok(html.includes('talent-genius'));assert.ok(html.includes('10 / 10'));assert.ok(html.includes('talent-none'));assert.ok(html.includes('0 / 10'));assert.ok(html.includes('타자 재능'));assert.ok(html.includes('투수 재능'));}
 });
 test('zero talent survives save round trips and draft talent contribution cannot become negative',()=>{
   const s=structuredClone(base),p=e.getPlayer(s);p.talent={batting:0,pitching:0};
