@@ -207,14 +207,15 @@ export function trainingLoad(recoveryStat:number,allocation:number|Policy,accumu
   return {used,maxTickets,maxRecovery,maxAccumulation,neutralTickets,neutralRatio,weeklyDelta,marker,loadRatio:used/maxTickets,...(effort??{})};
 }
 // 프로 하루 계획: 가중 훈련 부하(0~1)로 회복 배율과 훈련 부상 부담을 정한다.
-export function proTrainingRecovery(recovery:number,allocation:number|Policy,conditioning=1,pitcher=true) {
+// recoveryParticipation: 타자의 경기일 실제 훈련 참여율. 회복 배율에만 적용하고 부상 부담은 호출부에서 참여율로 줄인다.
+export function proTrainingRecovery(recovery:number,allocation:number|Policy,conditioning=1,pitcher=true,recoveryParticipation=1) {
   const loadRatio=typeof allocation==='number'?clamp(allocation,0,budget("normal"))/budget("normal"):(()=>{const e=trainingEffort(allocation);return e.weightedTickets/e.maxWeightedTickets;})();
-  const base=proDailyRecovery(recovery,pitcher),multiplier=proRecoveryMultiplier(loadRatio,conditioning);
+  const base=proDailyRecovery(recovery,pitcher),multiplier=proRecoveryMultiplier(loadRatio*(pitcher?1:clamp(recoveryParticipation,0,1)),conditioning);
   return {loadRatio,base,multiplier,daily:base*multiplier,burden:proOverloadBurden(loadRatio,conditioning)};
 }
-export function trainingFatigueDay(fatigue:number,recoveryStat:number,allocation:number|Policy,accumulationMultiplier=1,professional=false,pitcher=true) {
+export function trainingFatigueDay(fatigue:number,recoveryStat:number,allocation:number|Policy,accumulationMultiplier=1,professional=false,pitcher=true,participation=1) {
   if(professional){
-    const plan=proTrainingRecovery(recoveryStat,allocation,accumulationMultiplier,pitcher);
+    const plan=proTrainingRecovery(recoveryStat,allocation,accumulationMultiplier,pitcher,participation);
     const recovered=Math.min(fatigue,plan.daily),end=clamp(fatigue-recovered);
     return {end,training:0,recovered,peak:fatigue,burden:plan.burden};
   }
@@ -527,9 +528,13 @@ export function lineup(roster: Player[], date: string,selectedStarter?:Player) {
   if(professional&&selectedStarter&&!proStarterEligible(selectedStarter))selectedStarter=undefined;
   const plannedStarter=selectedStarter??chooseStarter(pitchingPool);
   const field: Player[] = [];
+  // 프로 타자는 피로가 높으면 쉬는 선수를 우선한다. 대체 선수가 없을 때만 피곤한 선수가 출전한다.
+  // 겸업은 투구 피로가 같은 값에 섞여 있어 제외한다.
+  const rested=(pool:Player[])=>pool.filter(p=>!!p.twoWay||p.fatigue<proFatigueRules.batterRestFatigue);
+  const fresh=(pool:Player[])=>professional&&rested(pool).length?rested(pool):pool;
   for (const pos of ["C", "SS", "CF", "2B", "1B", "3B", "LF", "RF", "DH"] as Position[]) {
     if (pos === 'DH') {
-      const hitter = candidates.filter(p => canBatAsDH(p) && !field.includes(p)).sort((a,b)=>compareDesignatedHitters(a,b,date))[0];
+      const hitter = fresh(candidates.filter(p => canBatAsDH(p) && !field.includes(p))).sort((a,b)=>compareDesignatedHitters(a,b,date))[0];
       if (hitter) field.push(hitter);
       continue;
     }
@@ -539,8 +544,10 @@ export function lineup(roster: Player[], date: string,selectedStarter?:Player) {
       (!p.twoWay||p!==plannedStarter&&pitchingRole(p)==='선발'));
     const natural=professional?eligible.filter(p=>currentProPosition(p,pos)):[];
     // Compete for the current job. Utility eligibility is only an emergency
-    // cover when no available player currently holds that position.
-    const p = (natural.length?natural:eligible).sort((a, b) => (professional?farmSelectionTier(a)-farmSelectionTier(b):0)||Number(professional&&guaranteedProStarter(b,pos,date))-Number(professional&&guaranteedProStarter(a,pos,date)) || gameSelectionScore(b, roleFor(pos),date,pos) - gameSelectionScore(a, roleFor(pos),date,pos) || a.id.localeCompare(b.id))[0];
+    // cover when no available player currently holds that position, or when
+    // every natural holder needs a rest day.
+    const pool=!professional?eligible:[rested(natural),rested(eligible),natural,eligible].find(group=>group.length)??[];
+    const p = pool.sort((a, b) => (professional?farmSelectionTier(a)-farmSelectionTier(b):0)||Number(professional&&guaranteedProStarter(b,pos,date))-Number(professional&&guaranteedProStarter(a,pos,date)) || gameSelectionScore(b, roleFor(pos),date,pos) - gameSelectionScore(a, roleFor(pos),date,pos) || a.id.localeCompare(b.id))[0];
     if (p) field.push(p);
   }
   const pitchers = pitchingPool.filter(p=>!field.includes(p)||!!p.twoWay);
