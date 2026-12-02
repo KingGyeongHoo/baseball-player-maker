@@ -19,11 +19,11 @@ export default function PlayerAbilities({ player, compare = false, showEffective
       <h3>{group.title}</h3><div className="stat-bars">{group.keys.map(key => {
         const growth = player.stats[key] - player.initialStats[key];
         const bonus = trainingItemBonus(player, key);
-        const gear=equipmentBonus(player,key),boost=[gear>0?'장비 능력치 +5%':'',bonus>0?`아이템 훈련 배율 +${bonus.toFixed(1)}`:''].filter(Boolean).join(' · ');
+        const gear=equipmentBonus(player,key),boost=[gear>0?'장비 능력치 +5':'',bonus>0?`아이템 훈련 배율 +${bonus.toFixed(1)}`:''].filter(Boolean).join(' · ');
         return <div className={`stat-bar-row${bonus>0 ? " item-boosted" : ""}`} key={key}>
           <span>{labels[key]}</span>
           <div className="stat-track"><i style={{ width: `${stats[key]}%` }} /></div>
-          <strong><span className={gear>0?"equipment-value":undefined} title={gear>0?"장비 능력치 +5%":undefined}>{scoreText(stats[key])}</span>{bonus>0 && <span className="stat-boost-indicator" role="img" title={boost} aria-label={boost}>↑</span>}</strong>
+          <strong><span className={gear>0?"equipment-value":undefined} title={gear>0?"장비 능력치 +5":undefined}>{scoreText(stats[key])}</span>{bonus>0 && <span className="stat-boost-indicator" role="img" title={boost} aria-label={boost}>↑</span>}</strong>
           {compare && <small className="positive">{changeText(growth)}</small>}
           {gameStats && <small className="muted">유효 {scoreText(gameStats[key])}</small>}
         </div>;

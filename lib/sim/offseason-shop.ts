@@ -9,14 +9,14 @@ const hitters:readonly Stat[]=['contact','power','speed','defense'];
 const physical:readonly Stat[]=['stamina','recovery','arm'];
 
 export const offseasonItems={
-  contactBat:{name:'컨택트 배트',icon:'🏏',price:75_000_000,stats:['contact'],bonus:0,detail:'컨택 +5%'},
-  powerBat:{name:'파워 배트',icon:'🏏',price:75_000_000,stats:['power'],bonus:0,detail:'파워 +5%'},
-  speedSpikes:{name:'주력 스파이크',icon:'👟',price:75_000_000,stats:['speed'],bonus:0,detail:'스피드 +5%'},
-  defenseSpikes:{name:'수비 스파이크',icon:'👟',price:75_000_000,stats:['defense'],bonus:0,detail:'수비 +5%'},
-  velocityGlove:{name:'구속 글러브',icon:'🧤',price:75_000_000,stats:['velocity'],bonus:0,detail:'구속 +5%'},
-  controlGlove:{name:'제구 글러브',icon:'🧤',price:75_000_000,stats:['control'],bonus:0,detail:'제구 +5%'},
-  movementGlove:{name:'변화구 글러브',icon:'🧤',price:75_000_000,stats:['movement'],bonus:0,detail:'변화구 +5%'},
-  physicalBand:{name:'피지컬 밴드',icon:'💪',price:75_000_000,stats:physical,bonus:0,detail:'스태미나·회복력·어깨 +5%'},
+  contactBat:{name:'컨택트 배트',icon:'🏏',price:75_000_000,stats:['contact'],bonus:0,detail:'컨택 +5'},
+  powerBat:{name:'파워 배트',icon:'🏏',price:75_000_000,stats:['power'],bonus:0,detail:'파워 +5'},
+  speedSpikes:{name:'주력 스파이크',icon:'👟',price:75_000_000,stats:['speed'],bonus:0,detail:'스피드 +5'},
+  defenseSpikes:{name:'수비 스파이크',icon:'👟',price:75_000_000,stats:['defense'],bonus:0,detail:'수비 +5'},
+  velocityGlove:{name:'구속 글러브',icon:'🧤',price:75_000_000,stats:['velocity'],bonus:0,detail:'구속 +5'},
+  controlGlove:{name:'제구 글러브',icon:'🧤',price:75_000_000,stats:['control'],bonus:0,detail:'제구 +5'},
+  movementGlove:{name:'변화구 글러브',icon:'🧤',price:75_000_000,stats:['movement'],bonus:0,detail:'변화구 +5'},
+  physicalBand:{name:'피지컬 밴드',icon:'💪',price:75_000_000,stats:physical,bonus:0,detail:'스태미나·회복력·어깨 +5'},
   rosin:{name:'로진백',icon:'⚾',price:30_000_000,stats:['velocity'],bonus:.3,detail:'구속 훈련 배율 +0.3'},
   target:{name:'3X3 표적',icon:'🎯',price:30_000_000,stats:['control'],bonus:.3,detail:'제구 훈련 배율 +0.3'},
   gripper:{name:'악력기',icon:'✊',price:30_000_000,stats:['movement'],bonus:.3,detail:'변화구 훈련 배율 +0.3'},
@@ -61,11 +61,13 @@ export function hasShopItem(p:Player,id:OffseasonItemId,year=p.professional?.age
   return (shop?.items[id]??0)>0||shop?.active?.id===id&&shop.active.year===year;
 }
 
+// 장비는 해당 능력치에 고정값을 더한다(최대 100).
+export const equipmentStatBonus=5;
 export const equipmentItems=['contactBat','powerBat','speedSpikes','defenseSpikes','velocityGlove','controlGlove','movementGlove','physicalBand'] as const;
 const equipmentByStat=Object.fromEntries(equipmentItems.flatMap(id=>offseasonItems[id].stats.map(stat=>[stat,id]))) as Partial<Record<Stat,OffseasonItemId>>;
 export function equipmentBonus(p:Player,stat:Stat){
   const id=equipmentByStat[stat];
-  return p.offseasonShop && id && hasShopItem(p,id) ? .05 : 0;
+  return p.offseasonShop && id && hasShopItem(p,id) ? equipmentStatBonus : 0;
 }
 export function equipmentStats(p:Player):Stats{
   if(!p.offseasonShop)return p.stats;
@@ -73,7 +75,7 @@ export function equipmentStats(p:Player):Stats{
   for(const id of equipmentItems){
     if(!hasShopItem(p,id))continue;
     stats??={...p.stats};
-    for(const stat of offseasonItems[id].stats)stats[stat]=Math.min(100,p.stats[stat]*1.05);
+    for(const stat of offseasonItems[id].stats)stats[stat]=Math.min(100,p.stats[stat]+equipmentStatBonus);
   }
   return stats??p.stats;
 }
