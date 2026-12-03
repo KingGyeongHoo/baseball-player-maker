@@ -1,0 +1,91 @@
+/* 3D 타석(시범 페이지·경기 중 직접 승부) 전용 스타일. 클래스는 ab- 접두사를 쓴다. */
+.ab-page {
+  min-height: 100vh;
+  padding: 24px 16px 40px;
+  background: #0f1622;
+  color: #eef2f7;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+.ab-header { width: 100%; max-width: 1100px; }
+.ab-header h1 { margin: 0; font-size: 1.5rem; font-weight: 800; letter-spacing: -.01em; }
+.ab-header h1 span {
+  margin-left: 8px; padding: 2px 8px; border-radius: 999px;
+  background: #f2c14e; color: #1b1b1b; font-size: .75rem; vertical-align: middle;
+}
+.ab-tabs { display: inline-flex; gap: 4px; margin-top: 12px; padding: 4px; border-radius: 12px; background: #182235; }
+.ab-tabs button {
+  padding: 7px 14px; border: 0; border-radius: 9px; background: transparent;
+  color: #9fb0c6; font-weight: 800; font-size: .9rem; cursor: pointer;
+}
+.ab-tabs button[aria-selected="true"] { background: #f2c14e; color: #1b1b1b; }
+.ab-header p { margin: 10px 0 0; color: #9fb0c6; font-size: .9rem; line-height: 1.5; }
+.ab-stage {
+  position: relative; width: 100%; max-width: 1100px;
+  aspect-ratio: 16 / 9; max-height: 72vh;
+  border-radius: 14px; overflow: hidden; background: #9fc9ef;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .45);
+}
+.ab-canvas { position: absolute; inset: 0; }
+.ab-stage { touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.ab-stats {
+  position: absolute; top: 12px; right: 12px;
+  padding: 8px 12px; border-radius: 10px; background: rgba(10, 16, 28, .82);
+  font-size: .85rem; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.ab-feedback {
+  position: absolute; top: 28%; left: 50%; transform: translateX(-50%);
+  padding: 6px 16px; border-radius: 999px; background: rgba(10, 16, 28, .78);
+  font-size: clamp(.95rem, 2.6vw, 1.25rem); font-weight: 800; white-space: nowrap;
+  animation: ab-pop .3s ease-out;
+}
+.ab-canvas canvas { display: block; }
+.ab-scoreboard {
+  position: absolute; top: 12px; left: 12px;
+  display: flex; gap: 14px; align-items: center;
+  padding: 8px 14px; border-radius: 10px;
+  background: rgba(10, 16, 28, .82); font-size: .95rem; font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.ab-scoreboard b { color: #f2c14e; letter-spacing: 2px; margin-left: 4px; }
+.ab-speed { color: #7fd1ff; }
+.ab-result {
+  position: absolute; left: 50%; bottom: 14%; transform: translateX(-50%);
+  padding: 10px 26px; border-radius: 12px;
+  background: rgba(10, 16, 28, .86); border: 2px solid #f2c14e;
+  font-size: clamp(1.2rem, 4vw, 2.2rem); font-weight: 900; white-space: nowrap;
+  animation: ab-pop .45s cubic-bezier(.2, 1.6, .4, 1);
+}
+.ab-hint {
+  position: absolute; inset: auto 0 18px; text-align: center;
+  color: #0f1622; font-weight: 700; text-shadow: 0 1px 0 rgba(255, 255, 255, .5);
+}
+@keyframes ab-pop { from { transform: translateX(-50%) scale(.6); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
+.ab-controls {
+  width: 100%; max-width: 1100px;
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+}
+.ab-controls button {
+  padding: 9px 14px; border-radius: 10px; border: 1px solid #2c3a52;
+  background: #182235; color: #eef2f7; font-weight: 700; font-size: .9rem; cursor: pointer;
+}
+.ab-controls button:hover:not(:disabled) { background: #22304a; }
+.ab-controls button[aria-pressed="true"] { border-color: #f2c14e; }
+.ab-controls button:disabled { opacity: .45; cursor: default; }
+.ab-controls .ab-primary { background: #f2c14e; color: #1b1b1b; border-color: #f2c14e; }
+.ab-controls .ab-primary:hover:not(:disabled) { background: #ffd46a; }
+.ab-controls .ab-swing { min-width: 96px; background: #b3262e; border-color: #b3262e; }
+.ab-controls .ab-swing:hover:not(:disabled) { background: #cf3640; }
+.ab-toggle { margin-left: auto; display: flex; gap: 6px; align-items: center; color: #9fb0c6; font-size: .9rem; }
+@media (max-width: 560px) {
+  .ab-stats { top: auto; bottom: 10px; right: 10px; font-size: .75rem; }
+  .ab-stage { aspect-ratio: 4 / 3; }
+  .ab-toggle { margin-left: 0; }
+}
+
+/* 경기 중 이벤트 창 안의 직접 승부 */
+.ab-embedded { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.ab-embedded .ab-stage { max-width: none; max-height: 60vh; border-radius: 10px; box-shadow: none; }
+.ab-embedded-hint { margin: 0; font-size: .85rem; line-height: 1.5; opacity: .8; }

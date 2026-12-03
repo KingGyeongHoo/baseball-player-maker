@@ -19,6 +19,7 @@ import type {ProAppearance} from "./pro-event-types";
 import {packRecentBattingChange,packRecentPitchingChange,recentSample} from "./recent-records";
 import {finishGameRecords,pitcherEntered,recordLeadChange} from "./game-records";
 import {proBullpenPlan,proMatchParameters,proRecentTeamGames,proReliefPriority,proReliefReady,proRotationSlot} from './pro-balance';
+import {forcedSwingProbabilities} from './match-swing';
 import {estimatedProPitches,proBatterGameFatigue,finishProPitchingInning,proPitchFatigueRate,proPitchingFatigueRules,proPitchStint,proStarterEligible,proPitcherCollapsed,proRotationLeash} from './pro-pitching-fatigue';
 import {farmPlayoffRoster,isFarmPostseason} from './pro-farm-postseason';
 import {stolenBaseAttempt} from './base-stealing';
@@ -221,7 +222,8 @@ export function simulateGame(s: GameState, game: Game, rosters: Player[][]): boo
     const fielder=m.fieldingVersion===1?player(m.sides[pitchingSide].field[fieldingIndex(hash(`${s.seed}:${game.id}:${m.inning}:${side}:${m.battingIndex[side]}:field`))]):undefined;
     const focus=game.finalFocus,finalEffect=focus&&(focus.field==='batting'?focus.playerId===batter.id:focus.playerId===pitcher.id)?focus.effect:undefined;
     const base=probabilities(b,p,fielder?effective(fielder).defense:m.defense[pitchingSide],m.arm[pitchingSide],configuration);
-    const probs = applyMatchEffect(finalEffect?applyMatchEffect(base,finalEffect):base,effect);
+    // 직접 승부 결과가 있으면 이 타석은 그 결과로 고정한다(match-swing.ts).
+    const probs = forcedSwingProbabilities(applyMatchEffect(finalEffect?applyMatchEffect(base,finalEffect):base,effect),effect?.swing);
     const referenceBase=fielder?probabilities(b,p,configuration['match.defense_center'],m.arm[pitchingSide],configuration):undefined;
     const reference=referenceBase?applyMatchEffect(finalEffect?applyMatchEffect(referenceBase,finalEffect):referenceBase,effect):undefined;
     const expectedOut=reference?(1-reference.hit)*(1-reference.k)/((1-reference.hit)*(1-reference.k)+reference.hit*(1-reference.hr)):0;

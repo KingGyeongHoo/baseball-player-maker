@@ -246,6 +246,23 @@ test('real match checkpoint consumes a neutral choice once and matches uninterru
  let paused=e.advanceWeek(input,p.trainingPolicy,p.stance);while(paused.careerNotice){paused=pc.acknowledgeCareer(paused);paused=e.advanceWeek(paused,p.trainingPolicy,p.stance);}assert(['PE20','PE79'].includes(paused.careerEvent.definitionId));assert.equal(paused.calendar.events[0].boxScore[p.id]?.batting.PA??0,0);assert.equal(paused.matchProgress.ready,true);
  paused.careerEvent.choices[0].outcomes=[{weight:100,message:'중립 준비',match:{},proResultId:'neutral-check'}];const saved=storage.decodeCareerSave(JSON.stringify(storage.encodeCareerSave(paused,false))).state,answered=e.answerCareerEvent(saved,'choice-1');assert.ok(answered.matchEffect);const resumed=finishWeek(answered);assert.deepEqual(resumed.calendar.events[0].boxScore,baseline.calendar.events[0].boxScore);assert.deepEqual(resumed.calendar.events[0].score,baseline.calendar.events[0].score);assert.equal(resumed.rngStates.match,baseline.rngStates.match);assert.equal(resumed.matchEffect,undefined);assert.equal(resumed.careerEventHistory.filter(row=>['PE20','PE79'].includes(row.definitionId)).length,1);assert.equal(resumed.calendar.events[0].proAppearanceComplete,true);
 }));
+test('direct swing fixes only the event plate appearance and survives save/load',()=>withParams({...noRandom,'pro_events.game_chance':1},()=>{
+ const swing=require('../.test-build/lib/sim/match-swing.js');
+ const input=realGame(),p=e.getPlayer(input);
+ let paused=e.advanceWeek(input,p.trainingPolicy,p.stance);while(paused.careerNotice){paused=pc.acknowledgeCareer(paused);paused=e.advanceWeek(paused,p.trainingPolicy,p.stance);}
+ assert(['PE20','PE79'].includes(paused.careerEvent.definitionId));
+ const answer=state=>{const next=e.answerCareerEvent(state,'choice-1');next.pendingEventOutcome=next.careerEventHistory.at(-1);return next;};
+ const answered=answer(paused);assert.ok(swing.matchSwingTarget(answered));
+ assert.equal(swing.matchSwingTarget({...answered,pendingEventOutcome:undefined}),undefined);
+ const swung=swing.applyMatchSwing(answered,'homerun');
+ assert.equal(swung.matchEffect.swing,'homerun');assert.equal(swung.pendingEventOutcome.swing,'homerun');assert.equal(swung.matchEffect.batterId,p.id);
+ assert.equal(swing.matchSwingTarget(swung),undefined);assert.throws(()=>swing.applyMatchSwing(swung,'single'));assert.throws(()=>swing.applyMatchSwing(answered,'grandslam'));
+ const finish=state=>{const next=storage.decodeCareerSave(JSON.stringify(storage.encodeCareerSave(state,false))).state;delete next.pendingEventOutcome;return finishWeek(next);};
+ const plain=finish(answered),forced=finish(swung),line=state=>state.calendar.events[0].boxScore[p.id].batting;
+ // 컨택 1 타자라 평소에는 홈런이 거의 없다. 직접 승부한 타석만 홈런으로 고정된다.
+ assert.equal(line(forced).HR,line(plain).HR+1);assert.equal(forced.matchEffect,undefined);
+ const whiff=finish(swing.applyMatchSwing(answer(paused),'strikeout'));assert.ok(line(whiff).SO>=1);
+}));
 test('first-game preparation saves a fixed lineup before any pitch and records debut only after actual play',()=>withParams(noRandom,()=>{
  const input=realGame(true),p=e.getPlayer(input);let paused=e.advanceWeek(input,p.trainingPolicy,p.stance);while(paused.careerNotice){paused=pc.acknowledgeCareer(paused);paused=e.advanceWeek(paused,p.trainingPolicy,p.stance);}assert.equal(paused.careerEvent.definitionId,'PE13');assert.equal(paused.calendar.events[0].status,'scheduled');assert.ok(paused.calendar.events[0].proPreparedLineup);assert.equal(paused.matchProgress,undefined);assert.deepEqual(paused.calendar.events[0].boxScore,{});assert.equal(e.getPlayer(paused).professional.firsts.debut,undefined);
  const loaded=storage.decodeCareerSave(JSON.stringify(storage.encodeCareerSave(paused,false))).state,chosen=e.answerCareerEvent(loaded,'choice-3'),resumed=finishWeek(chosen);assert.ok(e.getPlayer(resumed).seasonByLevel.first.batting.PA>0);assert.equal(e.getPlayer(resumed).professional.firsts.debut,input.date);assert.equal(resumed.careerEventHistory.filter(row=>row.definitionId==='PE13').length,1);

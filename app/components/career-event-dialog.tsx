@@ -4,6 +4,11 @@ import {submitChoice} from "../../lib/choice-submission";
 import { dateLabel, labels, positions } from "../../lib/sim/engine";
 import type { CareerEvent, CareerEventOutcome, EventScene, MatchEffect, Stat, GameState } from "../../lib/sim/types";
 import AllstarResult from './allstar-result';
+import dynamic from "next/dynamic";
+import {matchSwingTarget, type SwingResult} from "../../lib/sim/match-swing";
+// 3D 미니게임은 직접 승부를 누를 때만 불러온다.
+const MatchSwing = dynamic(() => import("./match-swing"), {ssr: false, loading: () => <p>승부 화면을 불러오는 중…</p>});
+const swingLabels: Record<SwingResult, string> = {walk: '볼넷', strikeout: '삼진', single: '안타', double: '2루타', triple: '3루타', homerun: '홈런', groundout: '땅볼 아웃', flyout: '뜬공 아웃'};
 
 const awakeningPhrases: Record<Stat, string> = {
   contact: "정교한 타격에 눈을 떴다!", power: "공에 힘을 싣는 타격에 눈을 떴다!", speed: "폭발적인 첫발에 눈을 떴다!", defense: "타구를 읽는 수비에 눈을 떴다!",
@@ -17,12 +22,21 @@ function Scene({ scene }: { scene: EventScene }) {
     <span>{scene.bases.map((name, index) => `${index + 1}루 ${name ?? "없음"}`).join(" · ")}</span></section>;
 }
 function MatchChanges({ effect, batting }: { effect: MatchEffect; batting: boolean }) {
-  const names: Record<keyof MatchEffect, string> = { hit: "안타", hr: "홈런", bb: "볼넷", k: "삼진" };
-  if(!Object.keys(effect).length)return null;
-  return <div className="event-match-effect"><b>{batting ? "이번 타석" : "이번 상대 타자"}에 적용</b><div className="event-changes">{(Object.entries(effect) as [keyof MatchEffect, number][]).map(([key, amount]) => <span key={key}>{names[key]} <b>{changeText(amount * 100)}</b></span>)}</div></div>;
+  const names: Record<'hit' | 'hr' | 'bb' | 'k', string> = { hit: "안타", hr: "홈런", bb: "볼넷", k: "삼진" };
+  const rows = (Object.keys(names) as (keyof typeof names)[]).filter(key => effect[key] !== undefined);
+  if(!rows.length)return null;
+  return <div className="event-match-effect"><b>{batting ? "이번 타석" : "이번 상대 타자"}에 적용</b><div className="event-changes">{rows.map(key => <span key={key}>{names[key]} <b>{changeText(effect[key]! * 100)}</b></span>)}</div></div>;
 }
-export default function CareerEventDialog({ event, outcome, disabled, onChoose, onDone, onRecover,state }: {
-  state?:GameState;
+// 결과 화면에서 이번 타석을 직접 승부할 수 있다. 맡기면(확인) 평소처럼 엔진이 판정한다.
+function SwingChoice({ state, outcome, onSwing }: { state?: GameState; outcome: CareerEventOutcome; onSwing?: (result: SwingResult) => void }) {
+  const [playing, setPlaying] = useState(false);
+  if (outcome.swing) return <div className="event-match-effect"><b>직접 승부 결과</b><div className="event-changes"><span>이번 타석 <b>{swingLabels[outcome.swing]}</b></span></div><p>경기 기록에 이 결과가 그대로 반영됩니다.</p></div>;
+  if (!state || !onSwing || !matchSwingTarget(state)) return null;
+  if (playing) return <MatchSwing state={state} onResult={onSwing}/>;
+  return <div className="info-box"><b>이 타석, 직접 승부할까요?</b><br/>풀카운트 승부구를 직접 칩니다. 타이밍이 좋을수록 잘 맞고, 결과는 선수 능력과 상대 투수에 따라 달라집니다. 확인을 누르면 평소처럼 자동으로 진행합니다.<div className="modal-actions"><button className="primary" onClick={() => setPlaying(true)}>직접 승부</button></div></div>;
+}
+export default function CareerEventDialog({ event, outcome, disabled, onChoose, onDone, onRecover,state,onSwing }: {
+  state?:GameState; onSwing?: (result: SwingResult) => void;
   event: CareerEvent | null; outcome: CareerEventOutcome | null; disabled: boolean;
   onChoose: (id: string) => boolean; onDone: () => void; onRecover?:()=>void;
 }) {
@@ -55,6 +69,7 @@ export default function CareerEventDialog({ event, outcome, disabled, onChoose, 
         {outcome.transfer && <div className="info-box">{outcome.transfer.from} → {outcome.transfer.to}<br />{outcome.transfer.status === "scheduled" ? `${dateLabel(outcome.transfer.effectiveDate)} 합류 예정 · 현재 학교에서 이번 시즌을 마무리합니다.` : "합류 완료 · 적응 기간은 실제 훈련에 참여한 첫 2주입니다."}</div>}
         {outcome.positionChange && <p>포지션 변경: {positions[outcome.positionChange.from]} → {positions[outcome.positionChange.to]}</p>}
         {outcome.match && <MatchChanges effect={outcome.match} batting={outcome.scene?.batting ?? false} />}
+        <SwingChoice state={state} outcome={outcome} onSwing={onSwing}/>
         <div className="modal-actions"><button className="primary" onClick={onDone}>확인</button></div>
       </> : <>{allstarResult?(allstarEntry?<AllstarResult state={state!} entry={allstarEntry}/>:<p>올스타 경기 기록이 없습니다.</p>):<p>{event?.description}</p>}{event?.transferOffers?.map(offer => <section className="event-scene" key={offer.teamId}><b>{offer.name} · {offer.kind === "strong" ? "전력 상위권 학교" : "포지션 경쟁이 적은 학교"}</b><span>현재 팀 전력 {scoreText(offer.strength)} · 다음 학년 포지션 경쟁 선수 능력 {scoreText(offer.competition)}</span>{offer.twoWay && <span>투타 겸업을 검토할 수 있는 선수로 관심을 보이고 있습니다.</span>}</section>)}<div className={allstarResult?"modal-actions":"career-event-choices"}>{(allstarResult?[{id:event?.choices.find(choice=>choice.id==="remember")?.id??event?.choices[0]?.id??"remember",label:"확인"}]:event?.choices)?.map(choice => <button key={choice.id} disabled={disabled} onClick={() => { try { setChoiceError(""); submitChoice(choosing,disabled,()=>onChoose(choice.id)); } catch(error) { setChoiceError(error instanceof Error?error.message:"선택을 처리하지 못했습니다. 다시 선택해 주세요."); } }}><b>{choice.label}</b></button>)}</div></>}
     </div>

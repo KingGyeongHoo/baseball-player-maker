@@ -269,7 +269,8 @@ export type Report = {
   reputationAfter: number | null;
   processingMs?: number;
 };
-export type MatchEffect = { hit?: number; hr?: number; bb?: number; k?: number };
+// swing: 경기 중 이벤트에서 직접 승부로 정한 이번 타석의 최종 결과(match-swing.ts)
+export type MatchEffect = { hit?: number; hr?: number; bb?: number; k?: number; swing?: import('./match-swing').SwingResult };
 export type EventRewardWeeks = 1 | 3 | 4 | 6 | 8 | 12;
 export type CareerEventBranch = {
   selectionBonus?: number;
@@ -323,6 +324,7 @@ export type CareerEvent = {
 export type CareerEventOutcome = {
   selectionBonus?: number;
   steal?: number;
+  swing?: import('./match-swing').SwingResult;
   choiceId?:string;
   story?:import("./event-stories").EventStory;
   proEvent?:ProEventResult;
