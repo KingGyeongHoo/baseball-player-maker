@@ -3,9 +3,9 @@ import type {Game,GameState,Player} from './types';
 import {guaranteedProStarter} from './pro-positions';
 import {farmSelectionTier,proGameTeam} from './pro-farm-roster';
 import {proPitchingFatigueRules,proStarterEligible} from './pro-pitching-fatigue';
-export const PRO_BALANCE_VERSION=5;
+export const PRO_BALANCE_VERSION=6;
 export const proPitchingWorkloadTargets={SP:{games:26.8,innings:146.4,perGame:5.46},RP:{games:56,innings:53.3,perGame:.95},CP:{games:59.5,innings:61.1,perGame:1.03}} as const;
-export const proPowerHomeRunTargets={plateAppearances:600,contact:77,bq:75,pitching:70,defense:70,arm:70,
+export const proPowerHomeRunTargets={plateAppearances:600,contact:77,bq:75,pitching:65,defense:70,arm:70,
   levels:[{power:80,homeRuns:[30,35]},{power:90,homeRuns:[40,45]}]} as const;
 
 // Calibration targets are diagnostics, never caps on a player's records.
@@ -15,9 +15,9 @@ export const proSeasonTargets={
 } as const;
 
 export function proMatchParameters(base:Record<string,number>):Record<string,number>{
-  return {...base,'pro.balance.version':PRO_BALANCE_VERSION,'match.hit_base':.260,'match.hit_slope':.004,'match.defense_center':65,
-    'match.hr_base':.089,'match.hr_slope':.006,'match.hr_min':.015,'match.hr_max':.36,
-    'match.hr_power_bonus_start':70,'match.hr_power_bonus_full':80,'match.hr_power_bonus':.064,'match.hr_elite_slope':.00055,
+  return {...base,'pro.balance.version':PRO_BALANCE_VERSION,'match.hit_base':.254,'match.hit_slope':.003,'match.defense_center':65,
+    'match.hr_base':.0485,'match.hr_slope':.0045,'match.hr_min':.015,'match.hr_max':.3,
+    'match.hr_power_bonus_start':70,'match.hr_power_bonus_full':80,'match.hr_power_bonus':.09,'match.hr_elite_slope':.0012,
     'match.double_base':.175,'match.k_base':.29,'match.k_slope':.003,'match.k_max':.48};
 }
 
