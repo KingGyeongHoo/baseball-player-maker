@@ -51,6 +51,8 @@ export function rookieOfYearAward(s:GameState):ProAward|undefined{
   return best?{year,kind:'신인왕',category:'rookie',playerId:best.p.id,playerName:best.p.name,club:awardClub(best.p),value:best.score,field:best.field,records:structuredClone(best.p.seasonByLevel!.first)}:undefined;
 }
 export const goldGlovePositions=["P","C","1B","2B","3B","SS","LF","CF","RF","DH"] as const;
+// 외야 골든글러브 자리: 순위 1~3위가 차례로 LF·CF·RF 자리에 배치된다
+export const goldGloveOutfield:readonly string[]=["LF","CF","RF"];
 // Full-season first-team qualification is 446 PA; two thirds requires 298 DH PA.
 export const goldGloveDhMinimumPA=Math.ceil(Math.floor(144*3.1)*2/3);
 const awardClub=(p:Player)=>p.teamId<0?p.professional!.contract?.club??p.professional!.firstClub:p.teamId%10;
@@ -68,10 +70,17 @@ export function goldGloveAwards(s:GameState):ProAward[]{
     }
   }
   const position=(p:Player)=>{const counts=starts.get(p.id);return counts?.size?[...counts].sort((a,b)=>b[1]-a[1]||goldGlovePositions.indexOf(a[0] as typeof goldGlovePositions[number])-goldGlovePositions.indexOf(b[0] as typeof goldGlovePositions[number]))[0][0]:p.position;};
-  return goldGlovePositions.flatMap(slot=>{
-    const pitching=slot==="P",ranked=players.filter(p=>pitching?p.seasonByLevel!.first.pitching.outs>=90:slot==='DH'?p.seasonByLevel!.first.batting.PA>=goldGloveDhMinimumPA&&(dhPA.get(p.id)??0)>=goldGloveDhMinimumPA:p.seasonByLevel!.first.batting.PA>=200&&position(p)===slot)
+  const rank=(slot:typeof goldGlovePositions[number])=>{
+    const pitching=slot==="P",outfield=goldGloveOutfield.includes(slot);
+    return players.filter(p=>pitching?p.seasonByLevel!.first.pitching.outs>=90:slot==='DH'?p.seasonByLevel!.first.batting.PA>=goldGloveDhMinimumPA&&(dhPA.get(p.id)??0)>=goldGloveDhMinimumPA:p.seasonByLevel!.first.batting.PA>=200&&(outfield?goldGloveOutfield.includes(position(p)):position(p)===slot))
       .map(p=>({p,...recordAwardMerit(p.seasonByLevel!.first,league,pitching)})).sort((a,b)=>b.raw-a.raw||b.n-a.n||a.p.id.localeCompare(b.p.id));
-    const best=ranked[0];return best?[{year:s.calendar.seasonYear,kind:`골든글러브 · ${slot==="P"?"투수":positions[slot]}`,category:"goldGlove" as const,position:slot,field:pitching?"pitching" as const:"batting" as const,playerId:best.p.id,playerName:best.p.name,club:awardClub(best.p),value:best.raw,records:structuredClone(best.p.seasonByLevel!.first)}]:[];
+  };
+  // 외야수는 좌·중·우 구분 없이 외야수 전체에서 상위 3명이 받는다(같은 세부 포지션 3명도 가능)
+  const outfielders=rank("LF");
+  return goldGlovePositions.flatMap(slot=>{
+    const pitching=slot==="P",outfield=goldGloveOutfield.indexOf(slot);
+    const best=outfield>=0?outfielders[outfield]:rank(slot)[0];
+    return best?[{year:s.calendar.seasonYear,kind:`골든글러브 · ${slot==="P"?"투수":outfield>=0?"외야수":positions[slot]}`,category:"goldGlove" as const,position:slot,field:pitching?"pitching" as const:"batting" as const,playerId:best.p.id,playerName:best.p.name,club:awardClub(best.p),value:best.raw,records:structuredClone(best.p.seasonByLevel!.first)}]:[];
   });
 }
 // MVP 타이틀 점수: 핵심 타이틀일수록 무겁다. 투타 점수를 합산한다.

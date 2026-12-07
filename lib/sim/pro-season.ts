@@ -46,6 +46,7 @@ import {seasonEndHonorStatus} from './retirement-honor-status';
 import {needsNpcFaHistoryUpgrade} from './npc-fa-history';
 import {farmPostseasonActive,reviewFarmPostseason,needsFarmPostseasonDateUpgrade,upgradeFarmPostseasonDates} from './pro-farm-postseason';
 import {settleSeriesMvp} from './pro-series-awards';
+import {placesFromPostseason,snapshotLeaders} from "../league-season";
 import {archiveProfessionalSeason,registerRetiredNumber,registerRetirementFarewell,retireProfessional,veteranRetirementReason} from "./pro-retirement";
 export {archiveProfessionalSeason,retireProfessional} from "./pro-retirement";
 
@@ -194,7 +195,7 @@ export function closeProfessionalSeason(s:GameState){
   freezeSeasonRankings(s,warContext);
   for(const p of s.players){if(!p.professional)continue;p.professional.proBonus=0;if(p.professional.employment==="freeAgent")p.professional.unattachedYears++;}
   const titles=individualAwards(s);
-  const awards=[...regularAwards(s,titles,warContext),...[...(w.postseason?.series??[]),...(w.farmPostseason?.series??[])].flatMap(series=>series.mvp?[structuredClone(series.mvp)]:[])];w.seasons.push({year:w.year,endDate:s.date,standings:careerLeagueTable(s.calendar,"pro-first"),farmStandings:careerLeagueTable(s.calendar,"pro-second"),champion:w.postseason?.champion??null,farmChampion:w.farmPostseason?.champion??null,...(w.farmPostseason?{farmPostseason:structuredClone(w.farmPostseason)}:{}),awards,draft:[],individualAwards:titles,rookieRulesVersion,...(w.allstar?{allstar:structuredClone(w.allstar)}:{})});
+  const awards=[...regularAwards(s,titles,warContext),...[...(w.postseason?.series??[]),...(w.farmPostseason?.series??[])].flatMap(series=>series.mvp?[structuredClone(series.mvp)]:[])];w.seasons.push({year:w.year,endDate:s.date,standings:careerLeagueTable(s.calendar,"pro-first"),farmStandings:careerLeagueTable(s.calendar,"pro-second"),champion:w.postseason?.champion??null,farmChampion:w.farmPostseason?.champion??null,...(w.farmPostseason?{farmPostseason:structuredClone(w.farmPostseason)}:{}),awards,draft:[],individualAwards:titles,rookieRulesVersion,...(w.allstar?{allstar:structuredClone(w.allstar)}:{}),...(w.postseason?{postseasonPlaces:placesFromPostseason(w.postseason)}:{}),leaders:snapshotLeaders(s)});
   const archived=w.seasons.at(-1)!;if(awards.length||titles.length)archived.awardsCeremony={version:1,scheduledAt:awardsDate(w.year)};
   syncClubAwardCounts(s);
   const p=getPlayer(s),notice=professionalSeasonFinishNotice(s);

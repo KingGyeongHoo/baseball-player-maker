@@ -58,7 +58,7 @@ export function leaderQualification(state:GameState,player:Player,competition:st
   return {games,current,required,qualified:games>0&&current>=required};
 }
 
-export function leagueLeaders(state:GameState,competition:string,field:LeaderField){
+export function leagueLeaders(state:GameState,competition:string,field:LeaderField,metricIds?:readonly string[]){
   const pro=state.careerMode==="pro",level=competition==="pro-first"?"first":"second";
   const warContext=pro?createProWarContext(state):undefined;
   const games=new Map(careerLeagueTable(state.calendar,competition).map(row=>[row.teamId,row.wins+row.losses+row.draws]));
@@ -70,7 +70,7 @@ export function leagueLeaders(state:GameState,competition:string,field:LeaderFie
     const teamGames=(player.teamId>=0?games.get(teamId):undefined)??maxGames;
     return {player,records,requiredSample:requiredLeaderSample(player,field,teamGames,pro,level)};
   });
-  return leaderMetrics[field].map(metric=>({metric,rows:candidates.flatMap(({player,records,requiredSample})=>{
+  return leaderMetrics[field].filter(metric=>!metricIds||metricIds.includes(metric.id)).map(metric=>({metric,rows:candidates.flatMap(({player,records,requiredSample})=>{
     if(!records)return [];
     const sample=eligibleLeaderSample(records,field,metric,requiredSample);
     if(sample===null)return [];

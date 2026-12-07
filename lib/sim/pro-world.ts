@@ -20,7 +20,7 @@ import type {SalaryContract} from "./pro-types";
 import {discardRetiredPlayers} from "./retired-records";
 import {markHonorInjuryLeave} from './retirement-honors';
 import {syncProClubNames} from "./club-names";
-import {compareClosers,proRotationStarter,proStarterReady} from './pro-balance';
+import {compareClosers,proPostseasonStarter,proRotationStarter,proStarterReady} from './pro-balance';
 import {createCareerNPC,firstTeamRosterCapacity,firstTeamSlotPosition} from './pro-roster';
 import {trimPostseasonRostersForOpening} from './pro-postseason-roster';
 import {ensureProSquadTeams,needsProSquadUpgrade,normalizeFirstTeamRoster,proSquad,reorganizeProSquads,reservePromotionCandidates,restoreGuaranteedSquads,setProSquad} from "./pro-squads";
@@ -234,6 +234,14 @@ export function professionalLineup(s:GameState,roster:Player[],date:string,ids:s
     const starter=proRotationStarter(s,result.pitchers,date);
     if(starter?.twoWay||result.starter?.twoWay&&starter)result=lineup(roster,date,starter);
     result.starter=starter!;
+  }
+  // 1군 포스트시즌(2군 포스트시즌 제외)은 에이스 위주 4인 로테이션을 쓴다
+  if(s.careerMode==='pro'&&s.proWorld?.stage==='postseason'&&roster.length&&roster.every(p=>p.teamId>=0&&p.teamId<10)){
+    const ace=proPostseasonStarter(s,roster,date);
+    if(ace&&ace!==result.starter&&(result.pitchers.includes(ace)||ace.twoWay)){
+      if(ace.twoWay||result.starter?.twoWay)result=lineup(roster,date,ace);
+      result.starter=ace;
+    }
   }
   if(s.careerMode==='pro'&&result.field.length===9&&!ids.length){
     const farmGame=roster.length>0&&roster.every(p=>p.teamId>=10&&p.teamId<40);

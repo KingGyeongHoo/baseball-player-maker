@@ -101,3 +101,16 @@ export function proRotationStarter(s:GameState,pitchers:Player[],date:string){
   // nor a closer can bypass the rotation's role and rest requirements.
   return undefined;
 }
+// 포스트시즌은 선발 기량 상위 4명으로 로테이션을 줄인다.
+export const proPostseasonRotationSize=4;
+// 1군 포스트시즌 선발: 시리즈 명단의 선발 중 기량 상위 4명 안에서 등판 가능한 가장 강한 투수를 낸다.
+// 오래 쉰 상위 시드는 1차전부터 에이스를 쓰고, 사다리를 오른 팀은 앞 시리즈에서 에이스를 소모한다.
+// 상위 4명이 모두 등판 불가면 undefined를 돌려 기존 선발 선택에 맡긴다.
+export function proPostseasonStarter(s:GameState,roster:Player[],date:string){
+  if(s.proWorld?.stage!=='postseason'||!roster.length)return undefined;
+  const rotation=roster.filter(p=>pitchingRole(p)==='선발'&&proStarterEligible(p))
+    .sort((a,b)=>roleScore(b,'선발')-roleScore(a,'선발')||a.id.localeCompare(b.id)).slice(0,proPostseasonRotationSize);
+  // 정규시즌의 "팀 최근 4경기" 기준은 긴 휴식을 반영하지 못하므로, 포스트시즌은 실제 휴식일·피로만 본다
+  const rested=(p:Player)=>available(p,date)&&p.fatigue<params['coach.starter_fatigue']&&(!p.lastPitched||date>=addDays(p.lastPitched,params['coach.starter_rest']+1));
+  return rotation.find(rested);
+}

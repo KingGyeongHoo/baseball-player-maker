@@ -4187,6 +4187,10 @@ tbody tr:last-child td {
   color: #9ba7ba;
   margin-top: 3px;
 }
+.season-table th small.retired-season {
+  color: #c2410c;
+  font-weight: 700;
+}
 .season-table tfoot th,.season-table tfoot td {
   background: #edf2f8;
   border-top: 1px solid #cbd6e6;

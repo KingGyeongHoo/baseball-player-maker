@@ -52,7 +52,7 @@ export function GoldGloveAwards({state,season}:{state:GameState;season:ProSeason
       <Ballpark showCaption={false} stretch/>
       {glovePositions.map(([position,x,y])=>{
         const award=find(position);
-        return award&&<GoldGlovePlayer key={position} state={state} award={award} position={position==='P'?'투수':positions[position]} x={x} y={y}/>;
+        return award&&<GoldGlovePlayer key={position} state={state} award={award} position={position==='P'?'투수':['LF','CF','RF'].includes(position)?'외야수':positions[position]} x={x} y={y}/>;
       })}
     </div>
   </section>;

@@ -411,3 +411,14 @@
 .glove-icon-art>svg { margin-top:3px; }
 .equipment-icon-badge.glove-badge { left:32px; top:12px; }
 .equipment-icon-badge.velocity-badge { width:25px; font:700 10px/23px Arial,sans-serif; }
+
+/* 리그 연도 선택과 포스트시즌 메달(금·은·동) */
+.pro-league>.section-intro .league-year-select{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:#536783;flex-shrink:0}
+.pro-league>.section-intro .league-year-select select{min-width:120px;margin:0}
+.pro-league tr.league-medal>td:first-child{box-shadow:inset 4px 0 0 var(--medal)}
+.pro-league tr.league-medal>td{background:var(--medal-bg)}
+.pro-league tr.league-medal-gold{--medal:#c99a06;--medal-bg:#fdf6dc}
+.pro-league tr.league-medal-silver{--medal:#8e9aab;--medal-bg:#f1f3f6}
+.pro-league tr.league-medal-bronze{--medal:#b0673a;--medal-bg:#f9ece3}
+.pro-league .league-medal-badge{display:inline-block;margin-left:8px;padding:2px 7px;border-radius:999px;background:var(--medal);color:#fff;font-size:10px;font-weight:800;vertical-align:middle}
+@media(max-width:600px){.pro-league>.section-intro{flex-wrap:wrap}}
