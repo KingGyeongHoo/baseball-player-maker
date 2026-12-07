@@ -18,7 +18,7 @@ export function runSeason(seed){
  let previous=games[0].date,forfeits=0;
  const workloadRows=new Map(),recentStarts=new Map(),rareOutings={starterEightInnings:0,reliefThreeInnings:0,closerOneOutThenRelief:0};
  for(const g of games){
-   if(g.date!==previous){for(let date=previous;date<g.date;date=e.addDays(date,1))for(const p of s.players){e.npcPolicy(p,date,games.some(x=>x.date===date&&(x.homeTeamId===p.teamId||x.awayTeamId===p.teamId)));p.fatigue=e.trainingFatigueDay(p.fatigue,p.stats.recovery,p.trainingPolicy).end;}previous=g.date;}
+   if(g.date!==previous){for(let date=previous;date<g.date;date=e.addDays(date,1))for(const p of s.players){e.npcPolicy(p,date,games.some(x=>x.date===date&&(x.homeTeamId===p.teamId||x.awayTeamId===p.teamId)));p.fatigue=e.trainingFatigueDay(p.fatigue,p.stats.recovery,p.trainingPolicy,1,true,e.proRecoversAsPitcher(p)).end;}previous=g.date;}
    s.date=g.date;
    world.reviewLeagueRegistrations(s);
    if(!e.simulateGame(s,g,[g.homeTeamId,g.awayTeamId].map(t=>s.players.filter(p=>p.teamId===t))))throw Error('unexpected event');

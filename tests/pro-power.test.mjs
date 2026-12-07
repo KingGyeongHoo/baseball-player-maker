@@ -35,7 +35,7 @@ test('contact, opposing pitching and effective fatigue still affect power produc
 test('actual professional games reproduce both power targets across fixed healthy lineups and seeds',t=>{
  const source=createProfessionalDemo('power-calibration','검증','DH');
  source.players=source.players.filter(p=>p.teamId===0||p.teamId===1);
- for(const p of source.players){p.stats=stats(70);p.bats='R';p.throws='R';p.stance.batting='level';p.stance.pitching='command';p.stats.velocity/=e.params['stance.command_velocity'];p.stats.control/=e.params['stance.command_control'];p.injury=null;p.forcedRest=false;p.trainingPolicy.mode='train';delete p.twoWay;}
+ for(const p of source.players){p.stats=stats(e.isPitcher(p.primaryRole)?target.pitching:70);p.bats='R';p.throws='R';p.stance.batting='level';p.stance.pitching='command';p.stats.velocity/=e.params['stance.command_velocity'];p.stats.control/=e.params['stance.command_control'];p.injury=null;p.forcedRest=false;p.trainingPolicy.mode='train';delete p.twoWay;}
  const focus=source.players.filter(p=>p.teamId===0&&p.position==='1B').at(-1);focus.stats={...stats(target.bq),contact:target.contact};
  source.playerId=focus.id;source.calendar.events=[];source.proWorld.stage='regular';source.careerNotice=null;source.careerEvent=null;
  const positions=['C','SS','CF','2B','1B','3B','LF','RF'];
