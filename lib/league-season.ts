@@ -1,6 +1,7 @@
 import type {GameState} from "./sim/types";
-import type {ArchivedLeaderBoard,ProPostseason,ProSeasonArchive} from "./sim/pro-types";
+import type {ArchivedLeaderBoard,ProPostseason,ProSeasonArchive,SeasonRetiree} from "./sim/pro-types";
 import {leagueLeaders,proRankingMetricIds} from "./league-leaders";
+import {clubName} from "./sim/pro-world";
 
 export type PostseasonPlaces={gold?:number;silver?:number;bronze?:number};
 export type MedalTier=keyof PostseasonPlaces;
@@ -49,3 +50,35 @@ export const snapshotLeaders=(state:GameState):ArchivedLeaderBoard[]=>
       level,field,metric:metric.id,
       rows:rows.map(({player,value})=>({playerId:player.id,playerName:player.name,club:player.teamId>=0?player.teamId%10:player.professional?.contract?.club??-1,value})),
     }))));
+
+// 리그 화면에 표시할 그해 은퇴 선수. 요약이 없는 예전 세이브는 은퇴 뉴스(최근 300건)에서 이름·사유만 복원한다
+export type LeagueRetiree=Partial<Omit<SeasonRetiree,"name"|"reason">>&Pick<SeasonRetiree,"name"|"reason">;
+export const seasonRetirees=(state:GameState,year:number):LeagueRetiree[]=>{
+  const world=state.proWorld;if(!world)return [];
+  const saved=world.seasons.find(row=>row.year===year)?.retirees;
+  if(saved?.length)return saved;
+  // 예전 세이브: 은퇴식·투어·영구결번 기록은 계속 남아 있으므로 예우를 받은 선수는 그 기록으로 복원한다
+  const honored=new Map<string,LeagueRetiree>();
+  for(const row of world.retirementHonors??[])if(Number(row.date.slice(0,4))===year)honored.set(row.playerId,{playerId:row.playerId,name:row.playerName,club:row.club,proYears:row.seasons,reason:""});
+  for(const row of world.retiredNumbers??[])if(Number(row.date.slice(0,4))===year&&!honored.has(row.playerId))honored.set(row.playerId,{playerId:row.playerId,name:row.playerName,club:row.club,proYears:row.criteria?.seasons,reason:""});
+  const fromNews=world.news.flatMap(row=>{
+    if(Number(row.date.slice(0,4))!==year)return [];
+    const injury=row.id.startsWith("injury-retired:")?/^(.+?) · 부상으로 은퇴 · (.+)$/.exec(row.text):null;
+    const regular=row.id.startsWith("retirement:")?/^(.+?) 은퇴 · (.+)$/.exec(row.text):null;
+    const match=injury??regular;if(!match)return [];
+    const playerId=row.id.slice(row.id.indexOf(":")+1);
+    return honored.has(playerId)?[]:[{playerId,name:match[1],reason:match[2]}];
+  });
+  return [...honored.values(),...fromNews];
+};
+
+// 은퇴 예우 문구: 영구결번 > 은퇴 투어 > 은퇴식 중 가장 높은 하나만, 해당 없으면 빈칸
+export const retireeHonorText=(state:GameState,playerId?:string):string=>{
+  const world=state.proWorld;if(!world||!playerId)return "";
+  const number=world.retiredNumbers?.find(row=>row.playerId===playerId);
+  if(number)return `${clubName(state,number.club)}의 ${number.number}번, 영구결번으로 전설이 되다`;
+  const honor=world.retirementHonors?.find(row=>row.playerId===playerId);
+  if(honor?.tour)return "전국 구장을 도는 은퇴 투어, 기립박수 속에 작별하다";
+  if(honor?.ceremony)return "팬들의 함성 속 은퇴식, 마지막 인사를 건네다";
+  return "";
+};

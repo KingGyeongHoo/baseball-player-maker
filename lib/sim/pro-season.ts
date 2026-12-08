@@ -47,7 +47,7 @@ import {needsNpcFaHistoryUpgrade} from './npc-fa-history';
 import {farmPostseasonActive,reviewFarmPostseason,needsFarmPostseasonDateUpgrade,upgradeFarmPostseasonDates} from './pro-farm-postseason';
 import {settleSeriesMvp} from './pro-series-awards';
 import {placesFromPostseason,snapshotLeaders} from "../league-season";
-import {archiveProfessionalSeason,registerRetiredNumber,registerRetirementFarewell,retireProfessional,veteranRetirementReason} from "./pro-retirement";
+import {archiveProfessionalSeason,recordSeasonRetiree,registerRetiredNumber,registerRetirementFarewell,retireProfessional,veteranRetirementReason} from "./pro-retirement";
 export {archiveProfessionalSeason,retireProfessional} from "./pro-retirement";
 
 function payroll(s:GameState,p:Player){
@@ -233,6 +233,7 @@ export function addRookieClass(s:GameState,year:number){
 function retireNPC(s:GameState,p:Player,reason:string){
   const eligibility=registerRetirementFarewell(s,p);
   registerRetiredNumber(s,p,eligibility);
+  recordSeasonRetiree(s,p,reason);
   if(p.teamId>=0)p.professional!.movements.push({date:s.date,from:p.teamId%10,to:null,kind:"은퇴",reason});
   p.professional!.employment="retired";p.professional!.contract=null;p.teamId=-1;
   proNews(s,`${p.name} 은퇴 · ${reason}`,`retirement:${p.id}`);

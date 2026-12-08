@@ -1,9 +1,10 @@
 import {useMemo,useState} from "react";
-import {getPlayer,isPitcher} from "../../lib/sim/engine";
+import {getPlayer,isPitcher,positions} from "../../lib/sim/engine";
 import {careerLeagueTable} from "../../lib/sim/pro-calendar";
 import {formatInnings} from "../../lib/player-records";
 import {leaderMetrics,leagueLeaders,proRankingMetricIds,type LeaderField,type LeaderMetric} from "../../lib/league-leaders";
-import {leagueYears,medalTier,postseasonPlaces,type MedalTier} from "../../lib/league-season";
+import {leagueYears,medalTier,postseasonPlaces,retireeHonorText,seasonRetirees,type MedalTier} from "../../lib/league-season";
+import {retirementHonorRules} from "../../lib/sim/retirement-honors";
 import {IndividualAwardsTable} from "./individual-awards-table";
 import type {GameState} from "../../lib/sim/types";
 import PostseasonView from "./postseason-view";
@@ -47,6 +48,10 @@ export default function ProLeague({state,onRecords}:{state:GameState;onRecords:(
       return metric&&board?[{metric,rows:board.rows}]:[];
     });
   },[live,state,id,field,archived,second]);
+  const allRetirees=useMemo(()=>pro?seasonRetirees(state,year):[],[pro,state,year]);
+  // 은퇴식 최소 기준(통산 10시즌) 이상, 은퇴 예우를 받은 선수, 내 선수만 보여준다. 시즌 수를 모르는 예전 뉴스 복원분은 남긴다
+  const retirees=allRetirees.filter(row=>row.playerId===mine.id||!!retireeHonorText(state,row.playerId)||(row.proYears??retirementHonorRules.ceremonyTotal)>=retirementHonorRules.ceremonyTotal)
+    .toSorted((a,b)=>(b.proYears??0)-(a.proYears??0)||a.name.localeCompare(b.name,"ko"));
   const teamLabel=(club:number)=>state.teams[pro&&club>=0?club%10+(second?10:0):club]?.shortName?.replace(/ [12]군$/," ").trim()??"무소속";
   return <div className="pro-league">
     <div className="section-intro"><div><span className="eyebrow">LEAGUE LEADERS</span><h1>{year} 리그</h1><p>{live?"팀 순위와 개인 기록 TOP 10":`${year} 시즌 최종 정규시즌 순위와 개인 순위`}</p></div>
@@ -64,5 +69,11 @@ export default function ProLeague({state,onRecords}:{state:GameState;onRecords:(
       </section>)}</div>
       :<><p className="draft-board-note">이 시즌은 TOP 10 순위가 보관되지 않아 항목별 1위(타이틀 수상자)만 표시합니다.</p><IndividualAwardsTable state={state} season={archived} level={second?"second":"first"} field={field} onRecords={onRecords}/></>}
     </section>
+    {pro&&<section className="panel league-retirees"><div className="panel-heading"><h2>{year} 은퇴 선수</h2><small>통산 {retirementHonorRules.ceremonyTotal}시즌 이상 {retirees.length}명 · 전체 {allRetirees.length}명</small></div>
+      {retirees.length?<div className="table-scroll"><table><thead><tr>{["선수","나이","포지션","최종 소속","프로","예우"].map(t=><th key={t}>{t}</th>)}</tr></thead><tbody>{retirees.map(row=><tr key={row.playerId??row.name} className={row.playerId===mine.id?"my-player-row":""}>
+        <td>{row.playerId&&state.players.some(p=>p.id===row.playerId)?<button className="player-name-button" onClick={()=>onRecords(row.playerId!)}>{row.name}</button>:row.name}</td>
+        <td>{row.age??"—"}</td><td>{row.position?positions[row.position]:"—"}</td><td>{row.club===undefined?"—":row.club>=0?teamLabel(row.club):"무소속"}</td><td>{row.proYears?`${row.proYears}시즌`:"—"}</td><td className="league-retiree-reason">{retireeHonorText(state,row.playerId)}</td>
+      </tr>)}</tbody></table></div>:<p className="empty-note">{state.proWorld?.seasons.some(row=>row.year===year)?allRetirees.length?`통산 ${retirementHonorRules.ceremonyTotal}시즌 이상 뛴 은퇴 선수가 없습니다.`:"이 시즌에 은퇴한 선수가 없습니다.":"시즌 결산 후 은퇴 선수가 정해집니다."}</p>}
+    </section>}
   </div>;
 }

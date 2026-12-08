@@ -421,4 +421,6 @@
 .pro-league tr.league-medal-silver{--medal:#8e9aab;--medal-bg:#f1f3f6}
 .pro-league tr.league-medal-bronze{--medal:#b0673a;--medal-bg:#f9ece3}
 .pro-league .league-medal-badge{display:inline-block;margin-left:8px;padding:2px 7px;border-radius:999px;background:var(--medal);color:#fff;font-size:10px;font-weight:800;vertical-align:middle}
+.pro-league .league-retirees{margin-top:16px}
+.pro-league .league-retirees .league-retiree-reason{min-width:240px;white-space:normal;text-align:left;font-size:12px;color:#536783}
 @media(max-width:600px){.pro-league>.section-intro{flex-wrap:wrap}}

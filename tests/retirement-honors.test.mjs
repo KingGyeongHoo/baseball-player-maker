@@ -298,6 +298,12 @@ test('veteran retirement counts consecutive low grades or short registration wit
  current.seasonRank.grade='B';assert.ok(retirement.veteranRetirementReason(p,year));
  current.seasonRank.grade='A';assert.equal(retirement.veteranRetirementReason(p,year),undefined);
  current.seasonRank.level='second';assert.ok(retirement.veteranRetirementReason(p,year));
+ // 44~45세는 S 평가만, 46세 이상은 1군 보직별 순위 TOP 10만 현역 유지
+ current.seasonRank.level='first';p.age=44;assert.match(retirement.veteranRetirementReason(p,year),/S 시즌 평가/);
+ current.seasonRank.grade='S';assert.equal(retirement.veteranRetirementReason(p,year),undefined);
+ p.age=46;current.seasonRank.rank=11;assert.match(retirement.veteranRetirementReason(p,year),/TOP 10/);
+ current.seasonRank.rank=10;assert.equal(retirement.veteranRetirementReason(p,year),undefined);
+ current.honorRegistration.firstDaysByClub[club]=89;assert.ok(retirement.veteranRetirementReason(p,year));
 });
 test('90 percent registration applies equally to pitchers, uses exact days and never invents missing historical days',()=>{
  const {s,p,pro,club}=fixture(13);assert.equal(honors.retirementEligibility(s,p).retiredNumber,true);
