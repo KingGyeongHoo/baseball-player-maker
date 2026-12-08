@@ -108,6 +108,8 @@ export type Player = {
     pitching: number;
   };
   fatigue: number;
+  // 활동별(투구·야수) 경기 피로. 공통 피로(fatigue)와 별도로 쌓인다
+  gameFatigue?: import("./activity-fatigue").GameFatigue;
   forcedRest: boolean;
   injury: Injury | null;
   injuryHistory?:import('./injury-system').InjuryEpisode[];

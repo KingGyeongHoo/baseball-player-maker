@@ -41,6 +41,8 @@ export function careerContractSummary(state:GameState){
 
 export type CareerHonorCategory="national"|"gold"|"allstar"|"individual";
 export type CareerHonor={year:number;title:string;detail?:string};
+// 외야 골든글러브는 좌·중·우 구분 없이 "외야수"로 표시한다(이전 시즌에 저장된 세부 포지션 이름 포함)
+export const goldGloveLabel=(kind:string)=>kind.replace("골든글러브 · ","").replace(/^(좌익수|중견수|우익수)$/,"외야수");
 export const careerHonorCategories=[{id:"national",label:"국가대표"},{id:"gold",label:"골든글러브"},{id:"allstar",label:"올스타"},{id:"individual",label:"개인 수상"}] as const;
 export const nationalHonorTitles:Record<NationalKind,string>={youth:'청소년 국가대표',wbc:'WBC 국가대표',olympics:'올림픽 국가대표',premier12:'프리미어12 국가대표',apbc:'APBC 국가대표'};
 export const isNationalSelection=(row:CareerHonor)=>Object.values(nationalHonorTitles).includes(row.title)||row.title==='성인 대표팀 합동훈련';
@@ -103,7 +105,7 @@ export function careerHonors(state:GameState):Record<CareerHonorCategory,CareerH
       if(award.playerId!==player.id)continue;
       const clubLevel=clubAwardLevel(award.kind);
       if(clubLevel){add('individual',season.year,clubAwardNames[clubLevel],clubName(state,award.club),award.club);continue;}
-      if(award.category==="goldGlove"||award.kind.startsWith("골든글러브")){if(announced)add("gold",season.year,award.kind.replace("골든글러브 · ",""));continue;}
+      if(award.category==="goldGlove"||award.kind.startsWith("골든글러브")){if(announced)add("gold",season.year,goldGloveLabel(award.kind));continue;}
       if(award.category==='mvp'||award.kind==="시즌 MVP"||award.category==='rookie'){if(announced)add("individual",season.year,award.kind);continue;}
       const title=individualTitleFromKind(award.kind);
       if(title)add("individual",season.year,title);
