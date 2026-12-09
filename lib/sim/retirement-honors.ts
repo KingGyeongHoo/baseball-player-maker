@@ -1,10 +1,16 @@
 import {careerRegistrationRatio,isBullpenSeason,meetsCareerRegistration,playerCareerEvaluation} from './pro-career-evaluation';
 import {buildCareerHonorBonusIndex,careerHonorBonusYears} from './career-honor-bonus';
 import {levelWarValue,proWarRules} from './pro-war';
-import type {ProfessionalPlayer,ProSeasonAssessment,RetirementHonorProgress} from './pro-types';
+import {individualTitleFromKind,individualTitleName} from './pro-individual-titles';
+import type {ProfessionalPlayer,ProSeasonAssessment,RetiredNumberAchievement,RetirementHonorProgress} from './pro-types';
 import type {GameState,Player} from './types';
 
-export const retirementHonorRules={rookieSeasons:3,rookieWarThreshold:3,registrationRatio:careerRegistrationRatio,ceremonyScore:30,tourScore:40,ceremonyTotal:10,ceremonyConsecutive:7,tourTotal:13,tourConsecutive:10,debutCeremony:20,debutTour:23,debutTradeGrace:2,numberConsecutive:10,numberAfterTrade:13,numberWar:40,numberScore:50} as const;
+export const retirementHonorRules={rookieSeasons:3,rookieWarThreshold:3,registrationRatio:careerRegistrationRatio,ceremonyScore:30,tourScore:40,ceremonyTotal:10,ceremonyConsecutive:7,tourTotal:13,tourConsecutive:10,debutCeremony:20,debutTour:23,debutTradeGrace:2,numberConsecutive:10,numberAfterTrade:13,numberWar:40,numberScore:50,
+  // 은퇴 시 무소속이어도 마지막 소속 구단 기준으로 예우: 은퇴식은 무소속 2시즌, 은퇴 투어는 1시즌까지
+  ceremonyUnattached:2,tourUnattached:1,
+  // 영구결번 업적 필수 조건(해당 구단 소속 때만): 1군 시즌 MVP 1회, 또는 보직별 타이틀·골든글러브 기준
+  // 타이틀 = 1군 개인 타이틀 + 한국시리즈 우승 + 2군 시즌 MVP
+  numberAchievement:{batter:{titles:10,goldGloves:5},starter:{titles:7,goldGloves:3},bullpen:{titles:3,goldGloves:Infinity}}} as const;
 export function validHonorDays(value:Record<string,number>,maximum:number){
   return !!value&&typeof value==='object'&&!Array.isArray(value)&&Object.entries(value).every(([club,days])=>/^[0-9]$/.test(club)&&Number.isInteger(days)&&days>=0&&days<=maximum)&&Object.values(value).reduce((sum,n)=>sum+n,0)<=maximum;
 }
@@ -71,10 +77,35 @@ function retiredNumberCriteria(s:GameState,p:Player,rows:ProSeasonAssessment[],c
   return {clubWar,awardBonus,seasons};
 }
 
+// 해당 구단 소속 시즌의 다수 보직과 업적(MVP·타이틀·골든글러브·KS 우승)으로 영구결번 업적 조건을 판정한다
+function retiredNumberAchievement(s:GameState,p:Player,rows:ProSeasonAssessment[],club:number,years:number[]):RetiredNumberAchievement{
+  const pro=p.professional!,inClub=(year:number)=>pro.service.some(stint=>stint.club===club&&stint.from<=year&&year<=stint.to);
+  const clubRows=rows.filter(row=>years.includes(row.year));
+  const bullpen=clubRows.filter(row=>isBullpenSeason(row)).length,starter=clubRows.filter(row=>!isBullpenSeason(row)&&(row.seasonRank?.role==='starter'||row.role==='선발')).length;
+  const batter=clubRows.length-bullpen-starter;
+  const role=bullpen>batter&&bullpen>=starter?'bullpen':starter>batter&&starter>bullpen?'starter':'batter';
+  let mvp=0,farmMvp=0,goldGloves=0,championships=0;const titles=new Set<string>();
+  for(const season of s.proWorld?.seasons??[]){
+    if(season.champion===club&&inClub(season.year))championships++;
+    for(const row of season.individualAwards??[]){const title=individualTitleName(row);if(row.level==='first'&&title&&row.winners.some(winner=>winner.playerId===p.id&&winner.club===club))titles.add(`${season.year}:${title}`);}
+    for(const award of season.awards){
+      if(award.playerId!==p.id||award.club!==club)continue;
+      if(award.category==='mvp'||award.kind==='시즌 MVP'||award.kind==='2군 시즌 MVP'){if(award.level==='second'||award.kind==='2군 시즌 MVP')farmMvp++;else mvp++;continue;}
+      if(award.category==='goldGlove'||award.kind.startsWith('골든글러브')){goldGloves++;continue;}
+      const title=(award.level??'first')==='first'?individualTitleFromKind(award.kind):undefined;if(title)titles.add(`${season.year}:${title}`);
+    }
+  }
+  const titleCount=titles.size+championships+farmMvp,need=retirementHonorRules.numberAchievement[role];
+  return {role,mvp,titles:titles.size,championships,farmMvp,goldGloves,titleCount,met:mvp>0||titleCount>=need.titles||goldGloves>=need.goldGloves};
+}
+
 function debutClubSeasons(s:GameState,p:Player,pro:ProfessionalPlayer,club:number){
   const debut=pro.firsts.debut;
   if(!debut)return 0;
-  const firstYear=Number(debut.slice(0,4)),lastYear=s.calendar.seasonYear-Number(!s.proWorld?.seasonClosed);
+  // 데뷔 구단에서 방출된 뒤 무소속으로 은퇴하는 경우 그 방출 시점까지를 원클럽 기간으로 본다
+  const finalRelease=pro.employment==='freeAgent'?pro.movements.findLast(move=>move.from!==move.to&&move.kind!=='은퇴'):undefined;
+  const released=finalRelease?.from===club&&finalRelease.to===null?finalRelease:undefined;
+  const firstYear=Number(debut.slice(0,4)),lastYear=Math.min(s.calendar.seasonYear-Number(!s.proWorld?.seasonClosed),released?Math.max(...pro.service.filter(stint=>stint.club===club).map(stint=>stint.to)):Infinity);
   if(!Number.isInteger(firstYear)||lastYear-firstYear+1<retirementHonorRules.debutCeremony)return 0;
 
   const debutAppearance=s.calendar.events.find(game=>game.date===debut&&game.competitionId==='pro-first'&&game.proAppearances?.[p.id])?.proAppearances?.[p.id];
@@ -86,6 +117,7 @@ function debutClubSeasons(s:GameState,p:Player,pro:ProfessionalPlayer,club:numbe
   let departed:string|undefined;
   const absences:{from:string;until:string}[]=[];
   for(const move of pro.movements){
+    if(move===released)break;
     if(move.date<debut||move.date>s.date||move.from===move.to||move.kind==='은퇴')continue;
     if(move.from===club){
       if(move.kind!=='트레이드'||move.to===null||move.requestedTrade)return 0;
@@ -108,7 +140,11 @@ function debutClubSeasons(s:GameState,p:Player,pro:ProfessionalPlayer,club:numbe
 }
 
 export function retirementEligibility(s:GameState,p:Player,withProgress=false){
-  const pro=p.professional,club=pro?.employment==='active'&&p.teamId>=0?(pro.contract?.club??p.teamId%10):undefined;
+  const pro=p.professional,activeClub=pro?.employment==='active'&&p.teamId>=0?(pro.contract?.club??p.teamId%10):undefined;
+  // 무소속이면 마지막 소속 구단 기준(무소속 시즌 수 제한). 영구결번은 해당 구단 소속으로 은퇴해야 한다
+  const unattached=pro?.employment==='freeAgent'?pro.unattachedYears:0;
+  const lastClub=pro?.employment==='freeAgent'&&unattached<=retirementHonorRules.ceremonyUnattached?[...pro.service].sort((a,b)=>a.to-b.to||a.from-b.from).at(-1)?.club:undefined;
+  const club=activeClub??lastClub,tourAllowed=unattached<=retirementHonorRules.tourUnattached;
   const rows=(pro?.assessments??[]).filter(row=>row.year<=s.calendar.seasonYear);
   const evaluation=playerCareerEvaluation(p,s.calendar.seasonYear,s,true).first,score=evaluation.score,grade=evaluation.grade;
   const clubs=new Set<number>();if(pro){if(pro.firstClub>=0)clubs.add(pro.firstClub);for(const row of pro.service)clubs.add(row.club);if(pro.contract)clubs.add(pro.contract.club);for(const row of pro.movements){if(row.from!==null)clubs.add(row.from);if(row.to!==null)clubs.add(row.to);}}
@@ -122,16 +158,17 @@ export function retirementEligibility(s:GameState,p:Player,withProgress=false){
   const consecutive=stint?years.filter(year=>year>=stint.from&&year<=stint.to).length:0;
   const cumulative=evaluation.cumulativeWar;
   const atLeastC=cumulative!==null&&cumulative+1e-9>=retirementHonorRules.ceremonyScore,atLeastB=cumulative!==null&&cumulative+1e-9>=retirementHonorRules.tourScore,seasons=years.length,oneClub=club!==undefined&&clubs.size===1&&clubs.has(club);
-  const serviceQualified=club!==undefined&&!!pro&&meetsRetiredNumberService(pro,club,years);
+  const serviceQualified=activeClub!==undefined&&!!pro&&meetsRetiredNumberService(pro,activeClub,years);
+  const achievement=club!==undefined&&pro?retiredNumberAchievement(s,p,rows,club,years):undefined;
   const clubCriteria=club!==undefined&&pro&&(withProgress||serviceQualified)?retiredNumberCriteria(s,p,rows,club,seasons):undefined;
   const criteria=serviceQualified?clubCriteria:undefined;
   const debutSeasons=club===undefined||!pro?0:debutClubSeasons(s,p,pro,club);
   const progress:RetirementHonorProgress|undefined=withProgress?{club,cumulative,clubScore:(clubCriteria?.clubWar??0)+(clubCriteria?.awardBonus??0),clubWar:clubCriteria?.clubWar??0,seasons,consecutive,
     longest:Math.max(0,...(pro?.service??[]).filter(row=>row.club===club).map(row=>years.filter(year=>year>=row.from&&year<=row.to).length)),
-    tradeException:club!==undefined&&!!pro&&clubTradeException(pro,club,years),debutClubSeasons:debutSeasons}:undefined;
+    tradeException:club!==undefined&&!!pro&&clubTradeException(pro,club,years),debutClubSeasons:debutSeasons,...(achievement?{achievement}:{})}:undefined;
   return {club,score,grade,seasons,consecutive,oneClub,criteria,debutSeasons,
     ...(progress?{progress}:{}),
     ceremony:debutSeasons>=retirementHonorRules.debutCeremony||club!==undefined&&atLeastC&&(seasons>=retirementHonorRules.ceremonyTotal||consecutive>=retirementHonorRules.ceremonyConsecutive),
-    tour:debutSeasons>=retirementHonorRules.debutTour||club!==undefined&&atLeastB&&(seasons>=retirementHonorRules.tourTotal||consecutive>=retirementHonorRules.tourConsecutive),
-    retiredNumber:!!criteria&&criteria.clubWar+1e-9>=retirementHonorRules.numberWar&&criteria.clubWar+criteria.awardBonus+1e-9>=retirementHonorRules.numberScore};
+    tour:tourAllowed&&(debutSeasons>=retirementHonorRules.debutTour||club!==undefined&&atLeastB&&(seasons>=retirementHonorRules.tourTotal||consecutive>=retirementHonorRules.tourConsecutive)),
+    retiredNumber:!!criteria&&!!achievement?.met&&criteria.clubWar+1e-9>=retirementHonorRules.numberWar&&criteria.clubWar+criteria.awardBonus+1e-9>=retirementHonorRules.numberScore};
 }

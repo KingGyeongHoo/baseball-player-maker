@@ -15,6 +15,8 @@ function fixture(count=21,score=80){
  pro.rookieYear=rookie;pro.firstClub=club;pro.service=[{club,from:rookie,to:year}];pro.movements=[];pro.employment='active';p.teamId=club;p.jerseyNumber=77;pro.contract.endYear=year;
  pro.assessments=Array.from({length:count},(_,i)=>({year:rookie+i,date:`${rookie+i}-10-31`,score,grade:'A',cumulative:score,cumulativeGrade:'A',ability:80,role:p.primaryRole,squad:'first',developmental:false,reserveSeason:false,firstTeam:true,secondOnly:false,firstGames:0,source:'season-end',firstWarByClub:{[club]:i===0?50:0},honorRegistration:{seasonDays:100,firstDaysByClub:{[club]:90}}}));
  attachTestRanks(p);
+ // 영구결번 업적 조건(선발 타이틀 7개)은 기본 충족시켜 기간·WAR 경로를 독립적으로 검증한다(KS 우승은 수상 가산점과 무관)
+ s.proWorld.seasons.push(...Array.from({length:Math.min(count,7)},(_,i)=>({year:rookie+i,awards:[],individualAwards:[],draft:[],standings:[],farmStandings:[],champion:club})));
  // General service tests use ordinary rookie seasons. Exception tests set stronger WAR explicitly.
  for(const row of pro.assessments.slice(0,3))row.war.first.batting=Math.min(3,row.war.first.batting);
  return {s,p,pro,club};
@@ -361,9 +363,30 @@ test('same-club release and reentry preserve one-club status and totals but rest
  let result=honors.retirementEligibility(s,p);assert.equal(result.oneClub,true);assert.equal(result.seasons,18);assert.equal(result.consecutive,10);assert.equal(result.retiredNumber,true);
  pro.service.push({club:(club+1)%10,from:2038,to:2038});assert.equal(honors.retirementEligibility(s,p).retiredNumber,true);
 });
-test('a player must retire attached to the honoring club',()=>{
- const {s,p,pro}=fixture();pro.employment='freeAgent';pro.contract=null;p.teamId=-1;
- const result=honors.retirementEligibility(s,p);assert.equal(result.ceremony,false);assert.equal(result.tour,false);assert.equal(result.retiredNumber,false);
+test('unattached retirees keep farewells from their last club, but a retired number requires retiring with that club',()=>{
+ const {s,p,pro,club}=fixture();pro.employment='freeAgent';pro.contract=null;p.teamId=-1;pro.unattachedYears=1;
+ let result=honors.retirementEligibility(s,p);assert.equal(result.club,club);assert.equal(result.ceremony,true);assert.equal(result.tour,true);assert.equal(result.retiredNumber,false);
+ pro.unattachedYears=2;result=honors.retirementEligibility(s,p);assert.equal(result.ceremony,true);assert.equal(result.tour,false);
+ pro.unattachedYears=3;result=honors.retirementEligibility(s,p);assert.equal(result.ceremony,false);assert.equal(result.tour,false);
+});
+test('retired numbers need a club achievement: MVP, or role-specific titles counting KS wins and farm MVPs, or gold gloves',()=>{
+ const {s,p,club}=fixture(),seasons=s.proWorld.seasons,years=seasons.map(row=>row.year);
+ const award=(year,kind,extra={})=>({year,playerId:p.id,playerName:p.name,club,kind,value:1,...extra});
+ const reset=()=>{for(const row of seasons){row.champion=null;row.awards=[];row.individualAwards=[];}};
+ reset();assert.equal(honors.retirementEligibility(s,p).retiredNumber,false);
+ // 선발: 개인 타이틀 5 + 골든글러브 2, KS 우승 1회면 6개로 불가, 2회면 7개로 가능
+ for(const year of years.slice(0,5))seasons.find(row=>row.year===year).individualAwards.push({level:'first',field:'pitching',metric:'wins',label:'다승왕',value:20,winners:[{playerId:p.id,playerName:p.name,club}]});
+ for(const year of years.slice(0,2))seasons.find(row=>row.year===year).awards.push(award(year,'골든글러브 · 투수',{category:'goldGlove'}));
+ seasons[0].champion=club;let result=honors.retirementEligibility(s,p,true);
+ assert.equal(result.progress.achievement.titleCount,6);assert.equal(result.retiredNumber,false);
+ seasons[1].champion=club;assert.equal(honors.retirementEligibility(s,p).retiredNumber,true);
+ // 2군 시즌 MVP도 타이틀 1개, 다른 구단에서의 우승은 제외
+ seasons[1].champion=(club+1)%10;assert.equal(honors.retirementEligibility(s,p).retiredNumber,false);
+ seasons[2].awards.push(award(years[2],'2군 시즌 MVP',{category:'mvp',level:'second'}));assert.equal(honors.retirementEligibility(s,p).retiredNumber,true);
+ // 골든글러브 3회 또는 1군 시즌 MVP 1회면 단독으로 충족
+ reset();for(const year of years.slice(0,3))seasons.find(row=>row.year===year).awards.push(award(year,'골든글러브 · 투수',{category:'goldGlove'}));
+ assert.equal(honors.retirementEligibility(s,p).retiredNumber,true);
+ reset();seasons[0].awards.push(award(years[0],'시즌 MVP',{category:'mvp'}));assert.equal(honors.retirementEligibility(s,p).retiredNumber,true);
 });
 test('regular registration is counted once per day, excludes spring/postseason and freezes per-club evidence',()=>{
  const {s,p,pro,club}=fixture(4);pro.assessments=[];delete pro.honorUsage;

@@ -10,10 +10,11 @@ export const recordSeasonRetiree=(s:GameState,p:Player,reason:string)=>{
   const w=s.proWorld,pro=p.professional;if(!w||!pro)return;
   const season=w.seasons.find(row=>row.year===w.year);if(!season)return;
   const retirees=season.retirees??=[];if(retirees.some(row=>row.playerId===p.id))return;
-  const years=new Set(pro.service.flatMap(row=>Array.from({length:Math.max(0,row.to-row.from+1)},(_,i)=>row.from+i)));
+  // 프로 연차는 그 선수의 입단 연도부터 센다(게임 시작 전부터 뛴 베테랑은 나이로 역산된 rookieYear 기준)
+  const lastYear=Math.max(w.year-pro.unattachedYears,...pro.service.map(row=>row.to));
   // 방출 후 무소속으로 은퇴했어도 마지막으로 몸담은 구단을 남긴다
   const lastClub=[...pro.service].sort((x,y)=>x.to-y.to||x.from-y.from).at(-1)?.club;
-  retirees.push({playerId:p.id,name:p.name,age:p.age??19,position:p.position,club:p.teamId>=0?p.teamId%10:lastClub??-1,proYears:years.size,reason});
+  retirees.push({playerId:p.id,name:p.name,age:p.age??19,position:p.position,club:p.teamId>=0?p.teamId%10:lastClub??-1,proYears:Math.max(1,lastYear-pro.rookieYear+1),reason});
 };
 
 export function veteranRetirementReason(p:Player,year:number){
