@@ -23,6 +23,7 @@ import {estimatedProPitches,proBatterGameFatigue,finishProPitchingInning,proPitc
 import {farmPlayoffRoster,isFarmPostseason} from './pro-farm-postseason';
 import {stolenBaseAttempt} from './base-stealing';
 import {openFinalGameEvent} from './final-game-event';
+import {teamPostseasonCondition,withPostseasonCondition} from './postseason-condition';
 
 // Every cursor and runner is serializable: returning at a choice never replays
 // an inning, consumes a match draw early, or commits a partial game twice.
@@ -37,6 +38,10 @@ export function simulateGame(s: GameState, game: Game, rosters: Player[][]): boo
   if(!s.matchProgress)for(const p of rosters.flat())if(p.injury)advanceInjuryRecovery(p,game.date);
   const players = new Map(rosters.flat().map(p => [p.id, p]));
   const player = (id: string) => {const p=players.get(id);if(!p)throw new Error(`경기 명단 누락: ${id} / ${game.id} / 소속 ${s.players.find(p=>p.id===id)?.teamId}`);return p;};
+  // 1군 포스트시즌은 팀 컨디션(경기마다 하락, 쉬는 날 회복)을 능력치에 반영한다. rosters는 [홈, 원정] 순서다.
+  const conditions=game.competitionId.startsWith('pro-playoffs-')?[game.homeTeamId,game.awayTeamId].map(team=>teamPostseasonCondition(s,team,game.date)):[0,0];
+  const sideOf=new Map(rosters.flatMap((roster,index)=>roster.map(p=>[p.id,index] as const)));
+  const eff=(p:Player)=>{const side=sideOf.get(p.id);return withPostseasonCondition(effective(p),side===undefined?0:conditions[side]);};
   if (!s.matchProgress) {
     recordEvaluationEnvironment(s,game,rosters);
     const prepared=game.proPreparedLineup;
@@ -61,8 +66,8 @@ export function simulateGame(s: GameState, game: Game, rosters: Player[][]): boo
       gameId: game.id, sides: sides.map(side => ({ field: side.field.map(p => p.id), order: side.order.map(p => p.id), starter: side.starter!.id, pitchers: side.pitchers.map(p => p.id) })),
       original: rosters.flat().map(p => ({ id: p.id, fatigue: p.fatigue, lastPitched: p.lastPitched })),
       pitchers: sides.map(side => side.starter!.id), usedPitchers: sides.map(side => [side.starter!.id]), battingIndex: [0, 0], pitchOuts: [0, 0], recentEvents: [],
-      defense: sides.map(side => side.field.slice(0, 8).reduce((sum, p) => sum + effective(p).defense, 0) / 8),
-      arm: sides.map(side => [side.field[2], side.field[6], side.field[7]].reduce((sum, p) => sum + effective(p).arm / 3, 0)),
+      defense: sides.map(side => side.field.slice(0, 8).reduce((sum, p) => sum + eff(p).defense, 0) / 8),
+      arm: sides.map(side => [side.field[2], side.field[6], side.field[7]].reduce((sum, p) => sum + eff(p).arm / 3, 0)),
       inning: 1, battingSide: 1, outs: 0, pa: 0, runs: 0, bases: [null, null, null], ready: false, eventFatigue: 0,
       scoring:{stints:[]},
     };
@@ -170,7 +175,7 @@ export function simulateGame(s: GameState, game: Game, rosters: Player[][]): boo
         const batter=player(m.sides[side].order[m.battingIndex[side]%9]);
         if(openProStealEvent(s,{gameId:game.id,inning:m.inning,battingSide:side,outs:m.outs,score:[...game.score],batting:true,running:true,bases:m.bases.map(r=>r?player(r.playerId).name:null),batterName:batter.name,pitcherName:current.name,batterId:batter.id,pitcherId:current.id},runner.playerId))return false;
         const effect=s.stealEffect?.gameId===game.id&&s.stealEffect.runnerId===runner.playerId?s.stealEffect.adjustment:undefined;
-        const result=stolenBaseAttempt(effective(player(runner.playerId)),effective(current),effective(player(m.sides[pitchingSide].field[0])),random(source,'match'),random(source,'match'),effect);
+        const result=stolenBaseAttempt(eff(player(runner.playerId)),eff(current),eff(player(m.sides[pitchingSide].field[0])),random(source,'match'),random(source,'match'),effect);
         delete s.stealEffect;
         m.stealPending=false;
         if(result!=='none'){
@@ -195,8 +200,8 @@ export function simulateGame(s: GameState, game: Game, rosters: Player[][]): boo
       const substitute=rosters[side].filter(p=>!isPitcher(p.primaryRole)&&available(p,game.date)&&!game.lineup[side].includes(p.id)&&p.eligiblePositions.includes(position))
         .sort((a,b)=>(pro?tier(a)-tier(b):0)||Number(pro&&currentProPosition(b,position))-Number(pro&&currentProPosition(a,position))||gameSelectionScore(b,roleFor(position),game.date,position)-gameSelectionScore(a,roleFor(position),game.date,position)||a.id.localeCompare(b.id))[0];
       if(substitute){m.sides[side].field[fieldIndex]=substitute.id;m.sides[side].order[orderIndex]=substitute.id;game.lineup[side].push(substitute.id);batter=substitute;
-        m.defense[side]=m.sides[side].field.slice(0,8).reduce((sum,id)=>sum+effective(player(id)).defense,0)/8;
-        m.arm[side]=[2,6,7].reduce((sum,i)=>sum+effective(player(m.sides[side].field[i])).arm/3,0);
+        m.defense[side]=m.sides[side].field.slice(0,8).reduce((sum,id)=>sum+eff(player(id)).defense,0)/8;
+        m.arm[side]=[2,6,7].reduce((sum,i)=>sum+eff(player(m.sides[side].field[i])).arm/3,0);
       }
     }
     if (!available(batter, game.date)) {
@@ -216,11 +221,11 @@ export function simulateGame(s: GameState, game: Game, rosters: Player[][]): boo
       if (openProMatchEvent(s,scene,batter,pitcher)||openScheduledEvent(s, "game",scene))return false;
     }
     m.battingIndex[side]++;
-    const bat = line(batter).batting, pit = line(pitcher).pitching, b = effective(batter), p = effective(pitcher);
+    const bat = line(batter).batting, pit = line(pitcher).pitching, b = eff(batter), p = eff(pitcher);
     const effect = s.matchEffect?.gameId === game.id && s.matchEffect.batterId === batter.id && s.matchEffect.pitcherId === pitcher.id ? s.matchEffect : undefined;
     const fielder=m.fieldingVersion===1?player(m.sides[pitchingSide].field[fieldingIndex(hash(`${s.seed}:${game.id}:${m.inning}:${side}:${m.battingIndex[side]}:field`))]):undefined;
     const focus=game.finalFocus,finalEffect=focus&&(focus.field==='batting'?focus.playerId===batter.id:focus.playerId===pitcher.id)?focus.effect:undefined;
-    const base=probabilities(b,p,fielder?effective(fielder).defense:m.defense[pitchingSide],m.arm[pitchingSide],configuration);
+    const base=probabilities(b,p,fielder?eff(fielder).defense:m.defense[pitchingSide],m.arm[pitchingSide],configuration);
     const probs = applyMatchEffect(finalEffect?applyMatchEffect(base,finalEffect):base,effect);
     const referenceBase=fielder?probabilities(b,p,configuration['match.defense_center'],m.arm[pitchingSide],configuration):undefined;
     const reference=referenceBase?applyMatchEffect(finalEffect?applyMatchEffect(referenceBase,finalEffect):referenceBase,effect):undefined;
@@ -251,7 +256,7 @@ export function simulateGame(s: GameState, game: Game, rosters: Player[][]): boo
         const n = kind < probs.hr ? 4 : kind < probs.hr + probs.double ? 2 : kind < probs.hr + probs.double + probs.triple ? 3 : 1;
         if (n === 4) { bat.HR++; pit.HR++; } else if (n === 2) bat["2B"]++; else if (n === 3) bat["3B"]++;
         if(fielder&&n!==4)recordFieldingPlay(line(fielder),false,expectedOut);
-        const extra = (runner: { playerId: string; pitcherId: string }) => random(s, "match") < clamp(params["running.extra_base"] + params["running.extra_slope"] * (effective(player(runner.playerId)).speed - m.arm[pitchingSide]), params["running.extra_min"], params["running.extra_max"]);
+        const extra = (runner: { playerId: string; pitcherId: string }) => random(s, "match") < clamp(params["running.extra_base"] + params["running.extra_slope"] * (eff(player(runner.playerId)).speed - m.arm[pitchingSide]), params["running.extra_min"], params["running.extra_max"]);
         advanceRunners(m.bases, { playerId: batter.id, pitcherId: pitcher.id }, n, extra, score);
       } else {
         m.outs++; pit.outs++; m.pitchOuts[pitchingSide]++;

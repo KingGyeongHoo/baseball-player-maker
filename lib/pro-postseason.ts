@@ -8,6 +8,11 @@ export const postseasonRounds=[
   {stage:"final",id:"final",label:"한국시리즈",target:4,games:7,seed:0,from:"playoff",home:[0,0,1,1,1,0,0]},
 ] as const;
 export const postseasonRound=(stage:ProSeries["stage"])=>postseasonRounds.find(round=>round.stage===stage)!;
+// 예정 경기를 모두 치를 때 1차전부터 마지막 차전까지의 일수(같은 홈 연속은 다음 날, 구장 이동은 하루 휴식)
+export const postseasonPlannedSpan=(stage:ProSeries["stage"])=>{
+  const {home}=postseasonRound(stage);
+  return home.slice(1).reduce((days:number,club,i)=>days+(club===home[i]?1:2),0);
+};
 
 export function postseasonSeriesResult(state:GameState,series:ProSeries){
   if(series.stage!=='wildcard')return {wins:series.wins,draws:0,drawAdvance:false};

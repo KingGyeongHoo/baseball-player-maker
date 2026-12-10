@@ -77,6 +77,34 @@ test('five-game and seven-game rounds follow 2-2-1 and 2-3-2 home orders with tr
  const s=fixture();play(s,'wildcard',3);let homes=[];for(const winner of [2,3,2,3,2]){const g=next(s,'semi');homes.push(g.homeTeamId);const date=g.date;play(s,'semi',winner);if(round(s,'semi').winner===undefined){const n=next(s,'semi');assert.equal(n.date,e.addDays(date,n.homeTeamId===g.homeTeamId?1:2));}}
  assert.deepEqual(homes,[2,2,3,3,2]);sweep(s,'playoff',2);homes=[];for(const winner of [0,2,0,2,0,2,0]){homes.push(next(s,'final').homeTeamId);play(s,'final',winner);}assert.deepEqual(homes,[0,0,2,2,2,0,0]);
 });
+test('next round starts two days after the previous round full schedule even when it ends early',()=>{
+ const s=fixture(),wildcardStart=next(s,'wildcard').date;
+ // 와일드카드 1경기 종료 → 예정 2경기(2일) 뒤 +2일
+ play(s,'wildcard',3);const semiStart=next(s,'semi').date;assert.equal(semiStart,e.addDays(wildcardStart,3));
+ // 준플레이오프 3연승 → 예정 7일 일정 뒤 +2일
+ sweep(s,'semi',2);const playoffStart=next(s,'playoff').date;assert.equal(playoffStart,e.addDays(semiStart,8));
+ // 플레이오프 5차전까지 → 같은 7일 일정 뒤 +2일
+ for(const winner of [1,2,1,2,1])play(s,'playoff',winner);assert.equal(next(s,'final').date,e.addDays(playoffStart,8));
+});
+test('postseason condition drops 1.5% per game, recovers 1% per idle day and never exceeds normal',()=>{
+ const {postseasonCondition:c}=require('../.test-build/lib/sim/postseason-condition.js');
+ const series=(start,offsets)=>offsets.map(d=>e.addDays(start,d)),start='2027-10-01';
+ assert.equal(c([],start),0);
+ // 와일드카드 1경기 + 2일 휴식 → 정상, 2경기 + 1일 휴식 → -2%
+ assert.equal(c(series(start,[0]),e.addDays(start,3)),0);
+ assert.equal(c(series(start,[0,1]),e.addDays(start,3)),-2);
+ // 5전제(0,1,이동,3,4,이동,6) 뒤 다음 시리즈는 8일째
+ assert.equal(c(series(start,[0,1,3]),e.addDays(start,8)),0);
+ assert.equal(c(series(start,[0,1,3,4]),e.addDays(start,8)),-2);
+ assert.equal(c(series(start,[0,1,3,4,6]),e.addDays(start,8)),-4.5);
+ // 시리즈 안에서도 경기마다 하락: 5차전 직전 -4.5+1-1.5... = -4
+ assert.equal(c(series(start,[0,1,3,4]),e.addDays(start,6)),-4);
+});
+test('wildcard survivors carry their condition into the next series while the waiting seed starts fresh',()=>{
+ const {teamPostseasonCondition:c}=require('../.test-build/lib/sim/postseason-condition.js');
+ const s=fixture();play(s,'wildcard',4);play(s,'wildcard',4);const g=next(s,'semi');
+ assert.equal(c(s,4,g.date),-2);assert.equal(c(s,2,g.date),0);assert.equal(c(s,0,g.date),0);
+});
 test('tied games remain recorded and replay after the normal last game at the original home park',()=>{
  const s=fixture();play(s,'wildcard',3);const rng={...s.rngStates};const tied=play(s,'semi',null,{tie:true});assert.deepEqual(round(s,'semi').wins,[0,0]);assert.deepEqual(round(s,'semi').drawHomes,[2]);
  for(const winner of [2,3,2,3])play(s,'semi',winner);assert.equal(next(s,'semi').round,6);assert.equal(next(s,'semi').homeTeamId,tied.homeTeamId);assert.equal(tied.status,'completed');assert.deepEqual(tied.score,[2,2]);

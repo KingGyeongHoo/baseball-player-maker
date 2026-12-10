@@ -33,7 +33,7 @@ import {upgradeContractRules,needsContractUpgrade,applySeasonExitPolicies,offerF
 import {type GameState,type Game,type Player,type Position} from "./types";
 import type {ProSeries} from "./pro-types";
 import {freezeProNational} from "./pro-national-events";
-import {postseasonRound,postseasonRounds,regularSeasonFinishNotice,professionalSeasonFinishNotice} from "../pro-postseason";
+import {postseasonPlannedSpan,postseasonRound,postseasonRounds,regularSeasonFinishNotice,professionalSeasonFinishNotice} from "../pro-postseason";
 import {advanceLeagueTiebreakers} from "./league-standings";
 import {needsProScheduleUpgrade,upgradeProSchedule} from "./pro-schedule";
 import {needsProSquadUpgrade,normalizeFirstTeamRoster,rookieDevelopmentalIds} from "./pro-squads";
@@ -75,6 +75,13 @@ function scheduleSeriesGame(s:GameState,series:ProSeries,date:string){
   let competition=s.calendar.competitions.find(c=>c.id===game.competitionId);
   if(!competition){competition={id:game.competitionId,name:round.label,kind:"league",startDate:date,endDate:date,entryRule:"정식 선수 최대 32명 · 포스트시즌 특별 엔트리 · 시리즈별 고정 명단",participantTeamIds:[...series.clubs],initialized:true,round:0,roundDates:[],byes:[],championTeamId:null};s.calendar.competitions.push(competition);}competition.endDate=date;
 }
+// 다음 시리즈는 앞 시리즈의 예정 일정이 모두 끝난 날 +2일에 시작한다.
+// 일찍 끝나도 남은 예정일만큼 쉬고, 무승부 추가 경기로 예정보다 길어지면 실제 마지막 경기 기준이다.
+const nextSeriesStart=(s:GameState,previous:ProSeries):string=>{
+  const start=s.calendar.events.find(g=>g.id===`${s.calendar.seasonYear}:${previous.id}:0`)?.date??previous.lastDate;
+  const planned=addDays(start,postseasonPlannedSpan(previous.stage)),last=[planned,previous.lastDate,s.date].sort().at(-1)??planned;
+  return addDays(last,2);
+};
 function makeSeries(s:GameState,id:string,stage:ProSeries["stage"],clubs:[number,number],date:string){
   const series:ProSeries={id,stage,clubs,wins:stage==="wildcard"?[1,0]:[0,0],target:postseasonRound(stage).target,game:0,lastDate:date,rosters:Object.fromEntries(clubs.map(club=>[String(club),playoffRoster(s,club)])),excluded:[]};
   s.proWorld!.postseason!.series.push(series);scheduleSeriesGame(s,series,date);return series;
@@ -171,7 +178,7 @@ export function finishProfessionalDay(s:GameState){
     if(w.postseason!.format==="kbo-v1"){
       for(const round of postseasonRounds){if(!round.from||w.postseason!.series.some(v=>v.id===round.id))continue;
         const previous=w.postseason!.series.find(v=>v.id===round.from);
-        if(previous?.winner!==undefined)makeSeries(s,round.id,round.stage,[w.postseason!.seeds[round.seed],previous.winner],addDays(s.date,2));
+        if(previous?.winner!==undefined)makeSeries(s,round.id,round.stage,[w.postseason!.seeds[round.seed],previous.winner],nextSeriesStart(s,previous));
       }
     }else {
       // Finish a saved four-team postseason without erasing games already played.
