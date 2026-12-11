@@ -7,15 +7,15 @@ export type ProStage = "camp" | "regular" | "postseason" | "summary" | "offseaso
 export type FaTerms={plan:"starter"|"money"|"contender"|"security"|"rebuild"|"continuity";title:string;description:string;position:Position;startingLevel:ProSquad;starterGuaranteed?:boolean;recentRecord?:{seasons:number;rank:number;winPercentage:number}};
 export type SalaryContract = { id:string; club:number; startYear:number; endYear:number; salary:number; segments:{from:string;salary:number}[]; source:"rookie"|"renewal"|"fa"|"released";faTerms?:FaTerms };
 export type AgingProfile={version:1;physical:number;peakStart:number;declineStart:number;loss:Partial<Stats>};
-// 영구결번 업적 점수(해당 구단 소속 때의 1군 시즌 MVP·골든글러브·개인 타이틀·국가대표·구단 1군 최우수·KS 우승·KS MVP + 커리어 통산 기록)
-export type RetiredNumberAchievementEntry={kind:'mvp'|'goldGlove'|'title'|'milestone'|'national'|'teamMvp'|'championship'|'seriesMvp';year?:number;label:string};
+// 영구결번 업적 점수(해당 구단 소속 때의 1군 시즌 MVP·골든글러브·개인 타이틀·국가대표·KS 우승·KS MVP + 커리어 통산 기록)
+export type RetiredNumberAchievementEntry={kind:'mvp'|'goldGlove'|'title'|'milestone'|'national'|'championship'|'seriesMvp';year?:number;label:string};
 // requiredPoints: 현재 구단 WAR로 들어갈 수 있는 가장 낮은 단계의 필요 점수(WAR 부족이면 null)
-export type RetiredNumberAchievement={mvp:number;goldGloves:number;titles:number;milestones:number;nationals:number;teamMvps:number;championships:number;seriesMvps:number;points:number;requiredPoints:number|null;met:boolean;entries:RetiredNumberAchievementEntry[]};
+export type RetiredNumberAchievement={mvp:number;goldGloves:number;titles:number;milestones:number;nationals:number;championships:number;seriesMvps:number;points:number;requiredPoints:number|null;met:boolean;entries:RetiredNumberAchievementEntry[]};
 export type RetirementHonorProgress={club?:number;cumulative:number|null;clubScore:number;clubWar:number;seasons:number;consecutive:number;longest:number;tradeException:boolean;debutClubSeasons:number;achievement?:RetiredNumberAchievement};
 export type ProfessionalPlayer = {
   farmVacancyPosition?:Position;
   eventSelectionBonus?: number;
-  retirementHonorStatus?:{rulesVersion?:2|3|4|5;year:number;debutSeasons:number;ceremony:boolean;tour:boolean;retiredNumber:boolean;progress?:RetirementHonorProgress};
+  retirementHonorStatus?:{rulesVersion?:2|3|4|5|6;year:number;debutSeasons:number;ceremony:boolean;tour:boolean;retiredNumber:boolean;progress?:RetirementHonorProgress};
   careerHonorBonuses?:{year:number;points:number}[];
   awardBonuses?:{year:number;category:"mvp"|"goldGlove"|"rookie"|"wildcardMvp"|"semiMvp"|"playoffMvp"|"finalMvp";points:number;level?:"second";seriesId?:string}[];
   nationalBonus?:number;

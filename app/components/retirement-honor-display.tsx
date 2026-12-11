@@ -4,12 +4,12 @@ import {useId} from 'react';
 type HonorKind='allstar'|'gold'|'mvp'|'rookie'|'championship'|'national'|'title';
 const ICON_KIND:Record<HonorBadgeIcon,HonorKind>={star:'allstar',glove:'gold',mvp:'mvp',rookie:'rookie',ring:'championship',flag:'national',title:'title'};
 const categories:{kind:HonorBadgeCard;label:string;note:string}[]=[
-  {kind:'allstar',label:'올스타',note:'금색 1군 · 은색 2군'},
-  {kind:'gold',label:'골든글러브',note:'포지션 최고의 선수'},
   {kind:'mvp',label:'MVP · 신인왕',note:'금색 1군 · 은색 2군'},
-  {kind:'championship',label:'한국시리즈 우승',note:'우승 당시 소속팀 기준 · 후광은 한국시리즈 MVP'},
-  {kind:'national',label:'국가대표',note:'성인 대표 · 후광은 대회 MVP'},
+  {kind:'gold',label:'골든글러브',note:'포지션 최고의 선수'},
   {kind:'title',label:'개인 타이틀',note:'금색 1군 · 은색 2군 기록 부문 1위'},
+  {kind:'championship',label:'한국시리즈 우승',note:'우승 당시 소속팀 기준'},
+  {kind:'allstar',label:'올스타',note:'금색 1군 · 은색 2군'},
+  {kind:'national',label:'국가대표',note:'성인 대표'},
 ];
 
 function HonorIcon({kind}:{kind:HonorKind}){

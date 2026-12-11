@@ -1,4 +1,4 @@
-import {careerRegistrationRatio,clubAwardLevel,clubAwardNames,isBullpenSeason,meetsCareerRegistration,playerCareerEvaluation} from './pro-career-evaluation';
+import {careerRegistrationRatio,clubAwardLevel,isBullpenSeason,meetsCareerRegistration,playerCareerEvaluation} from './pro-career-evaluation';
 import {proTeamName} from './club-names';
 import {buildCareerHonorBonusIndex,careerHonorBonusYears} from './career-honor-bonus';
 import {levelWarValue,proWarRules} from './pro-war';
@@ -6,14 +6,16 @@ import {individualTitleFromKind,individualTitleName} from './pro-individual-titl
 import type {ProfessionalPlayer,ProSeasonAssessment,RetiredNumberAchievement,RetiredNumberAchievementEntry,RetirementHonorProgress} from './pro-types';
 import type {GameState,Player} from './types';
 
-export const retirementHonorRules={rookieSeasons:3,rookieWarThreshold:3,registrationRatio:careerRegistrationRatio,ceremonyScore:30,tourScore:40,ceremonyTotal:10,ceremonyConsecutive:7,tourTotal:13,tourConsecutive:10,debutCeremony:20,debutTour:23,debutTradeGrace:2,numberConsecutive:10,numberAfterTrade:13,numberWar:40,numberScore:50,
+export const retirementHonorRules={rookieSeasons:3,rookieWarThreshold:3,registrationRatio:careerRegistrationRatio,ceremonyTotal:10,ceremonyConsecutive:7,tourTotal:13,tourConsecutive:10,debutCeremony:20,debutTour:23,debutTradeGrace:2,numberConsecutive:10,numberAfterTrade:13,numberWar:40,numberScore:50,
   // 은퇴 시 무소속이어도 마지막 소속 구단 기준으로 예우: 은퇴식은 무소속 2시즌, 은퇴 투어는 1시즌까지
   ceremonyUnattached:2,tourUnattached:1,
+  // 은퇴식·은퇴 투어 단계(2026-12-11 사용자 지정): 마지막 구단 WAR과 업적 점수. 하나만 충족하면 된다(시즌 수 조건은 별도)
+  ceremonyTiers:[{war:30,points:0},{war:20,points:3}],tourTiers:[{war:40,points:0},{war:30,points:5}],
   // 영구결번 단계(2026-12-11 사용자 지정): 구단 WAR이 높을수록 필요한 업적 점수가 낮다. 하나만 충족하면 된다
   numberTiers:[{war:80,points:7},{war:65,points:10},{war:50,points:15}],
   // 업적 점수: 해당 구단 소속 때의 1군 시즌 MVP·골든글러브·개인 타이틀, 그리고 커리어 1군 통산 기록 1개당
-  // 국가대표(성인)·구단 1군 최우수 선수·한국시리즈 우승·한국시리즈 MVP는 1회당 0.1점(2026-12-11 사용자 지정)
-  achievementPoints:{mvp:3,goldGlove:1,title:1,milestone:3,national:.1,teamMvp:.1,championship:.1,seriesMvp:.1},
+  // 국가대표(성인)·한국시리즈 우승·한국시리즈 MVP는 1회당 0.1점(2026-12-11 사용자 지정, 구단 최우수 선수는 제외)
+  achievementPoints:{mvp:3,goldGlove:1,title:1,milestone:3,national:.1,championship:.1,seriesMvp:.1},
   // 통산 기록은 게임 기록 규모(타격 기록이 KBO보다 많이 쌓임)에 맞춘 값이다
   milestones:{homeRuns:600,hits:3000,wins:200,saves:250,strikeouts:2500,winsWithSaves:{wins:100,saves:150}}} as const;
 export function validHonorDays(value:Record<string,number>,maximum:number){
@@ -98,6 +100,8 @@ const careerMilestones=(p:Player,year:number):RetiredNumberAchievementEntry[]=>{
   return [...single,...both];
 };
 // 구단 WAR로 들어갈 수 있는 가장 낮은 단계의 필요 업적 점수(어느 단계에도 못 들면 null)
+// 구단 WAR과 업적 점수가 단계 중 하나를 채웠는지
+export const meetsHonorTier=(tiers:readonly {war:number;points:number}[],clubWar:number,points:number)=>tiers.some(tier=>clubWar+1e-9>=tier.war&&points+1e-9>=tier.points);
 export const requiredAchievementPoints=(clubWar:number)=>
   retirementHonorRules.numberTiers.filter(tier=>clubWar+1e-9>=tier.war).reduce<number|null>((need,tier)=>need===null?tier.points:Math.min(need,tier.points),null);
 
@@ -112,7 +116,8 @@ function retiredNumberAchievement(s:GameState,p:Player,club:number,clubWar:numbe
     for(const row of season.individualAwards??[]){const title=individualTitleName(row);if(row.level==='first'&&title&&row.winners.some(winner=>winner.playerId===p.id&&winner.club===club))addTitle(title);}
     for(const award of season.awards){
       if(award.playerId!==p.id||award.club!==club||award.level==='second')continue;
-      if(clubAwardLevel(award.kind)){if(clubAwardLevel(award.kind)==='first')entries.push({kind:'teamMvp',year:season.year,label:clubAwardNames.first});continue;}
+      // 구단 자체 시상(최우수 선수)은 업적 점수에 넣지 않는다
+      if(clubAwardLevel(award.kind))continue;
       if(award.category==='seriesMvp'){if(award.series==='final')entries.push({kind:'seriesMvp',year:season.year,label:'한국시리즈 MVP'});continue;}
       if(award.category==='mvp'||award.kind==='시즌 MVP'){entries.push({kind:'mvp',year:season.year,label:'시즌 MVP'});continue;}
       if(award.category==='goldGlove'||award.kind.startsWith('골든글러브')){entries.push({kind:'goldGlove',year:season.year,label:award.kind});continue;}
@@ -133,7 +138,7 @@ function retiredNumberAchievement(s:GameState,p:Player,club:number,clubWar:numbe
   // 0.1점 항목이 있으므로 10배 정수로 더한 뒤 되돌린다(부동소수 오차 방지)
   const points=Math.round(entries.reduce((sum,row)=>sum+value[row.kind]*10,0))/10;
   const requiredPoints=requiredAchievementPoints(clubWar);
-  return {mvp:count('mvp'),goldGloves:count('goldGlove'),titles:count('title'),milestones:count('milestone'),nationals:count('national'),teamMvps:count('teamMvp'),championships:count('championship'),seriesMvps:count('seriesMvp'),
+  return {mvp:count('mvp'),goldGloves:count('goldGlove'),titles:count('title'),milestones:count('milestone'),nationals:count('national'),championships:count('championship'),seriesMvps:count('seriesMvp'),
     points,requiredPoints,met:requiredPoints!==null&&points+1e-9>=requiredPoints,entries};
 }
 const NATIONAL_LABELS={wbc:'WBC',olympics:'올림픽',premier12:'프리미어12',apbc:'APBC',youth:'청소년'} as const;
@@ -196,9 +201,10 @@ export function retirementEligibility(s:GameState,p:Player,withProgress=false){
   // Continuity belongs to the club stint. Uncredited seasons add nothing and never reset it.
   const consecutive=stint?years.filter(year=>year>=stint.from&&year<=stint.to).length:0;
   const cumulative=evaluation.cumulativeWar;
-  const atLeastC=cumulative!==null&&cumulative+1e-9>=retirementHonorRules.ceremonyScore,atLeastB=cumulative!==null&&cumulative+1e-9>=retirementHonorRules.tourScore,seasons=years.length,oneClub=club!==undefined&&clubs.size===1&&clubs.has(club);
+  const seasons=years.length,oneClub=club!==undefined&&clubs.size===1&&clubs.has(club);
   const serviceQualified=activeClub!==undefined&&!!pro&&meetsRetiredNumberService(pro,activeClub,years);
-  const baseCriteria=club!==undefined&&pro&&(withProgress||serviceQualified)?retiredNumberCriteria(s,p,rows,club,seasons):undefined;
+  // 은퇴식·은퇴 투어·영구결번 모두 마지막 구단의 WAR과 업적 점수로 판정한다
+  const baseCriteria=club!==undefined&&pro?retiredNumberCriteria(s,p,rows,club,seasons):undefined;
   const achievement=club!==undefined&&baseCriteria?retiredNumberAchievement(s,p,club,baseCriteria.clubWar):undefined;
   const clubCriteria=baseCriteria&&achievement?{...baseCriteria,achievementPoints:achievement.points}:baseCriteria;
   const criteria=serviceQualified?clubCriteria:undefined;
@@ -208,7 +214,7 @@ export function retirementEligibility(s:GameState,p:Player,withProgress=false){
     tradeException:club!==undefined&&!!pro&&clubTradeException(pro,club,years),debutClubSeasons:debutSeasons,...(achievement?{achievement}:{})}:undefined;
   return {club,score,grade,seasons,consecutive,oneClub,criteria,debutSeasons,
     ...(progress?{progress}:{}),
-    ceremony:debutSeasons>=retirementHonorRules.debutCeremony||club!==undefined&&atLeastC&&(seasons>=retirementHonorRules.ceremonyTotal||consecutive>=retirementHonorRules.ceremonyConsecutive),
-    tour:tourAllowed&&(debutSeasons>=retirementHonorRules.debutTour||club!==undefined&&atLeastB&&(seasons>=retirementHonorRules.tourTotal||consecutive>=retirementHonorRules.tourConsecutive)),
+    ceremony:debutSeasons>=retirementHonorRules.debutCeremony||club!==undefined&&meetsHonorTier(retirementHonorRules.ceremonyTiers,clubCriteria?.clubWar??0,achievement?.points??0)&&(seasons>=retirementHonorRules.ceremonyTotal||consecutive>=retirementHonorRules.ceremonyConsecutive),
+    tour:tourAllowed&&(debutSeasons>=retirementHonorRules.debutTour||club!==undefined&&meetsHonorTier(retirementHonorRules.tourTiers,clubCriteria?.clubWar??0,achievement?.points??0)&&(seasons>=retirementHonorRules.tourTotal||consecutive>=retirementHonorRules.tourConsecutive)),
     retiredNumber:!!criteria&&!!achievement?.met};
 }

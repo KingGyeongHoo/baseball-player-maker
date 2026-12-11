@@ -114,15 +114,16 @@ test('only cumulative evaluations discount farm WAR, including mixed seasons, ne
   assert.ok(Math.abs(c.evaluateCareer([season],'first').creditedWar-(3+expected))<1e-9);
  }
 });
-test('retirement ceremonies still use first-team career grade independently of retired-number WAR',()=>{
+test('retirement ceremonies use the last club WAR, not the first-team career grade',()=>{
   const s=structuredClone(template),p=e.getPlayer(s),pro=p.professional,club=pro.contract.club;
   pro.rookieYear=2030;pro.firstClub=club;pro.service=[{club,from:2030,to:2050}];pro.movements=[];pro.contract.endYear=2050;p.teamId=club;s.calendar.seasonYear=2050;s.proWorld.seasonClosed=true;
   pro.assessments=Array.from({length:21},(_,i)=>({...row(2030+i,2),honorRegistration:{seasonDays:100,firstDaysByClub:{[club]:90}}}));
   pro.assessments[0].war.first.batting=50;
   pro.assessments[0].firstWarByClub={[club]:20,[(club+1)%10]:30};
-  let eligibility=honors.retirementEligibility(s,p);assert.equal(eligibility.grade,'A');assert.equal(eligibility.ceremony,true);assert.equal(eligibility.retiredNumber,false);
+  // 커리어 등급은 A여도 이 구단 WAR이 20이고 업적이 없으면 은퇴식 단계(30+, 20+ & 3점)에 못 든다
+  let eligibility=honors.retirementEligibility(s,p);assert.equal(eligibility.grade,'A');assert.equal(eligibility.ceremony,false);assert.equal(eligibility.retiredNumber,false);
   assert.equal(firstTeamRetention(p,2050).grade,'A');
-  pro.assessments.forEach(r=>r.seasonRank.level='second');eligibility=honors.retirementEligibility(s,p);assert.equal(eligibility.grade,'—');assert.equal(eligibility.ceremony,false);assert.equal(eligibility.retiredNumber,false);
+  pro.assessments[0].firstWarByClub={[club]:30,[(club+1)%10]:20};eligibility=honors.retirementEligibility(s,p);assert.equal(eligibility.ceremony,true);assert.equal(eligibility.retiredNumber,false);
 });
 test('derived cumulative grades survive save/load and the compact summary displays points',()=>{
   const s=structuredClone(template),p=e.getPlayer(s);s.calendar.seasonYear=2032;p.professional.rookieYear=2027;p.professional.assessments=[row(2030,2),row(2031,4),row(2032,1,'second')];

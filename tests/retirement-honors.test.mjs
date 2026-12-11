@@ -72,14 +72,21 @@ test('legacy honor badges exclude an unfinished season and count ten completed d
  assert.equal(open.debutSeasons,9);
  assert.equal(open.year,s.calendar.seasonYear-1);
 });
-test('ceremony accepts C and tour accepts B with thirteen total credited seasons',()=>{
- const {s,p,pro}=fixture(16);
- for(const row of pro.assessments){row.war.first.batting=30/16;row.war.first.pitching=0;}
- let eligible=honors.retirementEligibility(s,p);assert.equal(eligible.grade,'C');assert.equal(eligible.ceremony,true);assert.equal(eligible.tour,false);
- for(const row of pro.assessments)row.war.first.batting=40/16;
+test('ceremony and tour use club WAR tiers with achievement points, and the tour accepts thirteen total credited seasons',()=>{
+ const {s,p,pro,club}=fixture(16);setMilestones(p,false);for(const row of s.proWorld.seasons)row.champion=null;
+ const clubWar=war=>{pro.assessments[0].firstWarByClub={[club]:war};};
+ const award=(kind,category)=>({year:2028,playerId:p.id,playerName:p.name,club,kind,category,value:1});
+ // 은퇴식: 구단 WAR 30+ 또는 20+ & 업적 3점, 은퇴 투어: 40+ 또는 30+ & 5점
+ clubWar(30);let eligible=honors.retirementEligibility(s,p);assert.equal(eligible.ceremony,true);assert.equal(eligible.tour,false);
+ clubWar(20);assert.equal(honors.retirementEligibility(s,p).ceremony,false);
+ s.proWorld.seasons[0].awards.push(award('시즌 MVP','mvp'));assert.equal(honors.retirementEligibility(s,p).ceremony,true);
+ clubWar(30);assert.equal(honors.retirementEligibility(s,p).tour,false);
+ s.proWorld.seasons[1].awards.push({...award('골든글러브 투수','goldGlove'),year:2029});s.proWorld.seasons[2].awards.push({...award('골든글러브 투수','goldGlove'),year:2030});
+ assert.equal(honors.retirementEligibility(s,p).tour,true);
+ for(const season of s.proWorld.seasons)season.awards=[];clubWar(40);
  // Break the ten-year streak while retaining thirteen total credited seasons.
  pro.service=[{club:pro.firstClub,from:s.calendar.seasonYear-4,to:s.calendar.seasonYear}];
- eligible=honors.retirementEligibility(s,p);assert.equal(eligible.grade,'B');assert.equal(eligible.seasons,13);assert.equal(eligible.consecutive,5);assert.equal(eligible.tour,true);
+ eligible=honors.retirementEligibility(s,p);assert.equal(eligible.seasons,13);assert.equal(eligible.consecutive,5);assert.equal(eligible.tour,true);
  pro.assessments[3].honorRegistration.firstDaysByClub={};assert.equal(honors.retirementEligibility(s,p).tour,false);
 });
 test('debut-club tenure grants a farewell at twenty seasons and a tour at twenty-three without a career grade',()=>{
@@ -103,6 +110,8 @@ test('debut-club tenure grants a farewell at twenty seasons and a tour at twenty
 test('only a club-initiated trade from the debut club bridges up to two seasons before returning',()=>{
  for(const gap of [1,2,3]){
   const {s,p,pro,club}=fixture(23,71),other=(club+1)%10;
+  // 구단 WAR 단계로는 은퇴 투어를 못 받게 해 데뷔 구단 근속 경로만 검증한다
+  for(const row of pro.assessments)row.firstWarByClub={[club]:0};
   pro.firsts={debut:'2028-03-25'};
   pro.movements=[
    {date:'2028-02-01',from:null,to:club,kind:'입단',reason:'지명'},
@@ -357,12 +366,13 @@ test('injury while already in the farm team does not masquerade as an injury dem
  honors.markHonorInjuryLeave(s,p,club+10);assess.recordAssessmentDay(s,p);assert.equal(pro.honorUsage.injuryDaysByClub,undefined);
  p.teamId=club;s.date='2031-04-02';assess.recordAssessmentDay(s,p);assert.equal(pro.honorUsage.firstDaysByClub[club],1);assert.equal(pro.honorUsage.injuryDaysByClub,undefined);
 });
-test('a tour requires B and thirteen total or ten consecutive credited seasons',()=>{
+test('a tour requires the club WAR tier and thirteen total or ten consecutive credited seasons',()=>{
  const {s,p,pro}=fixture(25,80),selected=new Set([3,4,5,7,8,9,11,12,13,15,16,17,19,21,24]);
  pro.assessments.forEach((row,i)=>{if(!selected.has(i))row.honorRegistration.firstDaysByClub={};});
  assert.equal(honors.retirementEligibility(s,p).tour,true);
  const consecutive=fixture(13,80);assert.equal(honors.retirementEligibility(consecutive.s,consecutive.p).tour,true);
- for(const row of consecutive.pro.assessments)row.score=76;attachTestRanks(consecutive.p);assert.equal(honors.retirementEligibility(consecutive.s,consecutive.p).tour,false);
+ setMilestones(consecutive.p,false);for(const row of consecutive.s.proWorld.seasons)row.champion=null;
+ consecutive.pro.assessments[0].firstWarByClub={[consecutive.club]:39};assert.equal(honors.retirementEligibility(consecutive.s,consecutive.p).tour,false);
 });
 test('same-club release and reentry preserve one-club status and totals but restart the consecutive period',()=>{
  const {s,p,pro,club}=fixture();pro.movements=[{date:'2038-01-01',from:club,to:null,kind:'방출',reason:'계약 불가'},{date:'2039-02-01',from:null,to:club,kind:'계약',reason:'신고 재입단'}];
@@ -376,7 +386,7 @@ test('unattached retirees keep farewells from their last club, but a retired num
  pro.unattachedYears=2;result=honors.retirementEligibility(s,p);assert.equal(result.ceremony,true);assert.equal(result.tour,false);
  pro.unattachedYears=3;result=honors.retirementEligibility(s,p);assert.equal(result.ceremony,false);assert.equal(result.tour,false);
 });
-test('national selections, first-team club MVP, Korean Series wins and Korean Series MVP add 0.1 points each at the club',()=>{
+test('national selections, Korean Series wins and Korean Series MVP add 0.1 points each at the club, club MVP adds nothing',()=>{
  const {s,p,club}=fixture();setMilestones(p,false);
  const other=(club+1)%10,seasons=s.proWorld.seasons,years=seasons.map(row=>row.year);
  for(const row of seasons){row.champion=null;row.awards=[];row.individualAwards=[];}
@@ -387,8 +397,8 @@ test('national selections, first-team club MVP, Korean Series wins and Korean Se
  seasons[1].awards.push(award(years[1],'1군 최우수 선수'),award(years[1],'2군 최우수 선수'));
  s.nationalTeams=[{year:years[2],kind:'wbc',roster:[{id:p.id,club}]},{year:years[3],kind:'olympics',roster:[{id:p.id,club:other}]},{year:years[3],kind:'youth',roster:[{id:p.id,club}]}];
  const result=achievement();
- assert.deepEqual([result.championships,result.seriesMvps,result.teamMvps,result.nationals],[1,1,1,1]);
- assert.equal(result.points,.4);assert.equal(result.titles,0);
+ assert.deepEqual([result.championships,result.seriesMvps,result.nationals],[1,1,1]);assert.ok(!result.entries.some(row=>row.label.includes('최우수')));
+ assert.equal(result.points,.3);assert.equal(result.titles,0);
 });
 test('career first-team milestones add three achievement points each, including 100 wins with 150 saves',()=>{
  const {s,p}=fixture();setMilestones(p,false);for(const row of s.proWorld.seasons)row.champion=null;
@@ -463,7 +473,7 @@ test('legacy honor badges rebuild at the last season boundary and remain frozen 
  q.professional.assessments=[];assert.deepEqual(honorStatus.displayedHonorStatus(restored,q),status);
 });
 
-test('honor progress exposes club points before service qualification and renders the required score and seasons',()=>{
+test('honor progress exposes club points before service qualification and renders gold medals with club contribution and seasons',()=>{
  const {s,p,pro}=fixture(12);pro.firsts.debut='2028-03-29';
  assert.equal(honors.retirementEligibility(s,p).criteria,undefined);
  const status=honorStatus.seasonEndHonorStatus(s,p);pro.retirementHonorStatus=status;
@@ -471,10 +481,10 @@ test('honor progress exposes club points before service qualification and render
  assert.equal(status.progress.seasons,9);assert.equal(status.progress.consecutive,9);
  const Panel=require('../.test-build/app/components/retirement-honors-panel.js').RetirementHonorsPanel;
  const html=renderToStaticMarkup(createElement(Panel,{state:s}));
- const card=title=>html.match(new RegExp(`<article aria-label="${title} 진행 현황">(.*?)</article>`))[1];
- assert.ok(card('은퇴식').includes('<span>/ 30</span>'));assert.ok(card('은퇴식').includes('<b>9</b><span>/ 7</span>'));
- assert.ok(card('은퇴 투어').includes('<span>/ 40</span>'));assert.ok(card('은퇴 투어').includes('<b>9</b><span>/ 10</span>'));
- assert.ok(card('영구결번').includes('<b>50</b><span>/ 50</span>'));assert.ok(card('영구결번').includes('<b>9</b><span>/ 10</span>'));
+ // 구단 WAR 50·연속 9시즌: 은퇴식만 충족(은퇴 투어는 연속 10시즌, 영구결번은 연속 10시즌 필요)
+ const medal=title=>html.match(new RegExp(`<span class="retirement-honor-badge ([^"]+)" aria-label="${title} `))[1];
+ assert.equal(medal('은퇴식'),'honor-qualified');assert.equal(medal('은퇴 투어'),'honor-pending');assert.equal(medal('영구결번'),'honor-pending');
+ assert.ok(html.includes('<dt>누적 성적</dt><dd>50</dd>'));assert.ok(html.includes(`<dt>개인 수상</dt><dd>${status.progress.achievement.points}</dd>`));assert.ok(html.includes('<dt>소속 연수</dt><dd>9</dd>'));
  const Assessments=require('../.test-build/app/components/pro-assessments.js').default;
  assert.ok(!/인정 \d+시즌 \/ 전체/.test(renderToStaticMarkup(createElement(Assessments,{state:s}))));
  status.progress.seasons=-1;assert.throws(()=>save.encodeCareerSave(s),/은퇴 예우 진행/);
@@ -487,8 +497,8 @@ test('honor progress selects a valid combined-service path after a club-initiate
  const status=honorStatus.seasonEndHonorStatus(s,p);pro.retirementHonorStatus=status;
  assert.equal(status.retiredNumber,true);assert.equal(status.progress.longest,7);assert.equal(status.progress.seasons,13);assert.equal(status.progress.tradeException,true);
  const Panel=require('../.test-build/app/components/retirement-honors-panel.js').RetirementHonorsPanel;
- const html=renderToStaticMarkup(createElement(Panel,{state:s})),number=html.match(/<article aria-label="영구결번 진행 현황">(.*?)<\/article>/)[1];
- assert.ok(number.includes('honor-qualified'));assert.ok(number.includes('· 합산'));assert.ok(number.includes('<b>13</b><span>/ 13</span>'));
+ const html=renderToStaticMarkup(createElement(Panel,{state:s}));
+ assert.ok(html.includes('<span class="retirement-honor-badge honor-qualified" aria-label="영구결번 기준 충족">'));assert.ok(html.includes('<dt>소속 연수</dt><dd>13</dd>'));
 });
 test('version-six saves without numeric honor progress restore the last season snapshot exactly once',()=>{
  const {s,pro}=fixture(16);pro.firsts.debut='2028-03-29';const year=s.calendar.seasonYear;

@@ -214,27 +214,23 @@
 .career-lifetime tfoot { background:#edf2f8; color:#172344; font-weight:700; }
 .career-summary-note { margin:0; padding:10px 20px; font-size:11px; color:#7b8ba2; }
 .career-retirement-honors { margin-bottom:22px; }
-.retirement-eligibility-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
-.retirement-eligibility-grid article { min-width:0; padding:24px 20px 20px; text-align:center; }
-.retirement-eligibility-grid article+article { border-left:1px solid var(--line); }
+/* 은퇴 예우: 메달 세 개(충족 시 금색) + 구단 공헌도·보낸 시즌 한 줄 */
+.retirement-medal-row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin:0; padding:0; list-style:none; }
+.retirement-medal-row li { position:relative; display:flex; justify-content:center; min-width:0; padding:24px 8px 20px; }
+/* 메달 사이의 짧은 세로선 */
+.retirement-medal-row li+li::before { content:""; position:absolute; left:0; top:50%; width:1px; height:40px; background:var(--line); transform:translateY(-50%); }
+.retirement-honor-summary { display:flex; justify-content:center; gap:0; margin:0; padding:22px 0 26px; }
+.retirement-honor-summary>div { display:flex; align-items:baseline; gap:10px; padding:0 24px; }
+.retirement-honor-summary>div+div { border-left:1px solid var(--line); }
+.retirement-honor-summary dt { font-size:12px; color:var(--muted); white-space:nowrap; }
+.retirement-honor-summary dd { margin:0; font-size:18px; font-weight:700; color:var(--navy); font-variant-numeric:tabular-nums; }
+@media(max-width:600px){.retirement-honor-summary>div{flex-direction:column;align-items:center;gap:4px;padding:0 16px}.retirement-honor-summary dt{font-size:11px}.retirement-honor-summary dd{font-size:17px}}
 .retirement-honor-badge { position:relative; isolation:isolate; display:inline-grid; place-items:center; width:88px; height:88px; margin-bottom:18px; color:var(--medal-ink); font-size:13px; font-weight:700; }
 .retirement-honor-badge::before { content:""; position:absolute; z-index:0; width:68px; height:37px; top:68px; background:var(--medal-edge); clip-path:polygon(9% 0,44% 10%,50% 48%,56% 10%,91% 0,100% 100%,73% 83%,56% 100%,50% 58%,44% 100%,27% 83%,0 100%); }
 .retirement-medal-face { position:relative; z-index:1; display:grid; place-items:center; width:100%; height:100%; border:4px solid var(--medal-edge); border-radius:50%; background:var(--medal-face); box-shadow:0 3px 7px #17234412,inset 0 0 0 2px #ffffff70; }
 .retirement-medal-face::after { content:""; position:absolute; inset:6px; border:1px solid var(--medal-edge); border-radius:50%; opacity:.65; pointer-events:none; }
 .retirement-honor-badge.honor-qualified { --medal-face:linear-gradient(135deg,#fff0b2,#eac354 58%,#d6a539); --medal-edge:#c49a37; --medal-ink:#624713; }
 .retirement-honor-badge.honor-pending { --medal-face:linear-gradient(135deg,#f2f3f5,#dcdfe4 58%,#c9ced6); --medal-edge:#b5bdc8; --medal-ink:#737d8d; }
-.retirement-eligibility-grid small { display:block; margin-top:12px; font-size:11px; color:var(--muted); line-height:1.8; overflow-wrap:anywhere; }
-.retirement-honor-progress { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:14px 0 0; padding-top:16px; border-top:1px solid var(--line); }
-.retirement-honor-progress>div { min-width:0; }
-.retirement-honor-progress dt { font-size:11px; color:var(--muted); line-height:1.6; }
-.retirement-honor-progress dt>span { font-size:10px; }
-.retirement-honor-progress dd { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:center; gap:5px; margin:8px 0 0; font-variant-numeric:tabular-nums; }
-.retirement-honor-progress>.retirement-achievement { grid-column:1/-1; }
-.retirement-honor-progress .retirement-achievement-detail { margin-top:4px; font-size:10px; color:var(--muted); }
-.retirement-honor-progress dd>b { font-size:12px; font-weight:400; color:var(--navy); }
-.retirement-honor-progress dd>span { font-size:12px; color:var(--muted); white-space:nowrap; }
-.retirement-honor-progress dd>.honor-no-score { font-size:14px; }
-@media(max-width:900px){.retirement-eligibility-grid{grid-template-columns:1fr}.retirement-eligibility-grid article+article{border-left:0;border-top:1px solid var(--line)}}
 .career-honor-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); }
 .career-honor-category { min-width:0; padding:18px; }
 .career-honor-category+.career-honor-category { border-left:1px solid var(--line); }
