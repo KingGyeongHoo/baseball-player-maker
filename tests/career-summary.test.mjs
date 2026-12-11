@@ -32,7 +32,11 @@ test('honors group only this player, deduplicate legacy and new titles, distingu
  const team=()=>({roster:[],withdrawn:[],ballots:{}}),allstar={version:1,year:2030,levels:{first:{blue:team(),white:team()},second:{blue:team(),white:team()}}};allstar.levels.first.blue.roster.push({playerId:id});allstar.levels.first.mvp={playerId:id};
  s.proWorld.seasons=[{year:2030,allstar,awardsCeremony:{version:1,scheduledAt:'2030-12-06',presentedAt:'2030-12-06'},awards:[award('골든글러브 · 유격수','goldGlove'),award('시즌 MVP','mvp'),award('안타'),award('홈런'),award('탈삼진'),award('타율',undefined,'other')],individualAwards:[{level:'first',field:'batting',label:'안타',metric:'H',value:170,winners:[{playerId:id},{playerId:'tied'}]},{level:'first',field:'batting',label:'홈런',metric:'HR',value:40,winners:[{playerId:id}]}]},{year:2031,awardsCeremony:{version:1,scheduledAt:'2031-12-06'},awards:[award('골든글러브 · 유격수','goldGlove'),award('시즌 MVP','mvp')]}];
  const before=structuredClone(s),honors=careerHonors(s);assert.equal(honors.national.filter(row=>row.year===2030).length,1);assert.equal(honors.national.find(row=>row.year===2034).detail,'선발 · 불참');assert.ok(honors.individual.some(row=>row.title==='청소년 대표 MVP'));assert.ok(!honors.national.some(row=>row.title.endsWith('MVP')));assert.equal(honors.allstar.length,1);assert.equal(honors.individual.filter(row=>row.title.endsWith('미스터 올스타')).length,1);assert.equal(honors.gold.length,1);assert.equal(honors.individual.filter(row=>row.title==='안타왕').length,1);assert.equal(honors.individual.find(row=>row.title==='안타왕').detail,'공동 1위');assert.ok(honors.individual.some(row=>row.title==='홈런왕'));assert.ok(!honors.individual.some(row=>/타격왕/.test(row.title)));assert.ok(honors.individual.some(row=>row.title==='탈삼진왕'));assert.deepEqual(s,before);
- const html=renderToStaticMarkup(createElement(CareerHonors,{state:s}));for(const title of ['국가대표','골든글러브','올스타','개인 수상'])assert.ok(html.includes(title));
+ const html=renderToStaticMarkup(createElement(CareerHonors,{state:s}));for(const title of ['올스타','골든글러브','MVP · 신인왕','한국시리즈 우승','국가대표','개인 타이틀'])assert.ok(html.includes(title));
+ // 개인 타이틀 트로피 위에는 부문 약어, 아래에는 연도를 적는다
+ assert.match(html,/<b class="honor-mark">안타<\/b>.*?<span class="honor-caption">2030<\/span>/);
+ // 개인 타이틀 카드는 아이콘마다 연도·타이틀을 붙인다
+ assert.match(html,/aria-label="2030년 안타왕 · 공동 1위"/);
 });
 
 test('compact contract estimates include the current season once, ignore unrated/future seasons and count remaining contract years correctly',()=>{
@@ -52,8 +56,9 @@ test('youth national MVP is one individual award, separate from selection and se
  assert.deepEqual(honors.national.map(row=>row.title),['청소년 국가대표']);
  assert.equal(summary.counts.individual,1);assert.equal(summary.counts.mvp,0);assert.equal(summary.counts.national,0);
  const html=renderToStaticMarkup(createElement(CareerHonors,{state:s}));
- assert.ok(html.slice(html.indexOf('<h3>개인 수상')).includes('청소년 대표 MVP'));
- assert.ok(!html.slice(html.indexOf('<h3>국가대표'),html.indexOf('<h3>골든글러브')).includes('청소년 대표 MVP'));
+ const card=kind=>html.match(new RegExp(`<article class="panel retirement-honor-card honor-${kind}">(.*?)</article>`))[1];
+ // 청소년 대표 MVP는 성인 국가대표 카드의 왕관으로 세지 않는다
+ assert.ok(!card('national').includes('청소년 대표 MVP'));assert.ok(!card('national').includes('honor-glow'));
 });
 test('actual Olympic and APBC selections replace the generic training label and count once per tournament',()=>{
  const s=retiredFixture(),p=e.getPlayer(s);s.careerEventHistory=[{definitionId:'PE27',date:'2032-07-01',choiceId:'choice-1',title:'올림픽 대표 발탁'},{definitionId:'PE27',date:'2033-11-01',choiceId:'choice-2'}];delete s.proEvents;s.proWorld.seasons=[];p.professional.allstarHistory=[];
@@ -97,7 +102,7 @@ test('retirement milestones follow actual dates through school, draft, firsts, h
 test('retirement dashboard puts lifetime records first, then the timeline and six collections of honor icons',()=>{
  const s=retiredFixture(),html=renderToStaticMarkup(createElement(Retirement,{state:s,onRecords(){},onNew(){}}));
  assert(html.indexOf('야구인생 통산 기록')<html.indexOf('선수생활의 발자취'));assert(html.indexOf('선수생활의 발자취')<html.indexOf('올스타</h2>'));
- for(const title of ['올스타','골든글러브','MVP','신인상','한국시리즈 우승','국가대표'])assert(html.includes(`${title}</h2>`),title);
+ for(const title of ['올스타','골든글러브','MVP · 신인왕','한국시리즈 우승','국가대표','개인 타이틀'])assert(html.includes(`${title}</h2>`),title);
  for(const title of ['12.2','연도별·리그별 기록 보기'])assert(html.includes(title),title);
  for(const [kind,count]of [['allstar',2],['gold',1],['mvp',1],['rookie',0],['championship',0],['national',2]])assert.equal((html.match(new RegExp(`class="retirement-honor-icon honor-icon-${kind}"`,'g'))||[]).length,count);
  assert.equal((html.match(/<ol class="career-timeline">/g)||[]).length,1);assert.equal((html.match(/<dd>/g)||[]).length,16);

@@ -7,13 +7,15 @@ export type ProStage = "camp" | "regular" | "postseason" | "summary" | "offseaso
 export type FaTerms={plan:"starter"|"money"|"contender"|"security"|"rebuild"|"continuity";title:string;description:string;position:Position;startingLevel:ProSquad;starterGuaranteed?:boolean;recentRecord?:{seasons:number;rank:number;winPercentage:number}};
 export type SalaryContract = { id:string; club:number; startYear:number; endYear:number; salary:number; segments:{from:string;salary:number}[]; source:"rookie"|"renewal"|"fa"|"released";faTerms?:FaTerms };
 export type AgingProfile={version:1;physical:number;peakStart:number;declineStart:number;loss:Partial<Stats>};
-// 영구결번 업적 조건 진행(titleCount = 1군 개인 타이틀 + 한국시리즈 우승 + 2군 시즌 MVP)
-export type RetiredNumberAchievement={role:'batter'|'starter'|'bullpen';mvp:number;titles:number;championships:number;farmMvp:number;goldGloves:number;titleCount:number;met:boolean};
+// 영구결번 업적 점수(해당 구단 소속 때의 1군 시즌 MVP·골든글러브·개인 타이틀·국가대표·구단 1군 최우수·KS 우승·KS MVP + 커리어 통산 기록)
+export type RetiredNumberAchievementEntry={kind:'mvp'|'goldGlove'|'title'|'milestone'|'national'|'teamMvp'|'championship'|'seriesMvp';year?:number;label:string};
+// requiredPoints: 현재 구단 WAR로 들어갈 수 있는 가장 낮은 단계의 필요 점수(WAR 부족이면 null)
+export type RetiredNumberAchievement={mvp:number;goldGloves:number;titles:number;milestones:number;nationals:number;teamMvps:number;championships:number;seriesMvps:number;points:number;requiredPoints:number|null;met:boolean;entries:RetiredNumberAchievementEntry[]};
 export type RetirementHonorProgress={club?:number;cumulative:number|null;clubScore:number;clubWar:number;seasons:number;consecutive:number;longest:number;tradeException:boolean;debutClubSeasons:number;achievement?:RetiredNumberAchievement};
 export type ProfessionalPlayer = {
   farmVacancyPosition?:Position;
   eventSelectionBonus?: number;
-  retirementHonorStatus?:{rulesVersion?:2|3|4;year:number;debutSeasons:number;ceremony:boolean;tour:boolean;retiredNumber:boolean;progress?:RetirementHonorProgress};
+  retirementHonorStatus?:{rulesVersion?:2|3|4|5;year:number;debutSeasons:number;ceremony:boolean;tour:boolean;retiredNumber:boolean;progress?:RetirementHonorProgress};
   careerHonorBonuses?:{year:number;points:number}[];
   awardBonuses?:{year:number;category:"mvp"|"goldGlove"|"rookie"|"wildcardMvp"|"semiMvp"|"playoffMvp"|"finalMvp";points:number;level?:"second";seriesId?:string}[];
   nationalBonus?:number;
@@ -53,7 +55,8 @@ export type SeasonRetiree={playerId:string;name:string;age:number;position:impor
 export type ArchivedLeaderBoard={level:"first"|"second";field:"batting"|"pitching";metric:string;rows:{playerId:string;playerName:string;club:number;value:number}[]};
 export type ProSeries = {id:string;stage:"wildcard"|"semi"|"playoff"|"final";clubs:[number,number];wins:[number,number];target:number;game:number;lastDate:string;winner?:number;mvp?:ProAward;rosters:Record<string,string[]>;excluded:string[];drawHomes?:number[];processedGame?:number};
 export type ContractOffer = {id:string;club:number;year:number;years:number;salary:number;salaryBeforeMinimum?:number;role:string;kind:"renewal"|"fa"|"released";faRetention?:boolean;faTerms?:FaTerms;startingLevel?:ProSquad;lastChance?:true;negotiated:boolean;final:boolean;competition:string[];registration?:"developmental";assessment?:{current:number|null;cumulative:number|null;score:number}};
-export type RetiredNumberCriteria={clubWar:number;awardBonus:number;seasons:number};
+// achievementPoints는 업적 점수 기준(2026-12-11) 이후 지정된 영구결번에만 있다
+export type RetiredNumberCriteria={clubWar:number;awardBonus:number;seasons:number;achievementPoints?:number};
 export type RetiredNumber={club:number;number:number;playerId:string;playerName:string;date:string;score:number;grade?:string;criteria?:RetiredNumberCriteria};
 export type RetirementHonor={club:number;playerId:string;playerName:string;date:string;score:number|null;grade:string;seasons:number;consecutive:number;debutClubSeasons?:number;ceremony:boolean;tour:boolean};
 export type ProPostseason={format?:"kbo-v1";rosterVersion?:1;seeds:number[];series:ProSeries[];champion?:number};

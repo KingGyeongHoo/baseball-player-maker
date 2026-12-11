@@ -1,16 +1,21 @@
-import {careerRegistrationRatio,isBullpenSeason,meetsCareerRegistration,playerCareerEvaluation} from './pro-career-evaluation';
+import {careerRegistrationRatio,clubAwardLevel,clubAwardNames,isBullpenSeason,meetsCareerRegistration,playerCareerEvaluation} from './pro-career-evaluation';
+import {proTeamName} from './club-names';
 import {buildCareerHonorBonusIndex,careerHonorBonusYears} from './career-honor-bonus';
 import {levelWarValue,proWarRules} from './pro-war';
 import {individualTitleFromKind,individualTitleName} from './pro-individual-titles';
-import type {ProfessionalPlayer,ProSeasonAssessment,RetiredNumberAchievement,RetirementHonorProgress} from './pro-types';
+import type {ProfessionalPlayer,ProSeasonAssessment,RetiredNumberAchievement,RetiredNumberAchievementEntry,RetirementHonorProgress} from './pro-types';
 import type {GameState,Player} from './types';
 
 export const retirementHonorRules={rookieSeasons:3,rookieWarThreshold:3,registrationRatio:careerRegistrationRatio,ceremonyScore:30,tourScore:40,ceremonyTotal:10,ceremonyConsecutive:7,tourTotal:13,tourConsecutive:10,debutCeremony:20,debutTour:23,debutTradeGrace:2,numberConsecutive:10,numberAfterTrade:13,numberWar:40,numberScore:50,
   // 은퇴 시 무소속이어도 마지막 소속 구단 기준으로 예우: 은퇴식은 무소속 2시즌, 은퇴 투어는 1시즌까지
   ceremonyUnattached:2,tourUnattached:1,
-  // 영구결번 업적 필수 조건(해당 구단 소속 때만): 1군 시즌 MVP 1회, 또는 보직별 타이틀·골든글러브 기준
-  // 타이틀 = 1군 개인 타이틀 + 한국시리즈 우승 + 2군 시즌 MVP
-  numberAchievement:{batter:{titles:10,goldGloves:5},starter:{titles:7,goldGloves:3},bullpen:{titles:3,goldGloves:Infinity}}} as const;
+  // 영구결번 단계(2026-12-11 사용자 지정): 구단 WAR이 높을수록 필요한 업적 점수가 낮다. 하나만 충족하면 된다
+  numberTiers:[{war:80,points:7},{war:65,points:10},{war:50,points:15}],
+  // 업적 점수: 해당 구단 소속 때의 1군 시즌 MVP·골든글러브·개인 타이틀, 그리고 커리어 1군 통산 기록 1개당
+  // 국가대표(성인)·구단 1군 최우수 선수·한국시리즈 우승·한국시리즈 MVP는 1회당 0.1점(2026-12-11 사용자 지정)
+  achievementPoints:{mvp:3,goldGlove:1,title:1,milestone:3,national:.1,teamMvp:.1,championship:.1,seriesMvp:.1},
+  // 통산 기록은 게임 기록 규모(타격 기록이 KBO보다 많이 쌓임)에 맞춘 값이다
+  milestones:{homeRuns:600,hits:3000,wins:200,saves:250,strikeouts:2500,winsWithSaves:{wins:100,saves:150}}} as const;
 export function validHonorDays(value:Record<string,number>,maximum:number){
   return !!value&&typeof value==='object'&&!Array.isArray(value)&&Object.entries(value).every(([club,days])=>/^[0-9]$/.test(club)&&Number.isInteger(days)&&days>=0&&days<=maximum)&&Object.values(value).reduce((sum,n)=>sum+n,0)<=maximum;
 }
@@ -77,27 +82,61 @@ function retiredNumberCriteria(s:GameState,p:Player,rows:ProSeasonAssessment[],c
   return {clubWar,awardBonus,seasons};
 }
 
-// 해당 구단 소속 시즌의 다수 보직과 업적(MVP·타이틀·골든글러브·KS 우승)으로 영구결번 업적 조건을 판정한다
-function retiredNumberAchievement(s:GameState,p:Player,rows:ProSeasonAssessment[],club:number,years:number[]):RetiredNumberAchievement{
+// 커리어 1군 정규시즌 통산 기록(보관된 프로 시즌 + 아직 보관되지 않은 이번 시즌)
+const careerFirstTotals=(p:Player,year:number)=>{
+  const seasons=p.career.filter(row=>row.careerMode==='pro'&&row.year<=year&&row.byLevel).map(row=>row.byLevel!.first);
+  const current=!p.career.some(row=>row.careerMode==='pro'&&row.year===year)&&p.seasonByLevel?[p.seasonByLevel.first]:[];
+  return [...seasons,...current].reduce((sum,r)=>({homeRuns:sum.homeRuns+(r.batting.HR??0),hits:sum.hits+(r.batting.H??0),wins:sum.wins+(r.games?.wins??0),saves:sum.saves+(r.games?.saves??0),strikeouts:sum.strikeouts+(r.pitching.SO??0)}),
+    {homeRuns:0,hits:0,wins:0,saves:0,strikeouts:0});
+};
+const MILESTONE_LABELS={homeRuns:'홈런',hits:'안타',wins:'승',saves:'세이브',strikeouts:'탈삼진'} as const;
+const careerMilestones=(p:Player,year:number):RetiredNumberAchievementEntry[]=>{
+  const totals=careerFirstTotals(p,year),rules=retirementHonorRules.milestones,combo=rules.winsWithSaves;
+  const single=(Object.keys(MILESTONE_LABELS) as (keyof typeof MILESTONE_LABELS)[]).filter(key=>totals[key]>=rules[key])
+    .map(key=>({kind:'milestone' as const,label:`통산 ${totals[key].toLocaleString('ko-KR')}${MILESTONE_LABELS[key]}`}));
+  const both=totals.wins>=combo.wins&&totals.saves>=combo.saves?[{kind:'milestone' as const,label:`통산 ${totals.wins}승 · ${totals.saves}세이브`}]:[];
+  return [...single,...both];
+};
+// 구단 WAR로 들어갈 수 있는 가장 낮은 단계의 필요 업적 점수(어느 단계에도 못 들면 null)
+export const requiredAchievementPoints=(clubWar:number)=>
+  retirementHonorRules.numberTiers.filter(tier=>clubWar+1e-9>=tier.war).reduce<number|null>((need,tier)=>need===null?tier.points:Math.min(need,tier.points),null);
+
+// 해당 구단 소속 때의 1군 수상·대표 선발·우승과 커리어 통산 기록으로 영구결번 업적 점수를 계산한다
+function retiredNumberAchievement(s:GameState,p:Player,club:number,clubWar:number):RetiredNumberAchievement{
   const pro=p.professional!,inClub=(year:number)=>pro.service.some(stint=>stint.club===club&&stint.from<=year&&year<=stint.to);
-  const clubRows=rows.filter(row=>years.includes(row.year));
-  const bullpen=clubRows.filter(row=>isBullpenSeason(row)).length,starter=clubRows.filter(row=>!isBullpenSeason(row)&&(row.seasonRank?.role==='starter'||row.role==='선발')).length;
-  const batter=clubRows.length-bullpen-starter;
-  const role=bullpen>batter&&bullpen>=starter?'bullpen':starter>batter&&starter>bullpen?'starter':'batter';
-  let mvp=0,farmMvp=0,goldGloves=0,championships=0;const titles=new Set<string>();
+  const entries:RetiredNumberAchievementEntry[]=[],titles=new Set<string>();
   for(const season of s.proWorld?.seasons??[]){
-    if(season.champion===club&&inClub(season.year))championships++;
-    for(const row of season.individualAwards??[]){const title=individualTitleName(row);if(row.level==='first'&&title&&row.winners.some(winner=>winner.playerId===p.id&&winner.club===club))titles.add(`${season.year}:${title}`);}
+    if(season.year>s.calendar.seasonYear)continue;
+    if(season.champion===club&&inClub(season.year))entries.push({kind:'championship',year:season.year,label:'한국시리즈 우승'});
+    const addTitle=(title:string)=>{const key=`${season.year}:${title}`;if(titles.has(key))return;titles.add(key);entries.push({kind:'title',year:season.year,label:title});};
+    for(const row of season.individualAwards??[]){const title=individualTitleName(row);if(row.level==='first'&&title&&row.winners.some(winner=>winner.playerId===p.id&&winner.club===club))addTitle(title);}
     for(const award of season.awards){
-      if(award.playerId!==p.id||award.club!==club)continue;
-      if(award.category==='mvp'||award.kind==='시즌 MVP'||award.kind==='2군 시즌 MVP'){if(award.level==='second'||award.kind==='2군 시즌 MVP')farmMvp++;else mvp++;continue;}
-      if(award.category==='goldGlove'||award.kind.startsWith('골든글러브')){goldGloves++;continue;}
-      const title=(award.level??'first')==='first'?individualTitleFromKind(award.kind):undefined;if(title)titles.add(`${season.year}:${title}`);
+      if(award.playerId!==p.id||award.club!==club||award.level==='second')continue;
+      if(clubAwardLevel(award.kind)){if(clubAwardLevel(award.kind)==='first')entries.push({kind:'teamMvp',year:season.year,label:clubAwardNames.first});continue;}
+      if(award.category==='seriesMvp'){if(award.series==='final')entries.push({kind:'seriesMvp',year:season.year,label:'한국시리즈 MVP'});continue;}
+      if(award.category==='mvp'||award.kind==='시즌 MVP'){entries.push({kind:'mvp',year:season.year,label:'시즌 MVP'});continue;}
+      if(award.category==='goldGlove'||award.kind.startsWith('골든글러브')){entries.push({kind:'goldGlove',year:season.year,label:award.kind});continue;}
+      const title=individualTitleFromKind(award.kind);if(title)addTitle(title);
     }
   }
-  const titleCount=titles.size+championships+farmMvp,need=retirementHonorRules.numberAchievement[role];
-  return {role,mvp,titles:titles.size,championships,farmMvp,goldGloves,titleCount,met:mvp>0||titleCount>=need.titles||goldGloves>=need.goldGloves};
+  // 성인 국가대표 선발(청소년 제외). 명단에 구단 번호가 없으면 팀 이름으로 소속 구단을 찾는다
+  for(const entry of s.nationalTeams??[]){
+    if(entry.kind==='youth'||entry.year>s.calendar.seasonYear)continue;
+    const member=entry.roster.find(row=>row.id===p.id);if(!member)continue;
+    const team=(member.team??'').replace(/ (?:1군|2군|잔류군\(3군\)|육성선수)$/,'');
+    const memberClub=member.club??Array.from({length:10},(_,id)=>id).find(id=>proTeamName(id)===team);
+    if(memberClub===club)entries.push({kind:'national',year:entry.year,label:`${NATIONAL_LABELS[entry.kind]} 국가대표`});
+  }
+  entries.push(...careerMilestones(p,s.calendar.seasonYear));
+  const count=(kind:RetiredNumberAchievementEntry['kind'])=>entries.filter(row=>row.kind===kind).length;
+  const value=retirementHonorRules.achievementPoints;
+  // 0.1점 항목이 있으므로 10배 정수로 더한 뒤 되돌린다(부동소수 오차 방지)
+  const points=Math.round(entries.reduce((sum,row)=>sum+value[row.kind]*10,0))/10;
+  const requiredPoints=requiredAchievementPoints(clubWar);
+  return {mvp:count('mvp'),goldGloves:count('goldGlove'),titles:count('title'),milestones:count('milestone'),nationals:count('national'),teamMvps:count('teamMvp'),championships:count('championship'),seriesMvps:count('seriesMvp'),
+    points,requiredPoints,met:requiredPoints!==null&&points+1e-9>=requiredPoints,entries};
 }
+const NATIONAL_LABELS={wbc:'WBC',olympics:'올림픽',premier12:'프리미어12',apbc:'APBC',youth:'청소년'} as const;
 
 function debutClubSeasons(s:GameState,p:Player,pro:ProfessionalPlayer,club:number){
   const debut=pro.firsts.debut;
@@ -159,8 +198,9 @@ export function retirementEligibility(s:GameState,p:Player,withProgress=false){
   const cumulative=evaluation.cumulativeWar;
   const atLeastC=cumulative!==null&&cumulative+1e-9>=retirementHonorRules.ceremonyScore,atLeastB=cumulative!==null&&cumulative+1e-9>=retirementHonorRules.tourScore,seasons=years.length,oneClub=club!==undefined&&clubs.size===1&&clubs.has(club);
   const serviceQualified=activeClub!==undefined&&!!pro&&meetsRetiredNumberService(pro,activeClub,years);
-  const achievement=club!==undefined&&pro?retiredNumberAchievement(s,p,rows,club,years):undefined;
-  const clubCriteria=club!==undefined&&pro&&(withProgress||serviceQualified)?retiredNumberCriteria(s,p,rows,club,seasons):undefined;
+  const baseCriteria=club!==undefined&&pro&&(withProgress||serviceQualified)?retiredNumberCriteria(s,p,rows,club,seasons):undefined;
+  const achievement=club!==undefined&&baseCriteria?retiredNumberAchievement(s,p,club,baseCriteria.clubWar):undefined;
+  const clubCriteria=baseCriteria&&achievement?{...baseCriteria,achievementPoints:achievement.points}:baseCriteria;
   const criteria=serviceQualified?clubCriteria:undefined;
   const debutSeasons=club===undefined||!pro?0:debutClubSeasons(s,p,pro,club);
   const progress:RetirementHonorProgress|undefined=withProgress?{club,cumulative,clubScore:(clubCriteria?.clubWar??0)+(clubCriteria?.awardBonus??0),clubWar:clubCriteria?.clubWar??0,seasons,consecutive,
@@ -170,5 +210,5 @@ export function retirementEligibility(s:GameState,p:Player,withProgress=false){
     ...(progress?{progress}:{}),
     ceremony:debutSeasons>=retirementHonorRules.debutCeremony||club!==undefined&&atLeastC&&(seasons>=retirementHonorRules.ceremonyTotal||consecutive>=retirementHonorRules.ceremonyConsecutive),
     tour:tourAllowed&&(debutSeasons>=retirementHonorRules.debutTour||club!==undefined&&atLeastB&&(seasons>=retirementHonorRules.tourTotal||consecutive>=retirementHonorRules.tourConsecutive)),
-    retiredNumber:!!criteria&&!!achievement?.met&&criteria.clubWar+1e-9>=retirementHonorRules.numberWar&&criteria.clubWar+criteria.awardBonus+1e-9>=retirementHonorRules.numberScore};
+    retiredNumber:!!criteria&&!!achievement?.met};
 }

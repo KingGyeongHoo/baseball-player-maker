@@ -1,15 +1,15 @@
-import type {retirementSummary} from '../../lib/retirement-summary';
+import type {HonorBadge,HonorBadgeCard,HonorBadgeIcon} from '../../lib/retirement-summary';
 import {useId} from 'react';
 
-type Honors=ReturnType<typeof retirementSummary>['honorCollections'];
-type HonorKind=keyof Honors;
-const categories:{kind:HonorKind;label:string;note:string}[]=[
-  {kind:'allstar',label:'올스타',note:'1·2군 선발 · 대체 선발 포함'},
+type HonorKind='allstar'|'gold'|'mvp'|'rookie'|'championship'|'national'|'title';
+const ICON_KIND:Record<HonorBadgeIcon,HonorKind>={star:'allstar',glove:'gold',mvp:'mvp',rookie:'rookie',ring:'championship',flag:'national',title:'title'};
+const categories:{kind:HonorBadgeCard;label:string;note:string}[]=[
+  {kind:'allstar',label:'올스타',note:'금색 1군 · 은색 2군'},
   {kind:'gold',label:'골든글러브',note:'포지션 최고의 선수'},
-  {kind:'mvp',label:'MVP',note:'시즌 최고의 선수'},
-  {kind:'rookie',label:'신인상',note:'가장 빛난 첫 시즌'},
-  {kind:'championship',label:'한국시리즈 우승',note:'우승 당시 소속팀 기준'},
-  {kind:'national',label:'국가대표',note:'성인 대표 · WBC'},
+  {kind:'mvp',label:'MVP · 신인왕',note:'금색 1군 · 은색 2군'},
+  {kind:'championship',label:'한국시리즈 우승',note:'우승 당시 소속팀 기준 · 후광은 한국시리즈 MVP'},
+  {kind:'national',label:'국가대표',note:'성인 대표 · 후광은 대회 MVP'},
+  {kind:'title',label:'개인 타이틀',note:'금색 1군 · 은색 2군 기록 부문 1위'},
 ];
 
 function HonorIcon({kind}:{kind:HonorKind}){
@@ -73,13 +73,19 @@ function HonorIcon({kind}:{kind:HonorKind}){
   </svg>;
 }
 
-export default function RetirementHonorDisplay({honors}:{honors:Honors}){
+// 연도순(오래된 것이 왼쪽 위)으로 아이콘을 놓고 아래에 연도·부문을 적는다
+export default function RetirementHonorDisplay({badges}:{badges:Record<HonorBadgeCard,HonorBadge[]>}){
   return <section className="retirement-honor-counts" aria-label="선발과 수상 내역">
     {categories.map(({kind,label,note})=>{
-      const entries=honors[kind];
+      const entries=badges[kind];
       return <article className={`panel retirement-honor-card honor-${kind}`} key={kind}>
         <div className="retirement-honor-heading"><h2>{label}</h2><span>{entries.length}회</span></div>
-        {entries.length?<ul className="retirement-honor-icons" aria-label={`${label} ${entries.length}회`}>{entries.map((entry,index)=><li key={`${entry.year}:${entry.title}:${index}`} title={`${entry.year}년 · ${entry.title}${entry.detail?` · ${entry.detail}`:''}`} aria-label={`${entry.year}년 ${entry.title}${entry.detail?` · ${entry.detail}`:''}`}><HonorIcon kind={kind}/></li>)}</ul>:<p className="retirement-honor-empty">해당 이력 없음</p>}
+        {entries.length?<ul className="retirement-honor-icons" aria-label={`${label} ${entries.length}회`}>{entries.map(entry=><li key={entry.key} title={entry.label} aria-label={entry.label}>
+          <span className={`honor-icon-wrap${entry.silver?' honor-icon-silver':''}${entry.crown?' honor-glow':''}`}><HonorIcon kind={ICON_KIND[entry.icon]}/>{entry.mark&&<b className="honor-mark">{entry.mark}</b>}</span>
+          <span className="honor-caption">{entry.caption}</span>
+          {entry.sub&&<span className="honor-sub">{entry.sub}</span>}
+          {entry.chip&&<span className="honor-chip">{entry.chip}</span>}
+        </li>)}</ul>:<p className="retirement-honor-empty">해당 이력 없음</p>}
         <small>{note}</small>
       </article>;
     })}

@@ -167,12 +167,26 @@
 .milestone-allstar .milestone-marker,.milestone-award .milestone-marker,.milestone-national .milestone-marker { border-color:#caa34c; background:#fff4d8; }
 .milestone-retirement .milestone-marker { border-color:var(--navy); background:var(--navy); }
 .retirement-honor-counts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px; }
+/* 커리어 화면 선발·수상 내역(은퇴 화면과 같은 아이콘 카드) */
+.career-honors-heading { margin:0 0 14px; }
+.career-honors-heading h2 { margin:0; color:var(--navy); font-size:17px; font-weight:700; }
 .retirement-honor-card { min-width:0; padding:22px; display:flex; flex-direction:column; }
 .retirement-honor-heading { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
 .retirement-honor-heading h2 { margin:0; color:var(--navy); font-size:13px; font-weight:600; }
 .retirement-honor-heading>span { flex:none; color:#8a97aa; font-size:11px; font-variant-numeric:tabular-nums; }
-.retirement-honor-icons { display:flex; flex-wrap:wrap; align-content:flex-start; gap:8px 6px; min-height:54px; padding:0; margin:20px 0 16px; list-style:none; }
-.retirement-honor-icons li { flex:0 0 44px; height:54px; display:flex; align-items:center; justify-content:center; }
+.retirement-honor-icons { display:flex; flex-wrap:wrap; align-content:flex-start; align-items:flex-start; gap:14px 10px; min-height:54px; padding:0; margin:20px 0 16px; list-style:none; }
+.retirement-honor-icons li { flex:0 0 auto; min-width:44px; display:flex; flex-direction:column; align-items:center; gap:2px; padding-top:8px; }
+/* 아이콘 아래 연도·부문·MVP 칩, 트로피 받침대의 타이틀 이름, MVP 테두리, 2군 은색 */
+.honor-icon-wrap { position:relative; display:flex; align-items:center; justify-content:center; height:54px; }
+.honor-icon-wrap .retirement-honor-icon { position:relative; z-index:1; }
+/* MVP(미스터 올스타·한국시리즈 MVP·대회 MVP): 아이콘 윤곽을 따라 그리는 금색 테두리와 빛 */
+.honor-glow .retirement-honor-icon { filter:drop-shadow(0 0 1px #b07a12) drop-shadow(0 0 1px #b07a12) drop-shadow(0 0 1.5px #e0a92e) drop-shadow(0 0 5px #f5c242) drop-shadow(0 0 10px #f6cd5fd9); }
+.honor-icon-silver.honor-glow .retirement-honor-icon { filter:grayscale(1) brightness(1.18) contrast(.92) drop-shadow(0 0 1px #b07a12) drop-shadow(0 0 1px #b07a12) drop-shadow(0 0 1.5px #e0a92e) drop-shadow(0 0 5px #f5c242) drop-shadow(0 0 10px #f6cd5fd9); }
+.honor-icon-silver .retirement-honor-icon { filter:grayscale(1) brightness(1.18) contrast(.92); }
+.honor-mark { position:absolute; z-index:2; top:80%; left:50%; transform:translate(-50%,-50%); font-size:12px; font-weight:900; line-height:1; color:#b3261e; letter-spacing:-.04em; white-space:nowrap; -webkit-text-stroke:3px #fff; paint-order:stroke fill; }
+.honor-chip { display:inline-flex; align-items:center; justify-content:center; height:16px; padding:0 6px; border-radius:3px; background:var(--navy); color:#f2c75c; font-size:9px; font-weight:700; line-height:1; letter-spacing:0; white-space:nowrap; }
+.honor-caption { margin-top:2px; font-size:10px; font-weight:700; line-height:1.3; color:var(--navy); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.honor-sub { font-size:10px; line-height:1.3; color:var(--muted); white-space:nowrap; }
 .retirement-honor-icon { display:block; width:44px; height:48px; }
 .honor-icon-mvp { width:48px; height:54px; filter:drop-shadow(0 2px 3px #b4892926); }
 .honor-mvp { background:linear-gradient(140deg,#fffcf3,#fff 75%); border-color:#e7d9b7; }
@@ -185,7 +199,7 @@
  .retirement-dashboard{gap:18px}.retirement-records{padding:22px 18px}.retirement-records-heading{flex-direction:column;gap:14px}.retirement-records-heading h1{font-size:23px}
  .retirement-stat-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:22px 12px}.retirement-stat-grid dd{font-size:23px}
  .career-timeline{padding:22px 18px 6px}.career-timeline li{grid-template-columns:74px 16px minmax(0,1fr);column-gap:12px}.career-timeline li:not(:last-child)::after{left:93px}
- .career-timeline time{font-size:10px}.career-timeline h3{font-size:13px}.retirement-honor-counts{gap:12px}.retirement-honor-card{padding:18px 14px}.retirement-honor-icons{gap:5px 2px}.retirement-honor-heading h2{font-size:12px}.retirement-honor-icons li{flex-basis:38px}.retirement-honor-icon{width:38px}
+ .career-timeline time{font-size:10px}.career-timeline h3{font-size:13px}.retirement-honor-counts{gap:12px}.retirement-honor-card{padding:18px 14px}.retirement-honor-icons{gap:12px 6px}.retirement-honor-heading h2{font-size:12px}.retirement-honor-icons li{min-width:38px}.retirement-honor-icon{width:38px}
  .retirement-actions>button{flex:1;padding:13px 10px;font-size:11px}
 }
 .career-pay-history { margin-top:20px; }

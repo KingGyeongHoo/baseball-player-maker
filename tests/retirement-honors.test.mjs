@@ -9,13 +9,19 @@ const {createElement}=require('react'),{renderToStaticMarkup}=require('react-dom
 const squads=require('../.test-build/lib/sim/pro-squads.js');
 const honorStatus=require('../.test-build/lib/sim/retirement-honor-status.js');
 const template=pc.acknowledgeCareer(pc.createProfessionalDemo('retirement-honors','구단의전설','SP'));
+// 이번 시즌 1군 기록에 통산 기록 기준(600홈런·3000안타·200승·250세이브·2500탈삼진)을 채우거나 비운다
+function setMilestones(p,on){
+ const first=p.seasonByLevel.first;
+ first.batting.HR=on?600:0;first.batting.H=on?3000:0;first.pitching.SO=on?2500:0;first.games={...(first.games??{}),wins:on?200:0,saves:on?250:0};
+}
 function fixture(count=21,score=80){
  const s=structuredClone(template),p=e.getPlayer(s),pro=p.professional,club=pro.contract.club,rookie=2028,year=rookie+count-1;
  s.date=`${year}-10-31`;s.calendar.seasonYear=year;s.proWorld.year=year;s.proWorld.seasonClosed=true;s.proWorld.stage='summary';s.careerNotice=null;s.noticeQueue=[];
  pro.rookieYear=rookie;pro.firstClub=club;pro.service=[{club,from:rookie,to:year}];pro.movements=[];pro.employment='active';p.teamId=club;p.jerseyNumber=77;pro.contract.endYear=year;
  pro.assessments=Array.from({length:count},(_,i)=>({year:rookie+i,date:`${rookie+i}-10-31`,score,grade:'A',cumulative:score,cumulativeGrade:'A',ability:80,role:p.primaryRole,squad:'first',developmental:false,reserveSeason:false,firstTeam:true,secondOnly:false,firstGames:0,source:'season-end',firstWarByClub:{[club]:i===0?50:0},honorRegistration:{seasonDays:100,firstDaysByClub:{[club]:90}}}));
  attachTestRanks(p);
- // 영구결번 업적 조건(선발 타이틀 7개)은 기본 충족시켜 기간·WAR 경로를 독립적으로 검증한다(KS 우승은 수상 가산점과 무관)
+ // 영구결번 업적 점수는 통산 기록(5개 + 복합 1개 = 18점)으로 기본 충족시켜 기간·WAR 경로를 독립적으로 검증한다(통산 기록은 수상 가산점과 무관)
+ setMilestones(p,true);
  s.proWorld.seasons.push(...Array.from({length:Math.min(count,7)},(_,i)=>({year:rookie+i,awards:[],individualAwards:[],draft:[],standings:[],farmStandings:[],champion:club})));
  // General service tests use ordinary rookie seasons. Exception tests set stronger WAR explicitly.
  for(const row of pro.assessments.slice(0,3))row.war.first.batting=Math.min(3,row.war.first.batting);
@@ -185,14 +191,14 @@ test('farewell notices select exactly one tier: retired number, tour, ceremony, 
 });
 test('old retired bullpen saves recalculate honors and retired numbers once without changing original WAR, records or RNG',()=>{
  const {s,p,pro,club}=fixture(16);
- for(const row of pro.assessments){row.role='불펜';row.seasonRank.role='bullpen';row.war.first.batting=0;row.war.first.pitching=1;row.firstWarByClub={[club]:row===pro.assessments[0]?40:0};}
+ for(const row of pro.assessments){row.role='불펜';row.seasonRank.role='bullpen';row.war.first.batting=0;row.war.first.pitching=1;row.firstWarByClub={[club]:row===pro.assessments[0]?65:0};}
  for(const row of pro.assessments.slice(0,4))s.proWorld.seasons.push({year:row.year,awards:[{year:row.year,playerId:p.id,playerName:p.name,club,kind:'시즌 MVP',category:'mvp',value:1},{year:row.year,playerId:p.id,playerName:p.name,club,kind:'골든글러브',category:'goldGlove',value:1},...['홈런왕','타점왕','도루왕'].map(kind=>({year:row.year,playerId:p.id,playerName:p.name,club,kind,value:1}))],draft:[],standings:[],farmStandings:[],champion:null});
  retirement.retireProfessional(s);delete s.proWorld.careerHonorRulesVersion;delete s.proWorld.retirementHonors;delete s.proWorld.retiredNumbers;
  const records=structuredClone(p.seasonByLevel),war=structuredClone(pro.assessments.map(r=>r.war)),rng=structuredClone(s.rngStates),news=structuredClone(s.proWorld.news);
  const restored=save.decodeCareerSave(save.serializeCareerSave(save.encodeCareerSave(s))).state,q=e.getPlayer(restored);
  assert.equal(restored.proWorld.stage,'retired');assert.equal(q.teamId,-1);assert.equal(q.professional.employment,'retired');
  assert.equal(restored.proWorld.retirementHonors[0].ceremony,true);assert.equal(restored.proWorld.retirementHonors[0].tour,true);
- assert.equal(restored.proWorld.retiredNumbers[0].criteria.clubWar,40);assert.equal(restored.proWorld.retiredNumbers[0].criteria.awardBonus,12);
+ assert.equal(restored.proWorld.retiredNumbers[0].criteria.clubWar,65);assert.equal(restored.proWorld.retiredNumbers[0].criteria.awardBonus,12);
  assert.deepEqual(q.professional.assessments.map(r=>r.war),war);assert.deepEqual(q.seasonByLevel,records);assert.deepEqual(restored.rngStates,rng);assert.deepEqual(restored.proWorld.news,news);
  const again=save.decodeCareerSave(save.serializeCareerSave(save.encodeCareerSave(restored))).state;
  assert.deepEqual(again.proWorld.retirementHonors,restored.proWorld.retirementHonors);assert.deepEqual(again.proWorld.retiredNumbers,restored.proWorld.retiredNumbers);
@@ -260,28 +266,29 @@ test('thirteen split seasons qualify only when a club-initiated trade interrupte
  pro.movements[0].kind='FA 이적';assert.equal(eligible(),false);
  pro.movements=[];assert.equal(eligible(),false);
 });
-test('retired numbers require 40 club WAR and 50 combined points, with at most three points per award season',()=>{
- const {s,p,pro,club}=fixture(13);
- const other=(club+1)%10;
- pro.assessments[0].firstWarByClub={[club]:40,[other]:60};
- for(const row of pro.assessments.slice(0,4)){
-  const {year}=row,award={year,playerId:p.id,playerName:p.name,club,value:1};
-  const awards=[{...award,kind:'시즌 MVP',category:'mvp'},{...award,kind:'골든글러브',category:'goldGlove'}];
-  if(year!==pro.rookieYear+3)for(const kind of ['타점왕','득점왕','도루왕','홈런왕'])awards.push({...award,kind});
-  else awards.splice(1,1,{...award,kind:'골든글러브',category:'goldGlove',club:other});
-  s.proWorld.seasons.push({year,awards,individualAwards:[],draft:[]});
- }
- const last=s.proWorld.seasons.at(-1);
- last.awards.push({playerId:p.id,club,kind:'도루왕'});
- last.individualAwards=[{level:'first',field:'batting',metric:'SB',winners:[{playerId:p.id,club}]}];
- s.nationalTeams=[{year:last.year,kind:'wbc',roster:[{id:p.id,club,team:s.teams[club].name}]},{year:last.year,kind:'youth',roster:[{id:p.id,club}]}];
- assert.deepEqual(honors.retirementEligibility(s,p).criteria,{clubWar:40,awardBonus:10.7,seasons:10});
- assert.equal(honors.retirementEligibility(s,p).retiredNumber,true);
- s.proWorld.seasons.at(-1).awards[0].level='second';
- assert.equal(honors.retirementEligibility(s,p).retiredNumber,false);
- pro.assessments[0].firstWarByClub[club]=39.99;
- s.proWorld.seasons.at(-1).awards.push({playerId:p.id,club,kind:'타점왕'},{playerId:p.id,club,kind:'득점왕'},{playerId:p.id,club,kind:'도루왕'});
- assert.equal(honors.retirementEligibility(s,p).retiredNumber,false);
+test('retired number tiers trade club WAR for achievement points: 80/7, 65/10, 50/15',()=>{
+ const {s,p,pro,club}=fixture(13);setMilestones(p,false);
+ const other=(club+1)%10,years=pro.assessments.slice(0,4).map(row=>row.year);
+ pro.assessments[0].firstWarByClub={[club]:50,[other]:60};
+ const award=(year,kind,extra={})=>({year,playerId:p.id,playerName:p.name,club,kind,value:1,...extra});
+ s.proWorld.seasons=years.map(year=>({year,awards:[award(year,'시즌 MVP',{category:'mvp'})],individualAwards:[],draft:[],champion:null}));
+ // MVP 4회 = 12점. 2군 MVP·다른 구단 골든글러브는 업적이 아니다
+ s.proWorld.seasons[0].awards.push(award(years[0],'2군 시즌 MVP',{category:'mvp',level:'second'}),award(years[0],'골든글러브 · 투수',{category:'goldGlove',club:other}));
+ const result=()=>honors.retirementEligibility(s,p,true);
+ assert.equal(result().progress.clubWar,50);assert.equal(result().progress.achievement.points,12);assert.equal(result().progress.achievement.requiredPoints,15);assert.equal(result().retiredNumber,false);
+ // 같은 시즌 같은 타이틀은 한 번만: 시상 기록과 개인 타이틀 표가 겹쳐도 1점
+ s.proWorld.seasons[1].awards.push(award(years[1],'도루왕'));s.proWorld.seasons[1].individualAwards=[{level:'first',field:'batting',metric:'SB',winners:[{playerId:p.id,club}]}];
+ for(const year of years.slice(2))s.proWorld.seasons.find(row=>row.year===year).awards.push(award(year,'골든글러브 · 투수',{category:'goldGlove'}));
+ assert.equal(result().progress.achievement.points,15);assert.equal(result().retiredNumber,true);
+ assert.deepEqual(result().criteria,{clubWar:50,awardBonus:result().criteria.awardBonus,seasons:10,achievementPoints:15});
+ pro.assessments[0].firstWarByClub[club]=49.99;assert.equal(result().progress.achievement.requiredPoints,null);assert.equal(result().retiredNumber,false);
+ // WAR 65면 10점, 80이면 7점
+ for(const row of s.proWorld.seasons)row.awards=row.awards.filter(a=>a.category!=='goldGlove');s.proWorld.seasons[1].individualAwards=[];s.proWorld.seasons[1].awards=s.proWorld.seasons[1].awards.filter(a=>a.kind!=='도루왕');
+ pro.assessments[0].firstWarByClub[club]=65;assert.equal(result().progress.achievement.points,12);assert.equal(result().progress.achievement.requiredPoints,10);assert.equal(result().retiredNumber,true);
+ s.proWorld.seasons=s.proWorld.seasons.slice(0,2);s.proWorld.seasons[0].awards.push(award(years[0],'골든글러브 · 투수',{category:'goldGlove'}));
+ assert.equal(result().progress.achievement.points,7);assert.equal(result().retiredNumber,false);
+ pro.assessments[0].firstWarByClub[club]=80;assert.equal(result().progress.achievement.requiredPoints,7);assert.equal(result().retiredNumber,true);
+ s.proWorld.seasons[0].awards.pop();assert.equal(result().retiredNumber,false);
 });
 test('veteran retirement counts consecutive low grades or short registration with age-specific thresholds',()=>{
  const {s,p,pro,club}=fixture(),year=s.calendar.seasonYear;
@@ -369,24 +376,32 @@ test('unattached retirees keep farewells from their last club, but a retired num
  pro.unattachedYears=2;result=honors.retirementEligibility(s,p);assert.equal(result.ceremony,true);assert.equal(result.tour,false);
  pro.unattachedYears=3;result=honors.retirementEligibility(s,p);assert.equal(result.ceremony,false);assert.equal(result.tour,false);
 });
-test('retired numbers need a club achievement: MVP, or role-specific titles counting KS wins and farm MVPs, or gold gloves',()=>{
- const {s,p,club}=fixture(),seasons=s.proWorld.seasons,years=seasons.map(row=>row.year);
+test('national selections, first-team club MVP, Korean Series wins and Korean Series MVP add 0.1 points each at the club',()=>{
+ const {s,p,club}=fixture();setMilestones(p,false);
+ const other=(club+1)%10,seasons=s.proWorld.seasons,years=seasons.map(row=>row.year);
+ for(const row of seasons){row.champion=null;row.awards=[];row.individualAwards=[];}
+ const achievement=()=>honors.retirementEligibility(s,p,true).progress.achievement;
  const award=(year,kind,extra={})=>({year,playerId:p.id,playerName:p.name,club,kind,value:1,...extra});
- const reset=()=>{for(const row of seasons){row.champion=null;row.awards=[];row.individualAwards=[];}};
- reset();assert.equal(honors.retirementEligibility(s,p).retiredNumber,false);
- // 선발: 개인 타이틀 5 + 골든글러브 2, KS 우승 1회면 6개로 불가, 2회면 7개로 가능
- for(const year of years.slice(0,5))seasons.find(row=>row.year===year).individualAwards.push({level:'first',field:'pitching',metric:'wins',label:'다승왕',value:20,winners:[{playerId:p.id,playerName:p.name,club}]});
- for(const year of years.slice(0,2))seasons.find(row=>row.year===year).awards.push(award(year,'골든글러브 · 투수',{category:'goldGlove'}));
- seasons[0].champion=club;let result=honors.retirementEligibility(s,p,true);
- assert.equal(result.progress.achievement.titleCount,6);assert.equal(result.retiredNumber,false);
- seasons[1].champion=club;assert.equal(honors.retirementEligibility(s,p).retiredNumber,true);
- // 2군 시즌 MVP도 타이틀 1개, 다른 구단에서의 우승은 제외
- seasons[1].champion=(club+1)%10;assert.equal(honors.retirementEligibility(s,p).retiredNumber,false);
- seasons[2].awards.push(award(years[2],'2군 시즌 MVP',{category:'mvp',level:'second'}));assert.equal(honors.retirementEligibility(s,p).retiredNumber,true);
- // 골든글러브 3회 또는 1군 시즌 MVP 1회면 단독으로 충족
- reset();for(const year of years.slice(0,3))seasons.find(row=>row.year===year).awards.push(award(year,'골든글러브 · 투수',{category:'goldGlove'}));
- assert.equal(honors.retirementEligibility(s,p).retiredNumber,true);
- reset();seasons[0].awards.push(award(years[0],'시즌 MVP',{category:'mvp'}));assert.equal(honors.retirementEligibility(s,p).retiredNumber,true);
+ seasons[0].champion=club;seasons[1].champion=other;
+ seasons[0].awards.push(award(years[0],'한국시리즈 MVP',{category:'seriesMvp',series:'final'}),award(years[0],'플레이오프 MVP',{category:'seriesMvp',series:'playoff'}));
+ seasons[1].awards.push(award(years[1],'1군 최우수 선수'),award(years[1],'2군 최우수 선수'));
+ s.nationalTeams=[{year:years[2],kind:'wbc',roster:[{id:p.id,club}]},{year:years[3],kind:'olympics',roster:[{id:p.id,club:other}]},{year:years[3],kind:'youth',roster:[{id:p.id,club}]}];
+ const result=achievement();
+ assert.deepEqual([result.championships,result.seriesMvps,result.teamMvps,result.nationals],[1,1,1,1]);
+ assert.equal(result.points,.4);assert.equal(result.titles,0);
+});
+test('career first-team milestones add three achievement points each, including 100 wins with 150 saves',()=>{
+ const {s,p}=fixture();setMilestones(p,false);for(const row of s.proWorld.seasons)row.champion=null;
+ const result=()=>honors.retirementEligibility(s,p,true).progress.achievement;
+ assert.equal(result().points,0);assert.equal(honors.retirementEligibility(s,p).retiredNumber,false);
+ const first=p.seasonByLevel.first;
+ first.batting.HR=599;assert.equal(result().milestones,0);
+ first.batting.HR=600;assert.equal(result().milestones,1);assert.deepEqual(result().entries.find(row=>row.kind==='milestone'),{kind:'milestone',label:'통산 600홈런'});
+ // 보관된 지난 시즌 기록도 합산한다
+ first.batting.HR=0;p.career.push({year:2030,careerMode:'pro',byLevel:{first:{...structuredClone(first),batting:{...first.batting,HR:600}},second:structuredClone(p.seasonByLevel.second)}});assert.equal(result().milestones,1);
+ first.games={...first.games,wins:100,saves:150};assert.equal(result().milestones,2);assert.equal(result().points,6);
+ first.batting.H=3000;first.pitching.SO=2500;first.games={...first.games,wins:200,saves:250};
+ assert.equal(result().milestones,6);assert.equal(result().points,18);assert.equal(honors.retirementEligibility(s,p).retiredNumber,true);
 });
 test('regular registration is counted once per day, excludes spring/postseason and freezes per-club evidence',()=>{
  const {s,p,pro,club}=fixture(4);pro.assessments=[];delete pro.honorUsage;
