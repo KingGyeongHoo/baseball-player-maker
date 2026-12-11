@@ -26,9 +26,10 @@ export function canAssignProSquad(p:Player,level:ProSquad,date:string){
   return !promised||squadOrder.indexOf(level)<=squadOrder.indexOf(promised)
     ||p.teamId>=0&&squadOrder.indexOf(level)<Math.floor(p.teamId/10);
 }
-export function positionRivals(players: Player[], player: Player) {
+// position을 주면 같은 구단에서 그 포지션을 맡는 선수(제안받은 포지션의 경쟁자)를 찾는다
+export function positionRivals(players: Player[], player: Player, position: Position = player.position) {
   return players.filter(p => p.teamId >= 0 && player.teamId >= 0 && p.teamId % 10 === player.teamId % 10
-    && p.professional?.employment !== "retired" && currentProPosition(p, player.position));
+    && p.professional?.employment !== "retired" && currentProPosition(p, position));
 }
 export function validFaTerms(value:unknown):value is FaTerms{
   if(!value||typeof value!=="object")return false;const t=value as FaTerms;

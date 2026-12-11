@@ -426,3 +426,37 @@
 .pro-league .league-retirees{margin-top:16px}
 .pro-league .league-retirees .league-retiree-reason{min-width:240px;white-space:normal;text-align:left;font-size:12px;color:#536783}
 @media(max-width:600px){.pro-league>.section-intro{flex-wrap:wrap}}
+/* 새 수비 위치 제안: 평가 안내 + 현재·제안 포지션 경쟁 비교 카드 */
+.info-box.event-trial-info { display:grid; gap:4px; margin:18px 0 0; padding:14px 16px; border-left:3px solid var(--navy); font-size:12px; line-height:1.7; }
+.info-box.event-trial-info b { color:var(--navy); font-size:13px; }
+.position-offer-competition { display:grid; gap:16px; margin:20px 0 4px; }
+.position-offer-card { border:1px solid var(--line); border-radius:6px; overflow:hidden; background:#fff; }
+.position-offer-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 16px; background:#f5f7fa; border-bottom:1px solid var(--line); }
+.position-offer-head h3 { display:flex; align-items:center; gap:8px; margin:0; font-size:15px; color:var(--navy); }
+.position-offer-tag { padding:2px 9px; border-radius:999px; background:#e3e9f2; color:#52637d; font-size:11px; font-weight:700; line-height:1.6; }
+.position-offer-tag.offer { background:var(--navy); color:#fff; }
+.position-offer-rank { font-size:12px; color:var(--muted); white-space:nowrap; }
+.position-offer-rank b { margin:0 2px; font-size:16px; color:var(--navy); }
+.position-offer-card table { font-size:13px; line-height:1.4; }
+.position-offer-card th { padding:9px 10px; background:#fff; font-size:11px; }
+.position-offer-card td { padding:10px; color:#4f5b6e; }
+.position-offer-card .name { text-align:left; }
+.position-offer-card td.ovr { font-weight:700; color:var(--navy); font-variant-numeric:tabular-nums; }
+.position-offer-card .my-player-row td { color:var(--navy); font-weight:700; }
+.position-offer-card .my-player-row td:first-child { box-shadow:inset 3px 0 var(--navy); }
+.position-offer-card .player-grade { min-width:28px; height:24px; font-size:14px; }
+.position-offer-me { margin-left:6px; padding:1px 6px; border-radius:4px; background:var(--navy); color:#fff; font-size:10px; font-weight:700; vertical-align:middle; }
+.position-offer-squad { display:inline-block; padding:2px 8px; border-radius:4px; background:#eef1f6; color:#536176; font-size:11px; }
+.position-offer-squad.squad-first { background:#e3ecfb; color:#1d4ea0; font-weight:700; }
+.position-offer-empty { padding:18px 16px; margin:0; text-align:center; color:var(--muted); font-size:12px; }
+.position-offer-note { margin:0; font-size:11px; line-height:1.6; color:var(--muted); }
+.position-offer-card .my-player-row .position-offer-squad { background:#fff; }
+@media (max-width:600px) {
+  .position-offer-head { padding:10px 12px; }
+  .position-offer-card table { font-size:12px; }
+  .position-offer-card th, .position-offer-card td { padding:8px 5px; }
+  .position-offer-card .player-grade { min-width:24px; height:22px; font-size:13px; }
+  .position-offer-squad { padding:2px 5px; }
+  .position-offer-me { margin-left:4px; padding:1px 4px; }
+}
+.position-offer-card td.age { font-variant-numeric:tabular-nums; }

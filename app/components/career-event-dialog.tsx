@@ -1,15 +1,18 @@
 import { scoreText, changeText } from "../../lib/display";
 import { useEffect, useId, useRef, useState } from "react";
 import {submitChoice} from "../../lib/choice-submission";
-import { dateLabel, labels, positions } from "../../lib/sim/engine";
+import { dateLabel, getPlayer, labels, positions } from "../../lib/sim/engine";
 import type { CareerEvent, CareerEventOutcome, EventScene, MatchEffect, Stat, GameState } from "../../lib/sim/types";
 import AllstarResult from './allstar-result';
+import PositionOfferCompetition from './position-offer-competition';
 
 const awakeningPhrases: Record<Stat, string> = {
   contact: "정교한 타격에 눈을 떴다!", power: "공에 힘을 싣는 타격에 눈을 떴다!", speed: "폭발적인 첫발에 눈을 떴다!", defense: "타구를 읽는 수비에 눈을 떴다!",
   velocity: "힘을 전달하는 투구에 눈을 떴다!", control: "원하는 곳에 던지는 감각에 눈을 떴다!", movement: "공을 움직이는 손끝 감각에 눈을 떴다!",
   stamina: "오래 버티는 몸의 사용법에 눈을 떴다!", recovery: "자신의 몸을 회복시키는 요령에 눈을 떴다!", arm: "힘 있는 송구에 눈을 떴다!", bq: "경기를 읽는 눈을 떴다!",
 };
+// 경쟁자 표를 보여주지 않는 제안 대상(투수 보직·지명타자)
+const fieldlessTargets=new Set(['SP','RP','CP','DH']);
 function Scene({ scene }: { scene: EventScene }) {
   return <section className="event-scene" aria-label="현재 경기 상황"><b>{scene.inning}회{scene.battingSide === 1 ? "초" : "말"} · {scene.running ? "나의 주루" : scene.batting ? "나의 타석" : "나의 등판"}</b>
     <span>{scene.outs}아웃 · 홈 {scene.score[0]} : 원정 {scene.score[1]}</span>
@@ -43,7 +46,6 @@ export default function CareerEventDialog({ event, outcome, disabled, onChoose, 
       {choiceError&&<p className="error" role="alert">{choiceError}</p>}
       {disabled&&onRecover&&<div className="info-box"><p>선택을 기다리고 있습니다. 진행 잠금을 풀고 이 선택부터 이어갈 수 있습니다.</p><button className="secondary" onClick={()=>{choosing.current=false;setChoiceError("");onRecover();}}>선택 버튼 활성화</button></div>}
       {scene && <Scene scene={scene} />}
-      {!outcome&&event?.proEvent?.target&&event.proEvent.channel!=="followup"&&<div className="info-box">평가 대상: {positions[event.proEvent.target]} · 14일 평가<br/>현재 역할과 훈련 배분을 유지합니다. 평가를 마치면 전환 여부를 직접 선택하며 출전은 보장되지 않습니다.</div>}
       {outcome&&allstarResult?<>{allstarEntry?<AllstarResult state={state!} entry={allstarEntry}/>:<p>올스타 경기 기록이 없습니다.</p>}<div className="modal-actions"><button className="primary" onClick={onDone}>확인</button></div></>:outcome ? <><p><b>{outcome.title}</b></p><p>{outcome.choice}</p><p className="event-result-message">{outcome.message}</p>
         {outcome.awakened.length > 0 && <div className="event-awakening" role="status"><b>{outcome.awakened.length === 11 ? "야구 전반의 새로운 감각에 눈을 떴다!" : outcome.awakened.length === 1 ? awakeningPhrases[outcome.awakened[0]] : `${outcome.awakened.map(key => labels[key]).join("·")}의 새로운 감각에 눈을 떴다!`}</b></div>}
         <div className="event-changes">{(Object.entries(outcome.stats) as [Stat, number][]).filter(([,amount])=>!outcome.proEvent||Math.abs(amount)>1e-9).map(([key, amount]) => <span key={key}>{labels[key]} <b>{changeText(amount)}</b></span>)}{outcome.reputation !== 0 && <span>평판 <b>{changeText(outcome.reputation)}</b></span>}{outcome.fatigue !== 0 && <span>피로 <b>{changeText(outcome.fatigue,10)}</b></span>}</div>
@@ -56,7 +58,7 @@ export default function CareerEventDialog({ event, outcome, disabled, onChoose, 
         {outcome.positionChange && <p>포지션 변경: {positions[outcome.positionChange.from]} → {positions[outcome.positionChange.to]}</p>}
         {outcome.match && <MatchChanges effect={outcome.match} batting={outcome.scene?.batting ?? false} />}
         <div className="modal-actions"><button className="primary" onClick={onDone}>확인</button></div>
-      </> : <>{allstarResult?(allstarEntry?<AllstarResult state={state!} entry={allstarEntry}/>:<p>올스타 경기 기록이 없습니다.</p>):<p>{event?.description}</p>}{event?.transferOffers?.map(offer => <section className="event-scene" key={offer.teamId}><b>{offer.name} · {offer.kind === "strong" ? "전력 상위권 학교" : "포지션 경쟁이 적은 학교"}</b><span>현재 팀 전력 {scoreText(offer.strength)} · 다음 학년 포지션 경쟁 선수 능력 {scoreText(offer.competition)}</span>{offer.twoWay && <span>투타 겸업을 검토할 수 있는 선수로 관심을 보이고 있습니다.</span>}</section>)}<div className={allstarResult?"modal-actions":"career-event-choices"}>{(allstarResult?[{id:event?.choices.find(choice=>choice.id==="remember")?.id??event?.choices[0]?.id??"remember",label:"확인"}]:event?.choices)?.map(choice => <button key={choice.id} disabled={disabled} onClick={() => { try { setChoiceError(""); submitChoice(choosing,disabled,()=>onChoose(choice.id)); } catch(error) { setChoiceError(error instanceof Error?error.message:"선택을 처리하지 못했습니다. 다시 선택해 주세요."); } }}><b>{choice.label}</b></button>)}</div></>}
+      </> : <>{allstarResult?(allstarEntry?<AllstarResult state={state!} entry={allstarEntry}/>:<p>올스타 경기 기록이 없습니다.</p>):<p>{event?.description}</p>}{event?.proEvent?.target&&event.proEvent.channel!=="followup"&&<div className="info-box event-trial-info"><b>평가 대상 · {positions[event.proEvent.target]} · 14일 평가</b><span>현재 역할과 훈련 배분을 유지합니다. 평가를 마치면 전환 여부를 직접 선택하며 출전은 보장되지 않습니다.</span></div>}{state&&event?.proEvent?.target&&!fieldlessTargets.has(event.proEvent.target)&&<PositionOfferCompetition state={state} player={getPlayer(state)} target={event.proEvent.target}/>}{event?.transferOffers?.map(offer => <section className="event-scene" key={offer.teamId}><b>{offer.name} · {offer.kind === "strong" ? "전력 상위권 학교" : "포지션 경쟁이 적은 학교"}</b><span>현재 팀 전력 {scoreText(offer.strength)} · 다음 학년 포지션 경쟁 선수 능력 {scoreText(offer.competition)}</span>{offer.twoWay && <span>투타 겸업을 검토할 수 있는 선수로 관심을 보이고 있습니다.</span>}</section>)}<div className={allstarResult?"modal-actions":"career-event-choices"}>{(allstarResult?[{id:event?.choices.find(choice=>choice.id==="remember")?.id??event?.choices[0]?.id??"remember",label:"확인"}]:event?.choices)?.map(choice => <button key={choice.id} disabled={disabled} onClick={() => { try { setChoiceError(""); submitChoice(choosing,disabled,()=>onChoose(choice.id)); } catch(error) { setChoiceError(error instanceof Error?error.message:"선택을 처리하지 못했습니다. 다시 선택해 주세요."); } }}><b>{choice.label}</b></button>)}</div></>}
     </div>
   </dialog>;
 }

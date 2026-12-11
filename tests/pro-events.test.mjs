@@ -130,6 +130,17 @@ test('an already open legacy role decision survives save/load and keeps the orig
  const next=e.answerCareerEvent(loaded,'keep');assert.equal(e.getPlayer(next).position,'SS');assert.equal(e.getPlayer(next).professional.roleTrial,undefined);assert.equal(next.careerEventHistory.at(-1).proEvent.action.kind,'kept');
 });
 
+test('position trial offers compare current and offered position rivals with OVR and selection grades',()=>{
+ const s=fixture(),p=e.getPlayer(s),club=p.teamId%10;
+ const rival=s.players.find(q=>q.id!==p.id&&q.teamId>=0&&q.teamId%10===club&&q.position==='3B'&&q.professional?.employment==='active');
+ open(s,'PE09',{target:'3B'});
+ const html=renderToStaticMarkup(createElement(Dialog,{state:s,event:s.careerEvent,outcome:null,disabled:false,onChoose:()=>true,onDone:()=>{}}));
+ assert.match(html,/현재 포지션 유격수 경쟁/);assert.match(html,/제안 포지션 3루수 경쟁/);assert.match(html,/내 순위 <b>\d+<\/b>/);assert.match(html,/출전 등급/);assert.match(html,/OVR/);
+ assert.match(html,/my-player-row/);assert.ok(html.includes(p.name));if(rival)assert.ok(html.includes(rival.name));
+ // 투수 보직 제안에는 경쟁자 표를 붙이지 않는다
+ s.careerEvent.proEvent.target='SP';
+ assert.doesNotMatch(renderToStaticMarkup(createElement(Dialog,{state:s,event:s.careerEvent,outcome:null,disabled:false,onChoose:()=>true,onDone:()=>{}})),/position-offer-competition/);
+});
 test('choosing a legacy saved trial invitation does not invent advance consent to a later role switch',()=>{
  const s=fixture();open(s,'PE09',{target:'3B'});
  for(const c of s.careerEvent.choices)for(const b of c.outcomes)delete b.proAutoTransition;
