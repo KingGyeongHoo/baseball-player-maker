@@ -1,6 +1,7 @@
 import {showStoveReport} from './stove-report';
 import {upgradeRawSeasonWar} from './pro-war-upgrade';
 import {winterShopBenefit} from './offseason-shop';
+import {faPackageFor,faPackageTotals,paySigningBonus,scaleFaPackage} from './pro-fa-package';
 import {injuryRiskAssessment} from './injury-system';
 import {assessmentValue,hydrateAssessments,requiresDevelopmentalOffer,salaryUnits,seasonExit} from "./pro-assessment";
 import {canPlayPosition} from './position-eligibility';
@@ -167,11 +168,12 @@ export function signContract(s:GameState,p:Player,offer:ContractOffer){
     p.teamId=destination;
     if(offer.kind==="fa")pro.movements.push({date:s.date,from:old,to:offer.club,kind:"FA 잔류",reason:offer.role});
   }
-  pro.contract=contractFor(offer.club,offer.year,offer.salary,offer.years,offer.kind);if(offer.faTerms)pro.contract.faTerms=structuredClone(offer.faTerms);pro.employment="active";pro.unattachedYears=0;pro.highestSalary=Math.max(pro.highestSalary,offer.salary);pro.lastRegistration=s.date;
+  pro.contract=contractFor(offer.club,offer.year,offer.salary,offer.years,offer.kind);if(offer.faTerms)pro.contract.faTerms=structuredClone(offer.faTerms);if(offer.faPackage){pro.contract.faPackage={...offer.faPackage};paySigningBonus(pro,pro.contract);}pro.employment="active";pro.unattachedYears=0;pro.highestSalary=Math.max(pro.highestSalary,offer.salary);pro.lastRegistration=s.date;
   if(offer.kind==='fa'){pro.lastFaTerm={start:offer.year,end:pro.contract.endYear};pro.faEligible=false;}
   if(s.proWorld?.stove&&!s.proWorld.stove.closed&&!s.proWorld.stove.movedIds.includes(p.id))s.proWorld.stove.movedIds.push(p.id);
   if(p.id===s.playerId&&s.postSchool?.pro){s.postSchool.pro.club=offer.club;s.postSchool.pro.level=p.teamId<10?"first":p.teamId<20?"second":p.teamId<30?"third":"developmental";}
-  proNews(s,`${p.name} · ${clubName(s,offer.club)} ${offer.years}년 계약`,`${offer.id}:signed`);
+  const totals=offer.faPackage&&faPackageTotals(offer.salary,offer.years,offer.faPackage);
+  proNews(s,`${p.name} · ${clubName(s,offer.club)} ${offer.years}년${totals?` 총액 ${Math.round(totals.total/100_000_000*10)/10}억 원`:''} 계약`,`${offer.id}:signed`);
 }
 export function releaseContractTerms(p:Player){
   const count=p.professional?.movements.filter(row=>row.kind==='방출').length??0;
@@ -213,7 +215,9 @@ export function offerFor(s:GameState,p:Player,club:number,year:number,kind:Contr
   }
   const competitors=members.filter(q=>currentProPosition(q,p.position)).sort((a,b)=>roleScore(b)-roleScore(a));
   const role=roleScore(p)>Math.max(0,...competitors.map(q=>roleScore(q)))?"주전 경쟁 우선 검토":roleScore(p)>55?"1·2군 등록 경쟁":"2군 육성·평가 출전";
-  return {id:`${year}:offer:${p.id}:${club}`,club,year,years:duration,salary,...(adjusted<salary?{salaryBeforeMinimum:adjusted}:{}),role:trial?"신고선수 1년 재도전":proposal?.terms.title??role,kind,...(kind==="fa"?{faRetention:own}:{}),...(proposal?{faTerms:proposal.terms}:{}),startingLevel:proSquad(destination)!,negotiated:false,final:false,competition:competitors.slice(0,3).map(q=>q.name),assessment,...(trial?{registration:"developmental" as const}:{})};
+  const offer:ContractOffer={id:`${year}:offer:${p.id}:${club}`,club,year,years:duration,salary,...(adjusted<salary?{salaryBeforeMinimum:adjusted}:{}),role:trial?"신고선수 1년 재도전":proposal?.terms.title??role,kind,...(kind==="fa"?{faRetention:own}:{}),...(proposal?{faTerms:proposal.terms}:{}),startingLevel:proSquad(destination)!,negotiated:false,final:false,competition:competitors.slice(0,3).map(q=>q.name),assessment,...(trial?{registration:"developmental" as const}:{})};
+  const pack=faPackageFor(s.seed,p,offer);if(pack)offer.faPackage=pack;
+  return offer;
 }
 export function openContractMarket(s:GameState){
   const w=s.proWorld!,p=getPlayer(s),pro=p.professional!,year=w.year+1;
@@ -266,10 +270,10 @@ export function negotiateOffer(s:GameState,id:string){
     for(const multiplier of agent?[1.18,1.08]:[1.08]){
       const basis=offer.salaryBeforeMinimum??offer.salary;
       const raise=Math.max(MIN_PRO_SALARY,Math.floor(basis*multiplier/100_000)*100_000);
-      if(canAfford(s,offer.club,raise,offer.year,offer.years,[p.id])){offer.salary=raise;delete offer.salaryBeforeMinimum;break;}
+      if(canAfford(s,offer.club,raise,offer.year,offer.years,[p.id])){offer.salary=raise;delete offer.salaryBeforeMinimum;const pack=scaleFaPackage(offer.faPackage,multiplier);if(pack)offer.faPackage=pack;break;}
     }
   }
-  proNotice(s,`negotiation:${id}`,"최종 계약 조건이 도착했습니다","화면의 최종 연봉·기간을 확인한 뒤 수락하거나 다른 진로를 선택하세요. 같은 제안의 재협상은 한 번입니다.");
+  proNotice(s,`negotiation:${id}`,"최종 계약 조건이 도착했습니다","화면의 최종 연봉·계약금·옵션·기간을 확인한 뒤 수락하거나 다른 진로를 선택하세요. 같은 제안의 재협상은 한 번입니다.");
 }
 export function renewNPCs(s:GameState,year:number,stoveRound?:number){
   const list=s.players.filter(p=>p.id!==s.playerId&&p.professional?.employment==="active").sort((a,b)=>contractValue(b,year-1,s.date)-contractValue(a,year-1,s.date)||a.id.localeCompare(b.id));

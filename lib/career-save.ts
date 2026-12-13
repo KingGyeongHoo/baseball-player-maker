@@ -9,6 +9,7 @@ import {hydrateAssessments} from "./sim/pro-assessment";
 import {upgradeRawSeasonWar} from './sim/pro-war-upgrade';
 import {upgradePendingCareerEvent} from './sim/event-system';
 import {validFaTerms} from "./sim/pro-positions";
+import {validFaPackage} from "./sim/pro-fa-package";
 import {MIN_PRO_SALARY} from './sim/pro-contract-rules';
 import {validProWarAssessment} from "./sim/pro-war";
 import {validSeasonEvaluation} from './sim/pro-season-evaluation';
@@ -84,6 +85,7 @@ export function validateCareerState(value:unknown):asserts value is GameState {
     if(assessments?.some(row=>row.firstPitchingWarByClub!==undefined&&(!row.firstWarByClub||!row.firstPitchingWarByClub||typeof row.firstPitchingWarByClub!=='object'||Array.isArray(row.firstPitchingWarByClub)||Object.entries(row.firstPitchingWarByClub).some(([club,war])=>!/^[0-9]$/.test(club)||!Number.isFinite(war)||!(club in row.firstWarByClub!)))))throw new Error('시즌별 구단 투구 WAR를 복원할 수 없습니다.');
     if(p.professional?.lastSquad!==undefined&&!["first","second","third","developmental"].includes(p.professional.lastSquad))throw new Error("마지막 등록 군을 복원할 수 없습니다.");
     if(p.professional?.contract?.faTerms!==undefined&&!validFaTerms(p.professional.contract.faTerms))throw new Error("FA 계약 조건을 복원할 수 없습니다.");
+    if(p.professional?.contract?.faPackage!==undefined&&!validFaPackage(p.professional.contract.faPackage))throw new Error("FA 계약금·옵션을 복원할 수 없습니다.");
     if(assessments?.some(row=>row.clubGamesShortage!==undefined&&typeof row.clubGamesShortage!=="boolean"))throw new Error("구단 경기 부족 평가 기록을 복원할 수 없습니다.");
     if(assessments?.some(row=>{
       if(row.war===undefined)return row.seasonEvaluation!==undefined;
@@ -120,6 +122,7 @@ export function validateCareerState(value:unknown):asserts value is GameState {
   if(retiredNumbers!==undefined&&(!Array.isArray(retiredNumbers)||new Set(retiredNumbers.map(row=>row.playerId)).size!==retiredNumbers.length||new Set(retiredNumbers.map(row=>`${row.club}:${row.number}`)).size!==retiredNumbers.length||retiredNumbers.some(row=>!Number.isInteger(row.club)||row.club<0||row.club>=10||!Number.isInteger(row.number)||row.number<1||row.number>99||typeof row.playerId!=="string"||typeof row.playerName!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(row.date)||!Number.isFinite(row.score)||row.score<0||row.score>100)))throw new Error("영구결번 기록을 복원할 수 없습니다.");
   if(!ids.has(s.playerId)||!s.rngStates||Object.values(s.rngStates).some(n=>!Number.isInteger(n)))throw new Error("선수 또는 난수 상태를 복원할 수 없습니다.");
   if(s.proWorld?.market?.offers.some(offer=>offer.faTerms!==undefined&&!validFaTerms(offer.faTerms)||offer.startingLevel!==undefined&&!["first","second","third","developmental"].includes(offer.startingLevel)))throw new Error("FA 제안과 시작 군을 복원할 수 없습니다.");
+  if(s.proWorld?.market?.offers.some(offer=>offer.faPackage!==undefined&&!validFaPackage(offer.faPackage)))throw new Error("FA 계약금·옵션 제안을 복원할 수 없습니다.");
   if(s.proWorld?.market?.offers.some(offer=>offer.salaryBeforeMinimum!==undefined&&(!Number.isSafeInteger(offer.salaryBeforeMinimum)||offer.salaryBeforeMinimum<0||offer.salaryBeforeMinimum>=MIN_PRO_SALARY||offer.salary!==MIN_PRO_SALARY)))throw new Error('연봉 제안 기록을 복원할 수 없습니다.');
   if(s.weekProgress&&(!Number.isInteger(s.weekProgress.remainingDays)||s.weekProgress.remainingDays<0||s.weekProgress.remainingDays>7))throw new Error("주간 중단 위치가 올바르지 않습니다.");
   if(s.matchProgress&&!s.calendar.events.some(g=>g.id===s.matchProgress!.gameId))throw new Error("진행 중인 경기를 찾을 수 없습니다.");

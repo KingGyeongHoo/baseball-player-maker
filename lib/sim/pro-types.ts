@@ -5,7 +5,9 @@ import type {AllstarSelection,ProAllstarSeason} from "./pro-allstar-types";
 
 export type ProStage = "camp" | "regular" | "postseason" | "summary" | "offseason" | "retired";
 export type FaTerms={plan:"starter"|"money"|"contender"|"security"|"rebuild"|"continuity";title:string;description:string;position:Position;startingLevel:ProSquad;starterGuaranteed?:boolean;recentRecord?:{seasons:number;rank:number;winPercentage:number}};
-export type SalaryContract = { id:string; club:number; startYear:number; endYear:number; salary:number; segments:{from:string;salary:number}[]; source:"rookie"|"renewal"|"fa"|"released";faTerms?:FaTerms };
+// FA 계약금(서명 시 지급)과 시즌별 최대 옵션
+export type FaPackage={signingBonus:number;optionPerSeason:number};
+export type SalaryContract = { id:string; club:number; startYear:number; endYear:number; salary:number; segments:{from:string;salary:number}[]; source:"rookie"|"renewal"|"fa"|"released";faTerms?:FaTerms;faPackage?:FaPackage };
 export type AgingProfile={version:1;physical:number;peakStart:number;declineStart:number;loss:Partial<Stats>};
 // 영구결번 업적 점수(해당 구단 소속 때의 1군 시즌 MVP·골든글러브·개인 타이틀·국가대표·KS 우승·KS MVP + 커리어 통산 기록)
 export type RetiredNumberAchievementEntry={kind:'mvp'|'goldGlove'|'title'|'milestone'|'national'|'championship'|'seriesMvp';year?:number;label:string};
@@ -42,6 +44,7 @@ export type ProfessionalPlayer = {
   movements:{date:string;from:number|null;to:number|null;kind:string;reason:string;registration?:'developmental'|'regular';squad?:ProSquad;requestedTrade?:true;exchange?:{id:string;name:string;position:Position}}[];
   salaries:{year:number;club:number;amount:number;salary:number}[];
   guarantees?:{year:number;club:number;amount:number}[];
+  bonuses?:{year:number;club:number;contractId:string;kind:"signing"|"option";amount:number;registration?:boolean;performance?:boolean}[];
   service:{club:number;from:number;to:number}[];
 };
 export type ClubRecords = {first:RecordLine;second:RecordLine;postseason:RecordLine;farmPostseason?:RecordLine};
@@ -54,7 +57,7 @@ export type ProSeasonArchive = {year:number;endDate?:string;standings:Standing[]
 export type SeasonRetiree={playerId:string;name:string;age:number;position:import("./types").Position;club:number;proYears:number;reason:string};
 export type ArchivedLeaderBoard={level:"first"|"second";field:"batting"|"pitching";metric:string;rows:{playerId:string;playerName:string;club:number;value:number}[]};
 export type ProSeries = {id:string;stage:"wildcard"|"semi"|"playoff"|"final";clubs:[number,number];wins:[number,number];target:number;game:number;lastDate:string;winner?:number;mvp?:ProAward;rosters:Record<string,string[]>;excluded:string[];drawHomes?:number[];processedGame?:number};
-export type ContractOffer = {id:string;club:number;year:number;years:number;salary:number;salaryBeforeMinimum?:number;role:string;kind:"renewal"|"fa"|"released";faRetention?:boolean;faTerms?:FaTerms;startingLevel?:ProSquad;lastChance?:true;negotiated:boolean;final:boolean;competition:string[];registration?:"developmental";assessment?:{current:number|null;cumulative:number|null;score:number}};
+export type ContractOffer = {id:string;club:number;year:number;years:number;salary:number;salaryBeforeMinimum?:number;role:string;kind:"renewal"|"fa"|"released";faRetention?:boolean;faTerms?:FaTerms;faPackage?:FaPackage;startingLevel?:ProSquad;lastChance?:true;negotiated:boolean;final:boolean;competition:string[];registration?:"developmental";assessment?:{current:number|null;cumulative:number|null;score:number}};
 // achievementPoints는 업적 점수 기준(2026-12-11) 이후 지정된 영구결번에만 있다
 export type RetiredNumberCriteria={clubWar:number;awardBonus:number;seasons:number;achievementPoints?:number};
 export type RetiredNumber={club:number;number:number;playerId:string;playerName:string;date:string;score:number;grade?:string;criteria?:RetiredNumberCriteria};
