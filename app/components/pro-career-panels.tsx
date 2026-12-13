@@ -5,7 +5,7 @@ import {getPlayer,positions} from "../../lib/sim/engine";
 import {clubName} from "../../lib/sim/pro-world";
 import {canEnterNextProCamp,type ProAction} from "../../lib/sim/pro-season";
 import type {GameState} from "../../lib/sim/types";
-import {nationalOffseasonActionLabel,pendingNationalOffseason} from '../../lib/sim/national-tournament';
+import {nationalOffseasonActionLabel,nationalOffseasonProgress,pendingNationalOffseason} from '../../lib/sim/national-tournament';
 export {default as ProRetirement} from "./pro-retirement-dashboard";
 
 export const salaryText=(n:number)=>`${Math.trunc(n/10_000).toLocaleString()}만 원`;
@@ -22,7 +22,7 @@ export function ProGoals({state,onAction,disabled}:{state:GameState;onAction:(a:
 }
 export function ProContractPanel({state,onAction,onRetire,disabled,tradeDisabled=disabled,tradeDisabledReason}:{state:GameState;onAction:(a:ProAction)=>void;onRetire:()=>void;disabled:boolean;tradeDisabled?:boolean;tradeDisabledReason?:string}){
   const p=getPlayer(state),w=state.proWorld,pro=p.professional;if(!w||!pro)return null;
-  const market=w.market,closed=w.seasonClosed,stove=w.stove,campReady=!!stove&&canEnterNextProCamp(state),national=pendingNationalOffseason(state),nationalAction=nationalOffseasonActionLabel(state);
+  const market=w.market,closed=w.seasonClosed,stove=w.stove,campReady=!!stove&&canEnterNextProCamp(state),national=pendingNationalOffseason(state),nationalAction=nationalOffseasonActionLabel(state),nationalProgress=nationalOffseasonProgress(state);
   const winterTrade=closed&&stove&&!stove.closed;
   const regularTrade=!closed&&w.stage==='regular';
   const tradeDeadline=state.calendar.events.filter(game=>game.competitionId==='pro-first')[360]?.date;
@@ -39,7 +39,9 @@ export function ProContractPanel({state,onAction,onRetire,disabled,tradeDisabled
   }).slice(-12).reverse():[];
   return <Panel title="계약과 시즌 평가">
     <ProAssessments state={state}/>
-    {closed&&nationalAction&&<div className="info-box"><b>11월 국제대회 · {nationalAction.name}</b><p>국제대회를 마친 뒤 스토브리그를 시작합니다. 경기 준비와 승부처 선택을 확인하면 다음 일정으로 이어집니다.</p></div>}
+    {closed&&nationalAction&&<div className="info-box"><b>11월 국제대회 · {nationalAction.name}</b><p>국제대회를 마친 뒤 스토브리그를 시작합니다. 대한민국 경기를 한 경기씩 진행합니다.</p>
+      {nationalProgress&&(nationalProgress.last||nationalProgress.next)&&<p>{nationalProgress.last&&<>대한민국 {nationalProgress.wins}승 {nationalProgress.losses}패 · 최근 {nationalProgress.last.stage} vs {nationalProgress.last.opponent} <b>{nationalProgress.last.won?'승':'패'} {nationalProgress.last.score[0]}:{nationalProgress.last.score[1]}</b></>}
+        {nationalProgress.last&&nationalProgress.next&&<br/>}{nationalProgress.next&&<>다음 경기 {Number(nationalProgress.next.date.slice(5,7))}월 {Number(nationalProgress.next.date.slice(8))}일 · {nationalProgress.next.stage} vs {nationalProgress.next.opponent}</>}</p>}</div>}
     {stove&&!national&&<div className="info-box"><b>{stove.closed?"스토브리그 마감 · 1월 계약 마무리":"스토브리그 진행 중"}</b><p>{state.date} · {stove.openedAt}~{stove.closesAt}</p><p>{stove.closed?"최종 제안을 결정한 뒤 2월 1일 스프링캠프로 이동합니다. 정규리그는 3월 말 개막합니다.":`다음 시장 갱신 ${stove.nextUpdate} · 매주 FA·트레이드·방출 소식과 계약 제안을 확인하세요.`}</p>{campReady&&<p>내 계약은 확정됐습니다. 남은 스토브리그를 자동으로 진행하고 다음 캠프로 바로 이동할 수 있습니다.</p>}</div>}
     {market&&!market.settled&&!national&&<><h3>{market.kind==="renewal"?"원소속 구단 연봉 협상":market.kind==="fa"?"FA 계약 시장":"새 구단 제안"}</h3>
       {market.kind==="fa"&&<p className="micro muted">{market.retentionOnly?"타 구단의 FA 제안이 없습니다. 원소속팀의 1년 최저 연봉 계약을 수락하거나 은퇴를 선택해 주세요.":"원소속 구단에 잔류하거나 다른 구단으로 이적하는 FA 계약을 선택할 수 있습니다."}</p>}

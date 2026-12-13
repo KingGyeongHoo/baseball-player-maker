@@ -164,6 +164,16 @@ export function playNationalDay(s:GameState){
     if(!alive&&latest)t.returned??=addDays(latest.date,2);
   }return false;
 }
+// Match sandboxes are discarded after each game; only fatigue and injury
+// outcomes return. Skip fields that are replaced or deleted right after the
+// copy, and long career history a non-professional match never reads. Foreign
+// players use the user's player as a template, so this is copied ~60 times.
+const sandboxSkipped=['professional','careerMode','seasonStats','recentAppearances','stats','trainingPolicy','injury','eligiblePositions','career','evaluationHistory','evaluationAvailability','seasonByClub'] as const;
+function sandboxPlayer(source:Player):Player{
+  const copy:Partial<Player>={...source};
+  for(const key of sandboxSkipped)delete copy[key];
+  return {...structuredClone(copy),career:[]} as Player;
+}
 function playGame(s:GameState,entry:NationalSelection,game:Game){
   const t=entry.tournament!,template=getPlayer(s),ids=[game.homeTeamId,game.awayTeamId];
   if(ids.includes(0)&&!t.progress&&!t.games.some(g=>[g.homeTeamId,g.awayTeamId].includes(0)&&g.lineup.length)){
@@ -176,7 +186,8 @@ function playGame(s:GameState,entry:NationalSelection,game:Game){
       t.countries[0].players=koreanTournamentRoster(s,entry);
     }
   }
-  const rosters=ids.map((id,side)=>t.countries[id].players.map(row=>{const original=row.sourceId?s.players.find(p=>p.id===row.sourceId):undefined,p=structuredClone(original??template);if(!original){delete p.offseasonShop;p.injuryHistory=structuredClone(row.injuryHistory??[]);p.injuryWorkload=structuredClone(row.injuryWorkload??[]);p.injuryRetirement=structuredClone(row.injuryRetirement);let handDraw=0;Object.assign(p,randomPlayerHands(row.position,()=>hash(`${s.seed}:${row.id}:national-hands:${handDraw++}`)/4294967296));}p.id=row.id;p.name=row.name;p.stats={...row.stats};if(id===0&&entry.kind!=='youth'&&t.strengthVersion===2)for(const key of statKeys)p.stats[key]=clamp(p.stats[key]*.98,1);p.age=row.age;p.position=row.position;p.primaryRole=roleFor(row.position);p.trainingPolicy=defaultPolicy(p.primaryRole);p.teamId=side;p.fatigue=original?.fatigue??row.fatigue;p.lastPitched=row.lastPitched;p.seasonStats=emptyRecord();p.recentAppearances=[];p.injury=structuredClone(original?.injury??row.injury??null);p.forcedRest=false;p.eligiblePositions=[row.position];if(original?.twoWay&&!(row.id===s.playerId&&entry.participationField))p.eligiblePositions=[...new Set([...p.eligiblePositions,original.twoWay.battingPosition,'SP','RP','CP','DH'] as Position[])];else delete p.twoWay;delete p.professional;delete p.careerMode;return p;}));
+  const sources=new Map(s.players.map(p=>[p.id,p]));
+  const rosters=ids.map((id,side)=>t.countries[id].players.map(row=>{const original=row.sourceId?sources.get(row.sourceId):undefined,p=sandboxPlayer(original??template);if(!original){delete p.offseasonShop;p.injuryHistory=structuredClone(row.injuryHistory??[]);p.injuryWorkload=structuredClone(row.injuryWorkload??[]);p.injuryRetirement=structuredClone(row.injuryRetirement);let handDraw=0;Object.assign(p,randomPlayerHands(row.position,()=>hash(`${s.seed}:${row.id}:national-hands:${handDraw++}`)/4294967296));}p.id=row.id;p.name=row.name;p.stats={...row.stats};if(id===0&&entry.kind!=='youth'&&t.strengthVersion===2)for(const key of statKeys)p.stats[key]=clamp(p.stats[key]*.98,1);p.age=row.age;p.position=row.position;p.primaryRole=roleFor(row.position);p.trainingPolicy=defaultPolicy(p.primaryRole);p.teamId=side;p.fatigue=original?.fatigue??row.fatigue;p.lastPitched=row.lastPitched;p.seasonStats=emptyRecord();p.recentAppearances=[];p.injury=structuredClone(original?.injury??row.injury??null);p.forcedRest=false;p.eligiblePositions=[row.position];if(original?.twoWay&&!(row.id===s.playerId&&entry.participationField))p.eligiblePositions=[...new Set([...p.eligiblePositions,original.twoWay.battingPosition,'SP','RP','CP','DH'] as Position[])];else delete p.twoWay;delete p.professional;delete p.careerMode;return p;}));
   if(!t.progress){game.proPreparedLineup=rosters.map(rows=>{
     const pitchers=rows.filter(p=>['선발','중간계투','마무리'].includes(pitchingRole(p))&&available(p,s.date));
     const starters=pitchers.filter(p=>pitchingRole(p)==='선발');
@@ -191,7 +202,7 @@ function playGame(s:GameState,entry:NationalSelection,game:Game){
   });}
   const sandbox:GameState={...s,players:rosters.flat(),teams:ids.map((id,i)=>({id:i,name:t.countries[id].name,shortName:t.countries[id].name,wins:0,losses:0,draws:0})),careerMode:undefined,proWorld:undefined,proEvents:undefined,nationalTeams:undefined,playerId:entry.participated?s.playerId:'national-observer',careerEvent:null,careerNotice:undefined,weekProgress:undefined,matchProgress:t.progress,matchEffect:t.effect,rngStates:{...s.rngStates,match:t.rng??hash(`${s.seed}:${game.id}`)}};
   const complete=simulateGame(sandbox,game,rosters);t.rng=sandbox.rngStates.match;t.progress=sandbox.matchProgress;t.effect=sandbox.matchEffect;s.rngStates.injury=sandbox.rngStates.injury;
-  for(const p of sandbox.players){const row=t.countries[ids[p.teamId]].players.find(row=>row.id===p.id)!;row.fatigue=p.fatigue;row.lastPitched=p.lastPitched;copyInjuryOutcome(row as Pick<Player,'stats'|'injury'|'injuryHistory'|'injuryWorkload'|'injuryRetirement'>,p);if(row.sourceId){const source=s.players.find(q=>q.id===row.sourceId);if(source){source.fatigue=p.fatigue;source.lastPitched=p.lastPitched;copyInjuryOutcome(source,p);}}}
+  for(const p of sandbox.players){const row=t.countries[ids[p.teamId]].players.find(row=>row.id===p.id)!;row.fatigue=p.fatigue;row.lastPitched=p.lastPitched;copyInjuryOutcome(row as Pick<Player,'stats'|'injury'|'injuryHistory'|'injuryWorkload'|'injuryRetirement'>,p);if(row.sourceId){const source=sources.get(row.sourceId);if(source){source.fatigue=p.fatigue;source.lastPitched=p.lastPitched;copyInjuryOutcome(source,p);}}}
   if(!complete){s.careerEvent=sandbox.careerEvent;if(s.careerEvent)s.careerEvent.nationalContext={kind:entry.kind,year:entry.year,phase:'match',gameId:game.id};return false;}
   delete t.rng;delete t.progress;delete t.effect;
   settleInjuryRetirements(s);
@@ -229,12 +240,30 @@ export const pendingNationalOffseason=(s:GameState)=>s.nationalTeams?.find(e=>e.
 export function nationalOffseasonActionLabel(s:GameState){
   const entry=pendingNationalOffseason(s);if(!entry)return;
   const name=nationalRules[entry.kind].name.replace(' 국가대표',''),selected=entry.roster.some(row=>row.id===s.playerId),started=!!entry.tournament?.games.some(game=>game.status!=='scheduled');
-  return {name,label:`${name} ${selected&&entry.participated!==false?started?'이어서 진행':'참가':'결과 확인'} →`};
+  return {name,label:`${name} ${selected&&entry.participated!==false?started?'다음 경기':'참가':'결과 확인'} →`};
 }
+// Korea's own games, without earlier results carried into a later round.
+const koreaGames=(t:NationalTournament|undefined)=>t?.games.filter(game=>[game.homeTeamId,game.awayTeamId].includes(0)&&!game.national?.carried)??[];
+const playsForKorea=(s:GameState,entry:NationalSelection)=>entry.participated!==false&&entry.roster.some(row=>row.id===s.playerId);
+// The latest Korea result and the next scheduled Korea game, for the career panel.
+export function nationalOffseasonProgress(s:GameState){
+  const entry=pendingNationalOffseason(s),t=entry?.tournament;if(!t)return;
+  const stage=(game:Game)=>t.stages.find(row=>row.id===game.national?.stage)?.name??'',opponent=(game:Game)=>t.countries[game.homeTeamId===0?game.awayTeamId:game.homeTeamId].name;
+  const games=koreaGames(t),played=games.filter(game=>game.status==='completed').sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
+  const last=played.at(-1),next=games.filter(game=>game.status!=='completed').sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id))[0];
+  const wins=played.filter(game=>game.advancingTeamId===0).length;
+  return {wins,losses:played.length-wins,
+    last:last?{date:last.date,stage:stage(last),opponent:opponent(last),score:last.homeTeamId===0?[last.score[0],last.score[1]]:[last.score[1],last.score[0]],won:last.advancingTeamId===0}:undefined,
+    next:next?{date:next.date,stage:stage(next),opponent:opponent(next)}:undefined};
+}
+// A participating player advances one Korea game per request, so every
+// result can be seen. Other countries' games up to that day are played first.
+// Without the player, the whole tournament is settled in one request.
 export function advanceNationalOffseason(s:GameState){
   const entry=pendingNationalOffseason(s);
   if(!entry)return false;
   if(entry.roster.some(p=>p.id===s.playerId)&&entry.participated===undefined)return false;
   s.date=[s.date,entry.start].sort().at(-1)!;
-  for(let i=0;i<40;i++){if(playNationalDay(s))return true;if(entry.tournament?.finished)return true;s.date=addDays(s.date,1);}return true;
+  const step=playsForKorea(s,entry),played=()=>koreaGames(entry.tournament).filter(game=>game.status==='completed').length,before=played();
+  for(let i=0;i<40;i++){if(playNationalDay(s))return true;if(entry.tournament?.finished)return true;if(step&&played()>before)return true;s.date=addDays(s.date,1);}return true;
 }
