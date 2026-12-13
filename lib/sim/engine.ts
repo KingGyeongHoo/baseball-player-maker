@@ -44,6 +44,8 @@ export const labels: Record<Ticket | Stat, string> = {
 };
 import {assertPositionEligible,canPlayPosition} from './position-eligibility';
 import {randomPlayerHands,applySwitchContact,leftPitcherMultiplier} from './handedness';
+import {cachedScore} from './score-cache';
+import {cloneGameState} from './state-clone';
 export const positions: Record<Position, string> = {
   C: "포수",
   "1B": "1루수",
@@ -160,10 +162,17 @@ export function random(state: Pick<GameState, "rngStates">, stream: keyof GameSt
 function normal(s: Pick<GameState, "rngStates">) {
   return Math.sqrt(-2 * Math.log(1 - random(s, "generation"))) * Math.cos(2 * Math.PI * random(s, "generation"));
 }
+// Lineups and rest checks ask for the same few dates many times a day.
+const shiftedDates = new Map<string, string>();
 export const addDays = (s: string, n: number) => {
+  const key = `${s}|${n}`, cached = shiftedDates.get(key);
+  if (cached !== undefined) return cached;
   const d = new Date(s + "T00:00:00Z");
   d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
+  const value = d.toISOString().slice(0, 10);
+  if (shiftedDates.size >= 4096) shiftedDates.clear();
+  shiftedDates.set(key, value);
+  return value;
 };
 export const dateLabel = (s: string) => s.replaceAll("-", ".");
 export const calendar = (year: number): Calendar => buildCalendar(year, params["world.teams"]);
@@ -520,7 +529,8 @@ export function designatedHitterScore(p: Player) {
 }
 export const compareDesignatedHitters = (a: Player, b: Player,date?:string) => designatedHitterScore(b)-proManagementPenalty(b,date) - designatedHitterScore(a)+proManagementPenalty(a,date) || a.id.localeCompare(b.id);
 export function lineup(roster: Player[], date: string,selectedStarter?:Player) {
-  const byPitchingScore=(a:Player,b:Player)=>gameSelectionScore(b,pitchingRole(b),date)-gameSelectionScore(a,pitchingRole(a),date)||a.id.localeCompare(b.id);
+  const pitchingScore=cachedScore((p:Player)=>gameSelectionScore(p,pitchingRole(p),date));
+  const byPitchingScore=(a:Player,b:Player)=>pitchingScore(b)-pitchingScore(a)||a.id.localeCompare(b.id);
   const professional=roster.some(p=>p.careerMode==='pro'||!!p.professional);
   const candidates = roster.filter(p => available(p, date));
   const pitchingPool=candidates.filter(p=>p.eligiblePositions.includes('SP')&&p.fatigue<(professional&&pitchingRole(p)!=='선발'?proPitchingFatigueRules.relieverLimit:params['coach.replace_fatigue'])&&(!professional||isPitcher(pitchingRole(p))));
@@ -534,7 +544,8 @@ export function lineup(roster: Player[], date: string,selectedStarter?:Player) {
   const fresh=(pool:Player[])=>professional&&rested(pool).length?rested(pool):pool;
   for (const pos of ["C", "SS", "CF", "2B", "1B", "3B", "LF", "RF", "DH"] as Position[]) {
     if (pos === 'DH') {
-      const hitter = fresh(candidates.filter(p => canBatAsDH(p) && !field.includes(p))).sort((a,b)=>compareDesignatedHitters(a,b,date))[0];
+      const hitting=cachedScore(designatedHitterScore),penalty=cachedScore((p:Player)=>proManagementPenalty(p,date));
+      const hitter = fresh(candidates.filter(p => canBatAsDH(p) && !field.includes(p))).sort((a,b)=>hitting(b)-penalty(b)-hitting(a)+penalty(a)||a.id.localeCompare(b.id))[0];
       if (hitter) field.push(hitter);
       continue;
     }
@@ -547,7 +558,8 @@ export function lineup(roster: Player[], date: string,selectedStarter?:Player) {
     // cover when no available player currently holds that position, or when
     // every natural holder needs a rest day.
     const pool=!professional?eligible:[rested(natural),rested(eligible),natural,eligible].find(group=>group.length)??[];
-    const p = pool.sort((a, b) => (professional?farmSelectionTier(a)-farmSelectionTier(b):0)||Number(professional&&guaranteedProStarter(b,pos,date))-Number(professional&&guaranteedProStarter(a,pos,date)) || gameSelectionScore(b, roleFor(pos),date,pos) - gameSelectionScore(a, roleFor(pos),date,pos) || a.id.localeCompare(b.id))[0];
+    const guaranteed=cachedScore((p:Player)=>Number(professional&&guaranteedProStarter(p,pos,date))),score=cachedScore((p:Player)=>gameSelectionScore(p,roleFor(pos),date,pos));
+    const p = pool.sort((a, b) => (professional?farmSelectionTier(a)-farmSelectionTier(b):0)||guaranteed(b)-guaranteed(a) || score(b) - score(a) || a.id.localeCompare(b.id))[0];
     if (p) field.push(p);
   }
   const pitchers = pitchingPool.filter(p=>!field.includes(p)||!!p.twoWay);
@@ -649,7 +661,10 @@ export function updateReputation(s: GameState,cache?:RecentReputationCache) {
     }
     for (const p of s.players) p.recentZ = zs.get(p.id) ?? 0;
   }
-  updateEvaluationReputations(s);
+  // s.records sums the same seasonStats in the same order as the school league
+  // when no professional or archived player contributes to it.
+  const schoolOnly=!s.proWorld&&s.players.every(p=>!p.careerMode)&&new Set(s.players.map(p=>p.id)).size===s.players.length;
+  updateEvaluationReputations(s,schoolOnly?s.records:undefined);
 }
 export { draftBoard, draftPlayers, draftForecast, draftProjection, draftClubs,draftClubOrder } from "./draft";
 export function promote(s: GameState) {
@@ -701,7 +716,7 @@ export function assignRole(p: Player, role: Role) {
   p.reputation = reputationScore(p);
 }
 export function answerOffer(input: GameState, accept: boolean) {
-  const s = structuredClone(input);
+  const s = cloneGameState(input);
   const p = getPlayer(s);
   if (p.roleOffer && accept) assignRole(p, p.roleOffer);
   s.pendingEvents = s.pendingEvents.filter(event => event.type !== "roleOffer");

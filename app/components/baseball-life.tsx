@@ -42,6 +42,7 @@ import PlayerTalents from "./player-talents";
 import ProgressControls from "./progress-controls";
 import { answerCareerEvent, answerOffer, overall, draftRoleLabel, dateLabel, defaultPolicy, getPlayer, isPitcher, ops, positionLabel, validPolicy, calendar } from "@/lib/sim/engine";
 import { type CareerEventOutcome, type DraftPick, type GameState, type Game, type Player, type Policy, type RecordLine, type Stance } from "@/lib/sim/types";
+import {cloneGameState} from "@/lib/sim/state-clone";
 type Tab = "awards" | "home" | "training" | "roster" | "records" | "games" | "international" | "draft";
 const tabs: {
   id: Tab;
@@ -434,7 +435,7 @@ export default function BaseballLife({initialState=null}:{initialState?:GameStat
   };
   const savePolicy = (nextPolicy: Policy = policy) => {
     if (!state || state.weekProgress || state.phase === "ended" || locked.current || autoProgress.active || !validPolicy(nextPolicy)) return;
-    const s = structuredClone(state);
+    const s = cloneGameState(state);
     getPlayer(s).trainingPolicy = structuredClone(nextPolicy);
     getPlayer(s).stance = {
       ...stance

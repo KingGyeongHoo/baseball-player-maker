@@ -8,6 +8,7 @@ import {MIN_PRO_SALARY} from './pro-contract-rules';
 import {syncJerseyNumbers} from '../jersey-numbers';
 import {canAssignProSquad,currentProPosition,guaranteedProSquad,guaranteedProStarter} from './pro-positions';
 import {markHonorInjuryLeave} from './retirement-honors';
+import {cachedScore} from './score-cache';
 
 export const squadLevels:ProSquad[]=["first","second","third","developmental"];
 export const squadLabels:Record<ProSquad,string>={first:"1군",second:"2군",third:"잔류군(3군)",developmental:"육성선수"};
@@ -44,16 +45,16 @@ export function restoreGuaranteedSquads(s:GameState){
     const level=promised==='first'&&p.teamId>=20?'second':promised,club=p.teamId%10;
     if(level==='first'&&!canPromoteToFirst(s,p))continue;
     const target=squadTeam(club,level),capacity=level==='first'?firstTeamRosterCapacity(s,club):30;
-    const roster=s.players.filter(q=>q.teamId===target);
+    const roster=s.players.filter(q=>q.teamId===target),score=cachedScore((q:Player)=>selectionScore(q));
     if(roster.length>=capacity){
       const downLevel=level==='first'?'second':'third';
       const down=roster.filter(q=>canAssignProSquad(q,downLevel,s.date)&&(q.position===p.position||roster.filter(r=>r.position===q.position).length>1))
-        .sort((a,b)=>selectionScore(a)-selectionScore(b)||a.id.localeCompare(b.id))[0];
+        .sort((a,b)=>score(a)-score(b)||a.id.localeCompare(b.id))[0];
       if(!down)continue;
       if(downLevel==='second'){
         const second=s.players.filter(q=>q.teamId===club+10);
         if(second.length>=30){const reserve=second.filter(q=>q.id!==p.id&&canAssignProSquad(q,'third',s.date))
-          .sort((a,b)=>selectionScore(a)-selectionScore(b)||a.id.localeCompare(b.id))[0];if(!reserve)continue;setProSquad(s,reserve,'third');}
+          .sort((a,b)=>score(a)-score(b)||a.id.localeCompare(b.id))[0];if(!reserve)continue;setProSquad(s,reserve,'third');}
       }
       setProSquad(s,down,downLevel);
     }

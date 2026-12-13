@@ -48,6 +48,7 @@ import {farmPostseasonActive,reviewFarmPostseason,needsFarmPostseasonDateUpgrade
 import {settleSeriesMvp} from './pro-series-awards';
 import {placesFromPostseason,snapshotLeaders} from "../league-season";
 import {archiveProfessionalSeason,recordSeasonRetiree,registerRetiredNumber,registerRetirementFarewell,retireProfessional,veteranRetirementReason} from "./pro-retirement";
+import {cloneGameState} from './state-clone';
 export {archiveProfessionalSeason,retireProfessional} from "./pro-retirement";
 
 function payroll(s:GameState,p:Player){
@@ -398,7 +399,7 @@ export function actOnProCareer(input:GameState,action:ProAction):GameState{
   const tradeRequest=action.type==='request'&&action.kind==='trade';
   const blocked=tradeRequest?tradeRequestProgressBlock(input):input.careerNotice||input.careerEvent||input.weekProgress||input.matchProgress?'진행 중인 경기·선택·통보를 먼저 마쳐 주세요.':undefined;
   if(blocked)throw new Error(blocked);
-  const s=structuredClone(input);ensureProWorld(s);const w=s.proWorld!,p=getPlayer(s);const finish=()=>{syncJerseyNumbers(s);if(["market","negotiate","accept"].includes(action.type))capturePlayerEvaluations(s,"contract",[p.id]);return captureEvaluationChange(s,getPlayer(input));};
+  const s=cloneGameState(input);ensureProWorld(s);const w=s.proWorld!,p=getPlayer(s);const finish=()=>{syncJerseyNumbers(s);if(["market","negotiate","accept"].includes(action.type))capturePlayerEvaluations(s,"contract",[p.id]);return captureEvaluationChange(s,getPlayer(input));};
   if(w.stage==="retired")throw new Error("은퇴한 커리어입니다.");
   if(w.pendingRetirement&&['market','wait','nextSeason','unattached','retire'].includes(action.type)){
     prepareOffseason(s);return finish();

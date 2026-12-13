@@ -4,6 +4,7 @@ import {opportunityState} from './sim/career-opportunities';
 import {syncJerseyNumbers} from './jersey-numbers';
 import {captureEvaluationChange} from './sim/evaluation-lifecycle';
 import type {GameState} from './sim/types';
+import {cloneGameState} from './sim/state-clone';
 
 export type TwoWayFocus='pitching'|'batting';
 export function releaseTwoWay(input:GameState,focus:TwoWayFocus):GameState {
@@ -11,7 +12,7 @@ export function releaseTwoWay(input:GameState,focus:TwoWayFocus):GameState {
   if(input.phase==='ended'||input.weekProgress||input.matchProgress||input.careerEvent||input.careerNotice||input.pendingEventOutcome)throw new Error('현재 진행을 마친 뒤 겸업 해제를 신청해 주세요.');
   const before=getPlayer(input);
   if(!before.twoWay)throw new Error('겸업 선수만 해제를 신청할 수 있습니다.');
-  const s=structuredClone(input),p=getPlayer(s),oldPosition=p.position,oldReputation=p.reputation??0,pair={pitchingPosition:p.twoWay!.pitchingPosition,battingPosition:p.twoWay!.battingPosition};
+  const s=cloneGameState(input),p=getPlayer(s),oldPosition=p.position,oldReputation=p.reputation??0,pair={pitchingPosition:p.twoWay!.pitchingPosition,battingPosition:p.twoWay!.battingPosition};
   focusProRole(p,focus==='pitching');
   p.reputation=reputationScore(p);
   if(p.professional){

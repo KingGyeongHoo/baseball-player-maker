@@ -12,7 +12,9 @@ const fields:EvaluationField[]=["batting","pitching"];
 
 // Reuse the report's component priors and 6:3:1 weighted event counts, without
 // running its fixed-opponent simulations for every player after each game.
-export function updateEvaluationReputations(s:GameState) {
+// currentLeague: the caller's sum of every player's seasonStats in s.players
+// order. Pass it only when that equals evaluationLeague for the school season.
+export function updateEvaluationReputations(s:GameState,currentLeague?:RecordLine) {
   if(s.careerMode==="pro"){
     for(const p of s.players)clearProfessionalReputation(p);
     return;
@@ -21,18 +23,23 @@ export function updateEvaluationReputations(s:GameState) {
   const levels:Level[]=["school"];
   for(const year of [s.calendar.seasonYear,s.calendar.seasonYear-1,s.calendar.seasonYear-2]){
     const archive=year<s.calendar.seasonYear?s.evaluationSystem?.contexts.filter(c=>c.year===year&&c.mode===stage&&c.date<=s.date).at(-1):undefined;
-    for(const level of levels){const key=`${year}:${level}`,packed=archive?.history[key];history.set(key,packed?unpackEvaluationRecord(packed):evaluationLeague(s,year,level));}
+    for(const level of levels){const key=`${year}:${level}`,packed=archive?.history[key];history.set(key,packed?unpackEvaluationRecord(packed):year===s.calendar.seasonYear&&currentLeague?currentLeague:evaluationLeague(s,year,level));}
   }
   const leagues=new Map<string,RecordLine>();
+  const seasonYear=s.calendar.seasonYear,weights=[.6,.3,.1];
   for(const p of s.players){
+    // Past rows are the same for both fields; look them up once per player.
+    const past=[undefined,p.career.find(row=>row.year===seasonYear-1),p.career.find(row=>row.year===seasonYear-2)];
     const evidence=(level:Level,field:EvaluationField):ReputationPerformance|null=>{
-      const rows=[0,1,2].flatMap(ago=>{
-        const year=s.calendar.seasonYear-ago,past=ago?p.career.find(row=>row.year===year):undefined;
-        const records=ago?(level==="school"?!past?.careerMode?past?.records:undefined:past?.careerMode==="pro"?past.byLevel?.[level]:undefined):level==="school"?!p.careerMode?p.seasonStats:undefined:p.seasonByLevel?.[level];
-        return records&&(field==="batting"?records.batting.PA:records.pitching.BF)>0?[{year,records,weight:[.6,.3,.1][ago]}]:[];
-      });
+      const rows:{year:number;records:RecordLine;weight:number}[]=[];
+      let key=level;
+      for(let ago=0;ago<3;ago++){
+        const year=seasonYear-ago,row=past[ago];
+        const records=ago?(level==="school"?!row?.careerMode?row?.records:undefined:row?.careerMode==="pro"?row.byLevel?.[level]:undefined):level==="school"?!p.careerMode?p.seasonStats:undefined:p.seasonByLevel?.[level];
+        if(records&&(field==="batting"?records.batting.PA:records.pitching.BF)>0){rows.push({year,records,weight:weights[ago]});key+=`:${year}`;}
+      }
       if(!rows.length)return null;
-      const total=rows.reduce((n,row)=>n+row.weight,0),key=`${level}:${rows.map(row=>row.year).join(":")}`;
+      const total=rows.reduce((n,row)=>n+row.weight,0);
       let league=leagues.get(key);if(!league){league=weightedRecords(rows.map(row=>({records:history.get(`${row.year}:${level}`)!,weight:row.weight/total})));leagues.set(key,league);}
       const q=performanceEvidence(weightedRecords(rows.map(row=>({records:row.records,weight:row.weight/total}))),league,field,level==="school",level==="first");
       return q.score===null?null:{score:q.score,sample:q.sample,reliability:q.reliability};

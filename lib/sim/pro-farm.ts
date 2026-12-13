@@ -8,6 +8,7 @@ import { currentProPosition, guaranteedProStarter } from "./pro-positions";
 import { syncJerseyNumbers } from "../jersey-numbers";
 import type { GameState, Player, Position } from "./types";
 import {injuryRiskAssessment} from './injury-system';
+import {cachedScore} from './score-cache';
 
 // A real five-man rotation and a usable bullpen must exist in BOTH leagues.
 // A 29-man first team alone does not make the farm schedule playable.
@@ -28,13 +29,14 @@ export function fillSecondTeamVacancies(s:GameState,clubs=Array.from({length:10}
       if(second().some(p=>currentProPosition(p,pos)))continue;
       const first=members.filter(p=>p.teamId===club&&currentProPosition(p,pos));
       const candidates=first.length>=3?first:members.filter(p=>p.teamId>=20&&currentProPosition(p,pos));
-      const score=(p:Player)=>selectionScore(p,roleFor(pos),pos);
+      const score=cachedScore((p:Player)=>selectionScore(p,roleFor(pos),pos));
       candidates.sort((a,b)=>(first.length>=3?score(a)-score(b):score(b)-score(a))||a.id.localeCompare(b.id));
       const move=candidates[0];if(!move)continue;
       const roster=second();
       // Free a duplicate slot, never create a new positional hole or release anyone.
+      const backScore=cachedScore((p:Player)=>selectionScore(p));
       const back=roster.length>=30?roster.filter(p=>positions.every(key=>!currentProPosition(p,key)||roster.filter(q=>currentProPosition(q,key)).length>1))
-        .sort((a,b)=>selectionScore(a)-selectionScore(b)||a.id.localeCompare(b.id))[0]:undefined;
+        .sort((a,b)=>backScore(a)-backScore(b)||a.id.localeCompare(b.id))[0]:undefined;
       if(roster.length>=30&&!back)continue;
       const from=proSquad(move.teamId)!;
       if(!setProSquad(s,move,'second',true))continue;
