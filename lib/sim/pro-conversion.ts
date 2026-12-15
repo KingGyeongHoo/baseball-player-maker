@@ -1,7 +1,7 @@
 import type {GameState,Player} from './types';
 import {BASE_SALARY,contractFor} from './pro-world';
 import {MIN_PRO_SALARY} from './pro-contract-rules';
-import {isLowerTeam,inClub,isDevelopmentalTeam,isReserveTeam,developmentalTeamOf,teamClub,isSecondTeam,thirdTeamOf} from './team-ids';
+import {POHANG_CLUB,isLowerTeam,inClub,isDevelopmentalTeam,isReserveTeam,developmentalTeamOf,teamClub,isSecondTeam,thirdTeamOf} from './team-ids';
 
 export const conversionYear=(p:Player)=>p.proContract?.status==='regular'&&p.proContract.convertedDate?Number(p.proContract.convertedDate.slice(0,4)):undefined;
 function prematurePlayerConversion(s:GameState,p:Player){
@@ -48,6 +48,7 @@ export function repairConversionRegistrations(s:GameState){
     if(p.professional.lastSquad==='developmental')p.professional.lastSquad='third';
     if(p.id===s.playerId&&s.postSchool?.pro)s.postSchool.pro.level='third';
   }
-  if(changed&&s.proWorld?.goal==='정식 선수 전환'&&s.players.find(p=>p.id===s.playerId)?.proContract?.status==='regular')s.proWorld.goal='1군 승격';
+  const mine=s.players.find(p=>p.id===s.playerId);
+  if(changed&&s.proWorld?.goal==='정식 선수 전환'&&mine?.proContract?.status==='regular')s.proWorld.goal=inClub(mine.teamId,POHANG_CLUB)?'프로 구단 영입 제안':'1군 승격';
   return changed;
 }

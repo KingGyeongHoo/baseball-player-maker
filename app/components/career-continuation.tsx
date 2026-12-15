@@ -59,11 +59,13 @@ export default function CareerContinuation({ state, onChange, onRetire }: { stat
       {rejected ? <><p>{pick!.club}의 지명을 거부했습니다. 입단할 구단을 선택하세요.</p><p>육성선수로 시작 · 성장 90% · 시즌 성과에 따라 정식 선수 전환</p></> : pick ? <p>{pick.round}라운드 · {pick.slot}순번 · {pick.role}<br/>고교 기록과 능력치를 이어 {pick.club}의 신인 시즌을 시작합니다.</p>
         : offer ? <><p><b>{offer.club}</b> · {offer.reason === "topSkill" ? `${labels[offer.stat!]} 전국 TOP${offer.rank}` : "지명권과 근소한 평가 차이로 가능성을 인정받았습니다."}</p><p>신고선수는 프로 입단은 가능하지만, 성장과 기회가 제한적입니다.</p><p>성장 90% · 출전 기회 감소 · 2군 경기 성과를 쌓으면 정식 선수 전환과 제한 해제</p></>
         : <p>고교에서 쌓은 기록은 아래에서 확인할 수 있습니다.<br/>은퇴를 선택하면 첫 화면으로 돌아갑니다.</p>}
+      {!pick&&<p className="micro muted">2군 전용 구단 포항 웨일즈가 입단을 제의했습니다 · 1년 계약 · 2군 리그에서만 출전 · 활약하면 시즌 후 프로 구단 영입 제안</p>}
       {error&&<p className="error" role="alert">{error}</p>}
     </div>
     <div className={`draft-next-actions${rejected?' draft-developmental-offers':''}`}>{rejected ? offers.map(club=><button key={club} className="primary" onClick={()=>act("developmental",club)}>{club} 신고선수 입단 →</button>) : pick ? <><button className="primary" onClick={()=>act("join")}>프로 입단 →</button><button className="secondary" onClick={()=>act("reject")}>지명 거부 · 신고선수 제안</button></> : <>
       {offer&&<button className="primary" onClick={()=>act("developmental")}>신고선수 입단 →</button>}
-      <button className={offer?"secondary":"primary"} onClick={onRetire}>은퇴</button>
+      <button className={offer?"secondary":"primary"} onClick={()=>act("pohang")}>포항 웨일즈 입단 →</button>
+      <button className="secondary" onClick={onRetire}>은퇴</button>
     </>}</div>
   </div>;
 }
@@ -79,6 +81,7 @@ function CollegeContinuation({ state, onChange }: { state:GameState;onChange:(st
       <div className="continuation-choices">{pick?<button className="primary" onClick={()=>act("join")}>{pick.club} 입단하기 →</button>:<>
         <button className="primary" disabled={tried} onClick={()=>act("tryout")}>{tried?"올해 입단 테스트 참가 완료":"프로 입단 테스트 도전"}</button>
         <button className="secondary" disabled={years>=4} onClick={()=>act("college")}>{years===0?"대학 진학 후 다시 도전":"다음 대학 육성 시즌 시작"}</button>
+        <button className="secondary" onClick={()=>act("pohang")}>포항 웨일즈 입단 (2군 전용 구단)</button>
       </>}</div>
       {!pick&&<p className="micro muted">입단 테스트 연 1회 · 대학 육성 최대 4시즌</p>}
       {error&&<p role="alert" className="error">{error}</p>}

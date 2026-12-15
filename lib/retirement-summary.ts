@@ -106,7 +106,7 @@ export function retirementSummary(state:GameState){
     add("entry",`${draftYear}-09-01`,"프로 지명",`${pick.club} · ${pick.round}라운드 · 전체 ${pick.overall}순위`,"entry",`${draftYear}년`);
   }else{
     const joined=pro.movements.find(row=>row.kind==="입단")?.date??player.proContract?.joinedDate??`${pro.rookieYear}-02-01`;
-    add("entry",joined,"프로 입단",`${clubName(state,pro.firstClub)} · ${pro.entry==="direct"?"프로 직접 시작":pro.entry==="developmental"?"신고선수 입단":pro.entry==="tryout"?"입단 테스트 합격":"프로 선수 생활 시작"}`,"entry");
+    add("entry",joined,"프로 입단",`${clubName(state,pro.firstClub)} · ${pro.entry==="direct"?"프로 직접 시작":pro.entry==="pohang"?"고교 미지명 · 포항 웨일즈 입단":pro.entry==="developmental"?"신고선수 입단":pro.entry==="tryout"?"입단 테스트 합격":"프로 선수 생활 시작"}`,"entry");
   }
   const labels={debut:"첫 1군 출전",start:"첫 선발 출전",hit:"첫 안타",homeRun:"첫 홈런",strikeout:"첫 탈삼진"};
   for(const key of Object.keys(labels) as (keyof typeof labels)[]){const date=pro.firsts[key];if(date)add(`first-${key}`,date,labels[key],"1군 무대에 남긴 첫 기록","record");}

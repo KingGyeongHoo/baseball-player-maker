@@ -57,10 +57,10 @@ test('regular rookies start in the third squad at full growth, with no independe
  for(const rookie of s.players.filter(p=>p.professional.rookieYear===s.calendar.seasonYear))assert.equal(q.proSquad(rookie.teamId),rookie.proContract.status==='developmental'?'developmental':'third');
 });
 test('annual intake is split 90/10, salaries and growth follow status, and repeated drafts add nobody',()=>{
- const s=fixture(),old=new Set(s.players.map(p=>p.id)),year=s.calendar.seasonYear+1;life.addRookieClass(s,year);const added=s.players.filter(p=>!old.has(p.id)),dev=added.filter(p=>p.proContract.status==='developmental');
+ const s=fixture(),old=new Set(s.players.map(p=>p.id)),year=s.calendar.seasonYear+1;life.addRookieClass(s,year);const added=s.players.filter(p=>!old.has(p.id)&&p.professional.contract.club<10),dev=added.filter(p=>p.proContract.status==='developmental');
  assert.ok(added.length>=90&&added.length<=110);assert.equal(dev.length,Math.round(added.length*.1));
  for(const p of added){const d=p.proContract.status==='developmental';assert.equal(q.proSquad(p.teamId),d?'developmental':'third');assert.equal(e.growthMultiplier(p),d?.9:1);assert.equal(p.professional.contract.salary,d?33_000_000:50_000_000);}
- const ids=s.players.map(p=>p.id);life.addRookieClass(s,year);assert.deepEqual(s.players.map(p=>p.id),ids);life.settleNPCFreeAgents(s,year);assert.equal(s.players.filter(p=>!old.has(p.id)&&p.professional.rookieYear===year).length,added.length);
+ const ids=s.players.map(p=>p.id);life.addRookieClass(s,year);assert.deepEqual(s.players.map(p=>p.id),ids);life.settleNPCFreeAgents(s,year);assert.equal(s.players.filter(p=>!old.has(p.id)&&p.professional.rookieYear===year&&p.professional.contract?.club<10).length,added.length);
 });
 test('one-time organization respects the second-team promotion step and preserves records and contracts',()=>{
  const s=fixture();delete s.proWorld.squadsVersion;const club=0,members=s.players.filter(p=>p.teamId>=0&&p.teamId%10===club&&p.position==='SS');

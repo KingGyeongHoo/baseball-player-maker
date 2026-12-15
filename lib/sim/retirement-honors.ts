@@ -217,7 +217,7 @@ export function retirementEligibility(s:GameState,p:Player,withProgress=false){
   const farmOnly=club!==undefined&&isFarmOnlyClub(club);
   return {club,score,grade,seasons,consecutive,oneClub,criteria,debutSeasons,
     ...(progress?{progress}:{}),
-    ceremony:!farmOnly&&debutSeasons>=retirementHonorRules.debutCeremony||club!==undefined&&meetsHonorTier(retirementHonorRules.ceremonyTiers,clubCriteria?.clubWar??0,achievement?.points??0)&&(seasons>=retirementHonorRules.ceremonyTotal||consecutive>=retirementHonorRules.ceremonyConsecutive),
+    ceremony:!farmOnly&&(debutSeasons>=retirementHonorRules.debutCeremony||club!==undefined&&meetsHonorTier(retirementHonorRules.ceremonyTiers,clubCriteria?.clubWar??0,achievement?.points??0)&&(seasons>=retirementHonorRules.ceremonyTotal||consecutive>=retirementHonorRules.ceremonyConsecutive)),
     tour:!farmOnly&&tourAllowed&&(debutSeasons>=retirementHonorRules.debutTour||club!==undefined&&meetsHonorTier(retirementHonorRules.tourTiers,clubCriteria?.clubWar??0,achievement?.points??0)&&(seasons>=retirementHonorRules.tourTotal||consecutive>=retirementHonorRules.tourConsecutive)),
     retiredNumber:!farmOnly&&!!criteria&&!!achievement?.met};
 }

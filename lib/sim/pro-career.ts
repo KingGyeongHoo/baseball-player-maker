@@ -24,10 +24,11 @@ import {clubAwardLevel,clubAwardNames} from './pro-career-evaluation';
 import {pendingNationalOffseason} from './national-tournament';
 import {cloneGameState} from './state-clone';
 import {installFarmLeagueClubs} from './farm-clubs';
+import {organizePohangSquads} from './pohang-whales';
 import {teamById} from './club-names';
-import {regularClubCount,isGameTeam,isFirstTeam,thirdTeamOf,developmentalTeamOf,isDevelopmentalTeam,isSecondTeam,secondTeamOf} from "./team-ids";
+import {POHANG_CLUB,inClub,regularClubCount,isGameTeam,isFirstTeam,thirdTeamOf,developmentalTeamOf,isDevelopmentalTeam,isSecondTeam,secondTeamOf} from "./team-ids";
 
-export type CareerChoice = "join" | "tryout" | "college" | "developmental" | "direct";
+export type CareerChoice = "join" | "tryout" | "college" | "developmental" | "direct" | "pohang";
 const slots: Position[] = ["C","C","C","1B","1B","2B","2B","3B","3B","SS","SS","LF","LF","CF","CF","RF","RF","1B","SP","SP","SP","SP","SP","SP","RP","RP","RP","RP","CP","CP"];
 const notice = (s: GameState, kind: NonNullable<GameState["careerNotice"]>["kind"], title: string, message: string|ReturnType<typeof registrationChangeNotice>) => {
   s.careerNotice = { id: `${s.date}:${s.week}:${kind}`, date: s.date, kind, title, ...(typeof message==='string'?{message}:message) };
@@ -106,8 +107,10 @@ export function continueCareer(input: GameState, choice: CareerChoice, developme
   const board = choice==="direct"?[]:s.careerMode === "college" ? info.collegeDraft ?? [] : s.draft;
   const pick = board.find(row => row.playerId === p.id);
   let club = pick ? draftClubs.indexOf(pick.club) : -1;
-  let entry: "draft" | "tryout" | "collegeDraft" | "developmental" | "direct" = s.careerMode === "college" ? "collegeDraft" : "draft";
+  let entry: "draft" | "tryout" | "collegeDraft" | "developmental" | "direct" | "pohang" = s.careerMode === "college" ? "collegeDraft" : "draft";
   if(choice==="direct"){club=hash(`${s.seed}:direct-club`)%regularClubCount;entry="direct";}
+  // 지명받지 못한 선수는 2군 전용 구단 포항 웨일즈에 입단할 수 있다(2군 리그에서만 뛰며 프로 구단 제안을 노린다)
+  if(choice==="pohang"){if(pick)throw new Error("지명받은 구단 입단을 먼저 확인해 주세요.");club=POHANG_CLUB;entry="pohang";}
   if (choice === "developmental") {
     if(pick){
       if(s.draftOutcome?.rejected!==true||!developmentalClub||!rejectedDraftOffers(s).includes(developmentalClub))throw new Error("지명 거부 후 제안받은 세 구단 중에서 선택해 주세요.");
@@ -154,6 +157,7 @@ export function continueCareer(input: GameState, choice: CareerChoice, developme
     s.players.push(rookie);
   }
   p.teamId = thirdTeamOf(club); if (!s.players.some(other => other.id === p.id)) s.players.push(p);
+  const pohang=choice==="pohang";
   info.pro = { club,rookieYear:year,level:"third",nextReviewDate:`${year}-03-15`,entry,firstTeamWeeks:0,secondTeamWeeks:0,transactions:[] };
   resetWorld(s,p,year,true);
   const developmentalEntry=entry==="developmental"||choice==="direct"&&roleScore(p)<params["pro.second_mean"];
@@ -161,9 +165,15 @@ export function continueCareer(input: GameState, choice: CareerChoice, developme
   if(developmentalEntry){p.teamId=developmentalTeamOf(club);info.pro.level="developmental";}
   ensureProWorld(s);
   installFarmLeagueClubs(s,year);
+  if(pohang){
+    // 포항은 2군·잔류군 중 능력에 맞는 곳에서 시작한다
+    organizePohangSquads(s);info.pro.level=isSecondTeam(p.teamId)?"second":"third";
+    s.proWorld!.goal="프로 구단 영입 제안";s.proWorld!.longGoal="2군 리그 활약으로 프로 구단 입단";
+  }
   syncJerseyNumbers(s);
   capturePlayerEvaluations(s,"entry");
-  notice(s,"entry",developmentalEntry ? "신고선수로 프로에 입단했습니다" : "프로 유니폼을 입었습니다",developmentalEntry
+  if(pohang)notice(s,"entry","포항 웨일즈에 입단했습니다",`2군 전용 구단 포항 웨일즈의 ${isSecondTeam(p.teamId)?"2군":"잔류군(3군)"}에서 시작합니다. 포항은 1군이 없어 2군 리그에서만 뜁니다. 계약은 1년씩이며, 능력과 2군 성적이 뛰어나면 시즌 후 프로 구단의 영입 제안을 받을 수 있습니다. 고교 능력치와 개인 기록은 그대로 이어집니다.`);
+  else notice(s,"entry",developmentalEntry ? "신고선수로 프로에 입단했습니다" : "프로 유니폼을 입었습니다",developmentalEntry
     ? `${draftClubs[club]} 육성선수로 시작합니다. ${choice==="direct"?"현재 보직 기량을 평가받아 신고선수로 입단했습니다. ":""}성장은 일반 선수의 90%입니다. 기량·컨디션 평가로 2군 출전 기회를 얻고 실제 경기 성과로 정식 선수 전환에 도전합니다.`
     : `${draftClubs[club]} 잔류군(3군)에서 신인 시즌을 시작합니다. 성장 효율은 처음부터 100%이며, 같은 평가에서는 육성선수보다 먼저 2군 승격 기회를 얻습니다. ${entry==="direct"?"배정된 능력치로 프로 커리어를 시작합니다.":"고교 능력치와 개인 기록은 그대로 이어집니다."}`);
   if(p.professional?.twoWayHistory?.some(row=>row.action==="단일 역할 입단"))s.careerNotice!.message+=` 프로 겸업은 낮은 OVR이 높은 OVR의 75% 이상이어야 하므로 ${positions[p.position]}에 집중합니다. 양쪽 능력을 키워 겸업에 다시 도전할 수 있습니다.`;
@@ -205,7 +215,7 @@ export function reviewDevelopmentContract(s: GameState) {
     const warContext=createProWarContext(s);
     let notified=false;
     for(const q of candidates){if(!q.proContract||!developmentProgress(q,s.calendar.seasonYear,warContext).qualified)continue;
-      q.proContract.status="regular";q.proContract.convertedDate=s.date;if(isDevelopmentalTeam(q.teamId))setProSquad(s,q,"third");if(q.id===s.playerId){if(s.postSchool?.pro)s.postSchool.pro.level=isFirstTeam(q.teamId)?"first":isSecondTeam(q.teamId)?"second":"third";if(s.proWorld.goal==="정식 선수 전환")s.proWorld.goal="1군 승격";}const contract=q.professional?.contract;if(contract){contract.segments.push({from:s.date,salary:BASE_SALARY});contract.salary=Math.max(contract.salary,BASE_SALARY);}
+      q.proContract.status="regular";q.proContract.convertedDate=s.date;if(isDevelopmentalTeam(q.teamId))setProSquad(s,q,"third");if(q.id===s.playerId){if(s.postSchool?.pro)s.postSchool.pro.level=isFirstTeam(q.teamId)?"first":isSecondTeam(q.teamId)?"second":"third";if(s.proWorld.goal==="정식 선수 전환")s.proWorld.goal=inClub(q.teamId,POHANG_CLUB)?"프로 구단 영입 제안":"1군 승격";}const contract=q.professional?.contract;if(contract){contract.segments.push({from:s.date,salary:BASE_SALARY});contract.salary=Math.max(contract.salary,BASE_SALARY);}
       if(q.id===p.id){proNotice(s,`registered:${s.calendar.seasonYear}:${q.id}`,"정식 선수 전환!","정식 전환 요건을 충족하여 정식 선수로 전환되었습니다.","registered");notified=true;}
       proNews(s,`${q.name} · 2군 성과로 정식 선수 전환`,`${s.calendar.seasonYear}:registered:${q.id}`);
     }return notified;

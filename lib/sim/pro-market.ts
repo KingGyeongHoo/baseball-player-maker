@@ -24,6 +24,8 @@ import {refreshSeasonEvaluations} from './pro-season-evaluation';
 import {freezeSeasonRankings,needsSeasonRankings} from './pro-season-ranking';
 import {inClub,secondTeamOf,isLowerTeam,isSecondTeam,isReserveTeam,thirdTeamOf,developmentalTeamOf,teamClub,isFirstTeam,isThirdTeam,isFarmOnlyClub} from "./team-ids";
 import {carryServingContracts,farmClubFinance,isServingMilitary} from "./farm-clubs";
+import {pohangMarketOffers,pohangOffer} from "./pohang-whales";
+import {POHANG_CLUB} from "./team-ids";
 
 function registrationPayMultiplier(p:Player,year:number,s?:GameState){
   const pro=p.professional,assessment=pro?.assessments?.find(row=>row.year===year);
@@ -227,7 +229,8 @@ export function openContractMarket(s:GameState){
   const w=s.proWorld!,p=getPlayer(s),pro=p.professional!,year=w.year+1;
   if(w.market?.year===year)return;
   if(pro.contract&&pro.contract.endYear>=year){w.market={year,kind:"renewal",round:0,offers:[],settled:true};return;}
-  const kind=pro.employment!=="active"?"released":pro.faEligible&&p.proContract?.status!=="developmental"?"fa":"renewal";
+  // 포항 웨일즈 선수는 FA 경쟁 시장에 나가지 않는다. 포항 재계약과 (있으면) 프로 구단 영입 제안을 받는다.
+  const kind=pro.employment!=="active"?"released":pro.contract?.club===POHANG_CLUB?"renewal":pro.faEligible&&p.proContract?.status!=="developmental"?"fa":"renewal";
   w.market={year,kind,round:0,offers:[],settled:false};w.stage="offseason";refreshOffers(s);
 }
 function lastChanceOffer(s:GameState,p:Player,club:number,year:number):ContractOffer|null{
@@ -245,6 +248,11 @@ export function refreshOffers(s:GameState){
     if(!offer)retireProfessional(s,"FA 시장과 원소속팀에서 계약 제안을 받지 못해 은퇴했습니다.");
     return;
   }
+  if(own===POHANG_CLUB&&pro.employment==="active"&&market.kind==="renewal"){
+    market.offers=pohangMarketOffers(s,p,market.year).map(offer=>({...offer,id:`${offer.id}:${market.round}`}));
+    if(!market.offers.length){releasePlayer(s,p,"포항 웨일즈 선수단 정리",market.year);market.kind="released";refreshOffers(s);}
+    return;
+  }
   const clubs=market.kind==="renewal"&&own!==null?[own]:w.clubs.map(c=>c.id).sort((a,b)=>{
     const need=(club:number)=>{const same=clubRoster(s,club).filter(q=>q.position===p.position);return 100-Math.max(0,...same.map(q=>roleScore(q)))+(own===club?3:0)+clubInterest(s,p,club,market.year-1)*.2;};return need(b)-need(a)||a-b;
   });
@@ -260,6 +268,8 @@ export function refreshOffers(s:GameState){
   const selected=retention?[retention]:[],plans=new Set(selected.map(offer=>offer.faTerms?.plan));
   for(const offer of offers)if(selected.length<3&&!selected.includes(offer)&&!plans.has(offer.faTerms?.plan)){selected.push(offer);plans.add(offer.faTerms?.plan);}
   for(const offer of offers)if(selected.length<3&&!selected.includes(offer))selected.push(offer);
+  // 방출된 무소속 선수에게 제안이 거의 없거나 모두 잔류군·육성 조건이면 포항 웨일즈가 1년 계약을 제안한다
+  if(market.kind==="released"&&(selected.length<2||selected.every(offer=>offer.startingLevel!=="first"&&offer.startingLevel!=="second"))){const offer=pohangOffer(s,p,market.year,"join");if(offer)selected.push({...offer,id:`${offer.id}:${market.round}`});}
   market.offers=selected;
   if(!market.offers.length&&market.kind==="renewal"){
     releasePlayer(s,p,"구단 수요·예산과 계약 평가를 반영했습니다.",market.year);market.kind="released";refreshOffers(s);
@@ -363,7 +373,9 @@ export function tradePlayer(s:GameState,p:Player,requestedByPlayer=false):boolea
   const half=s.calendar.events.filter(g=>g.competitionId==="pro-first")[360]?.date;if(w.stage==="regular"&&half&&s.date>half)return false;
   const requiredYear=w.stage==="summary"||w.stage==="offseason"?w.year+1:w.year;if(pro.contract.endYear<requiredYear)return false;
   const from=pro.contract.club,value=contractValue(p,w.year,s.date);
-  const options=s.players.filter(q=>q.id!==p.id&&q.teamId>=0&&teamClub(q.teamId)!==from&&q.professional?.contract&&q.professional.contract.endYear>=requiredYear&&q.professional.employment==="active"&&Math.abs(contractValue(q,w.year,s.date)-value)<=12)
+  // 2군 전용 구단(포항)은 트레이드에 참여하지 않는다
+  if(isFarmOnlyClub(from))return false;
+  const options=s.players.filter(q=>q.id!==p.id&&q.teamId>=0&&teamClub(q.teamId)!==from&&!isFarmOnlyClub(teamClub(q.teamId))&&q.professional?.contract&&!isFarmOnlyClub(q.professional.contract.club)&&q.professional.contract.endYear>=requiredYear&&q.professional.employment==="active"&&Math.abs(contractValue(q,w.year,s.date)-value)<=12)
     .filter(q=>canRemove(s,p)&&canRemove(s,q)&&!(w.stove&&!w.stove.closed&&w.stove.movedIds.includes(q.id))).sort((a,b)=>Math.abs(contractValue(a,w.year,s.date)-value)-Math.abs(contractValue(b,w.year,s.date)-value)||a.id.localeCompare(b.id));
   for(const q of options){const other=q.professional!,to=other.contract!.club,pc=pro.contract,qc=other.contract!;
     const future=Math.max(pc.endYear,qc.endYear);let affordable=true;
@@ -423,6 +435,7 @@ export function careerRequest(s:GameState,kind:"chance"|"position"|"manage"|"tra
   if(requestAfter&&s.date<requestAfter)throw new Error(`${requestAfter} 이후 다시 요청할 수 있습니다.`);
   if(pro.employment!=="active")throw new Error("구단 소속 상태에서 요청할 수 있습니다.");
   if(!winterTrade)pro.requestAfter=addDays(s.date,28);
+  if(kind==="trade"&&isFarmOnlyClub(pro.contract?.club??teamClub(p.teamId)))throw new Error("포항 웨일즈는 트레이드에 참여하지 않습니다. 시즌 후 프로 구단의 영입 제안을 기다려 주세요.");
   if(kind==="trade"){
     pro.tradeRequestAfter=addDays(s.date,winterTrade?7:28);
     if(!tradePlayer(s,p,true))proNotice(s,`request:${s.date}`,"트레이드 요청 결과","현재 조건에 맞는 교환 상대와 구단 합의를 찾지 못했습니다.");return;

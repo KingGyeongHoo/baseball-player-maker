@@ -432,7 +432,7 @@ export type GameState = {
     tryouts: { year: number; score: number; chance: number; success: boolean }[];
     pro?: {
       club: number; rookieYear: number; level: ProSquad; nextReviewDate: string;
-      entry: "draft" | "tryout" | "collegeDraft" | "developmental" | "direct"; debutDate?: string;
+      entry: "draft" | "tryout" | "collegeDraft" | "developmental" | "direct" | "pohang"; debutDate?: string;
       firstTeamWeeks: number; secondTeamWeeks: number;
       transactions: { date: string; from: ProSquad; to: ProSquad; reason: string; exchangedPlayerId: string }[];
     };

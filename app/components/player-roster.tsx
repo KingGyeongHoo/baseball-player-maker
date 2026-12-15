@@ -24,7 +24,7 @@ import type { DraftPick, GameState, Player } from "../../lib/sim/types";
 import { dashboardRecordValues } from "./dashboard-records";
 import DraftRoundBadge from "./draft-round-badge";
 import { proSquad } from "../../lib/sim/pro-squads";
-import { isDevelopmentalTeam, isGameTeam, isReserveTeam, teamClub } from "../../lib/sim/team-ids";
+import { isDevelopmentalTeam, isFarmOnlyClub, isGameTeam, isReserveTeam, teamClub } from "../../lib/sim/team-ids";
 import {positionRivals} from '../../lib/sim/pro-positions';
 import {proRegistrationStatus} from '../../lib/sim/pro-registration-status';
 import Tooltip from "./tooltip";
@@ -248,6 +248,10 @@ function PlayerRoster({
     [level, setLevel] = useState<RosterLevel>(
       pro ? (proSquad(mine.teamId) ?? "total") : "total",
     );
+  const myClub =
+    state.postSchool?.pro?.club ??
+    (mine.teamId >= 0 ? teamClub(mine.teamId) : undefined);
+  const farmOnlyClub = pro && myClub !== undefined && isFarmOnlyClub(myClub);
   const assignments = useMemo(
     () =>
       rosterUsageLabels(state,
@@ -353,7 +357,10 @@ function PlayerRoster({
                 ["developmental", "육성선수"],
                 ["total", "전체·시즌 합계"],
               ] as const
-            ).map(([id, label]) => (
+            )
+              // 2군 전용 구단(포항 웨일즈) 선수단에는 1군이 없다
+              .filter(([id]) => !(id === "first" && scope !== "all" && farmOnlyClub))
+              .map(([id, label]) => (
               <button
                 key={id}
                 className={level === id ? "selected" : ""}

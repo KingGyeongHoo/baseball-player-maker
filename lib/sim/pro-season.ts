@@ -54,6 +54,8 @@ import {faPackageSummary,payOption} from './pro-fa-package';
 export {archiveProfessionalSeason,retireProfessional} from "./pro-retirement";
 import {dischargeMilitaryPlayers,farmLeagueActive,isServingMilitary,prepareFarmClubsForSeason} from './farm-clubs';
 import {divisionStandings} from './league-standings';
+import {acceptPohangOffer,isPohangPlayer,noticePohangGraduation,pohangKeepsVeteran,reviewPohangScouting,signUndraftedForPohang} from './pohang-whales';
+import {POHANG_CLUB} from './team-ids';
 
 function payroll(s:GameState,p:Player){
   const pro=p.professional!,year=s.calendar.seasonYear;if(pro.salaries.some(row=>row.year===year))return;
@@ -236,9 +238,12 @@ export function addRookieClass(s:GameState,year:number){
   const picks=draftPlayers(state,{order,roster:s.players.filter(p=>!seasonExit(p,w.year))});
   s.rngStates.draft=state.rngStates.draft;
   const developmentalIds=rookieDevelopmentalIds(s.seed,year,picks.map(p=>p.playerId));
-  for(const pick of picks){const p=candidates.find(p=>p.id===pick.playerId)!,club=draftClubs.indexOf(pick.club),developmental=developmentalIds.has(p.id);p.grade=0;p.age=19;p.teamId=clubTeam(club,developmental?3:2);p.careerMode="pro";p.seasonStats=emptyRecord();p.recentAppearances=[];p.proContract={status:developmental?"developmental":"regular",joinedDate:`${year}-03-01`};
+  const enroll=(p:Player,club:number,developmental:boolean)=>{p.grade=0;p.age=19;p.teamId=clubTeam(club,developmental?3:2);p.careerMode="pro";p.seasonStats=emptyRecord();p.recentAppearances=[];p.proContract={status:developmental?"developmental":"regular",joinedDate:`${year}-03-01`};
     initializeProfessional(s,p,club,developmental?"developmental":"draft");p.professional!.rookieYear=year;p.professional!.agedYear=year;p.professional!.contract=contractFor(club,year,developmental?MIN_PRO_SALARY:BASE_SALARY);p.professional!.service=[{club,from:year,to:year}];s.players.push(p);
-  }
+  };
+  for(const pick of picks){const p=candidates.find(p=>p.id===pick.playerId)!;enroll(p,draftClubs.indexOf(pick.club),developmentalIds.has(p.id));}
+  // 지명받지 못한 고교 졸업 예정자 일부는 포항 웨일즈가 입단을 제의한다
+  signUndraftedForPohang(s,year,candidates,new Set(picks.map(pick=>pick.playerId)),enroll);
   // Assess the completed intake, not an empty place reserved for an unknown
   // prospect. New rookies count when deciding which old positions are surplus.
   for(let club=0;club<regularClubCount;club++)trimForRookies(s,club,0,year);
@@ -259,7 +264,8 @@ function retireAtSeasonEnd(s:GameState){
     const reason=veteranRetirementReason(p,s.proWorld!.year)??(p.professional.unattachedYears>=2?'무소속으로 두 시즌을 마쳐 도전을 마무리했습니다.':undefined);
     if(!reason)continue;
     if(p.id===s.playerId)s.proWorld!.pendingRetirement??={year:s.proWorld!.year,reason};
-    else retireNPC(s,p,reason);
+    // 노장 은퇴 판정을 받은 NPC 일부는 포항 웨일즈에서 한 해 더 뛴다
+    else if(!(p.professional.unattachedYears<2&&veteranRetirementReason(p,s.proWorld!.year)&&pohangKeepsVeteran(s,p,s.proWorld!.year+1)))retireNPC(s,p,reason);
   }
 }
 export function prepareOffseason(s:GameState){
@@ -299,7 +305,7 @@ export function prepareOffseason(s:GameState){
     return;
   }
   if(w.retired)return;
-  discardRetiredPlayers(s);addRookieClass(s,year);applySeasonExitPolicies(s);openContractMarket(s);if(w.retired)return;processStoveRound(s);if(w.retired)return;w.stage="offseason";
+  discardRetiredPlayers(s);addRookieClass(s,year);applySeasonExitPolicies(s);reviewPohangScouting(s,year);openContractMarket(s);if(w.retired)return;processStoveRound(s);if(w.retired)return;w.stage="offseason";
   presentAwardsCeremony(s);
 }
 function processStoveRound(s:GameState){
@@ -395,7 +401,7 @@ export function startNextProSeason(s:GameState,unattached=false){
   for(let club=0;club<regularClubCount;club++)normalizeFirstTeamRoster(s,club);
   ensurePlayableFarmRosters(s);
   delete w.monthly;delete w.lastMonthly;delete w.allstar;delete w.stove;
-  w.goal=p.proContract?.status==="developmental"?"정식 선수 전환":p.teamId<0?"새 구단 계약":isLowerTeam(p.teamId)?"1군 승격":"1군 정착과 시즌 성과";w.longGoal=(p.age??19)>=33?"몸 관리와 통산 기록":p.professional!.faEligible?"우승과 좋은 계약":"1군 등록 150일씩 8시즌";
+  w.goal=p.proContract?.status==="developmental"?"정식 선수 전환":p.teamId<0?"새 구단 계약":isPohangPlayer(p)?"프로 구단 영입 제안":isLowerTeam(p.teamId)?"1군 승격":"1군 정착과 시즌 성과";w.longGoal=(p.age??19)>=33?"몸 관리와 통산 기록":p.professional!.faEligible?"우승과 좋은 계약":"1군 등록 150일씩 8시즌";
   capturePlayerEvaluations(s,"season-start");
   proNotice(s,`camp:${year}`,`${year} 캠프 시작`,`${p.age}세 · ${clubName(s,p.teamId<0?null:teamClub(p.teamId))} · 지난 시즌 기록과 계약을 유지합니다. 노화는 이번 시즌 나이에 따라 한 번 적용했습니다.${unattached?" 무소속 훈련은 성장 60%, 공식 경기와 FA 공헌일은 없습니다.":" 개막 등록은 경쟁·컨디션에 따라 평가합니다."}`);
 }
@@ -450,7 +456,8 @@ export function actOnProCareer(input:GameState,action:ProAction):GameState{
   if(action.type==="wait"){advanceStoveLeague(s);return finish();}
   if(action.type==="accept"){
     const offer=w.market?.offers.find(v=>v.id===action.id);if(!offer||w.market!.settled)throw new Error("유효한 계약 제안이 아닙니다.");
-    signContract(s,p,offer);w.market!.settled=true;proNotice(s,`contract:${offer.id}`,"계약을 체결했습니다",`${clubName(s,offer.club)} · ${offer.years}년 · 연봉 ${Math.trunc(offer.salary/10_000).toLocaleString()}만 원${offer.faPackage?` · ${faPackageSummary(offer.salary,offer.years,offer.faPackage)}`:''}. 예상 역할은 계획이며 출전 보장은 아닙니다.`);return finish();
+    if(offer.club===POHANG_CLUB)acceptPohangOffer(s,p,offer);else {signContract(s,p,offer);if(offer.pohang==="scout")noticePohangGraduation(s,offer);}
+    w.market!.settled=true;proNotice(s,`contract:${offer.id}`,"계약을 체결했습니다",`${clubName(s,offer.club)} · ${offer.years}년 · 연봉 ${Math.trunc(offer.salary/10_000).toLocaleString()}만 원${offer.faPackage?` · ${faPackageSummary(offer.salary,offer.years,offer.faPackage)}`:''}. 예상 역할은 계획이며 출전 보장은 아닙니다.`);return finish();
   }
   if(action.type==="unattached"){prepareOffseason(s);if(w.retired||s.careerNotice||s.careerEvent)return finish();if(w.market?.retentionOnly)throw new Error("원소속팀의 마지막 계약 제안 또는 은퇴를 선택해 주세요.");if(w.market?.kind==="renewal"&&p.professional!.employment==="active")throw new Error("FA 전에는 구단 동의 없이 계약을 해제할 수 없습니다.");startNextProSeason(s,true);return finish();}
   if(action.type==="nextSeason"){

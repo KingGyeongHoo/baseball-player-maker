@@ -41,7 +41,7 @@ import {actOnProCareer,canEnterNextProCamp,needsContractUpgrade,needsPostseasonU
 import {needsProScheduleUpgrade} from "../../lib/sim/pro-schedule";
 import {needsAllstarScheduleUpgrade} from "../../lib/sim/pro-allstar-calendar";
 import {needsProSquadUpgrade,squadLabel} from "../../lib/sim/pro-squads";
-import { isLowerTeam } from "../../lib/sim/team-ids";
+import { POHANG_CLUB, inClub, isLowerTeam } from "../../lib/sim/team-ids";
 import { DraftRoundTable } from "./draft-board";
 import {nationalOffseasonActionLabel} from '../../lib/sim/national-tournament';
 import {needsNationalInvitationUpgrade} from '../../lib/sim/national-teams';
@@ -55,7 +55,7 @@ export function DevelopmentContract({player,state}:{player:Player;state:GameStat
   const pitchingRule=progress.pitchingThresholds.find(rule=>progress.outs<=rule.innings*3)??progress.pitchingThresholds[progress.pitchingThresholds.length-1];
   const conversionStatus=progress.minimumSample?" · 시즌 종료 시 전환 대상":" · 최소 출전 미달";
   return <section className="development-contract-note" aria-label="선수 등록 상태"><div><b>신고선수 · 성장 90%</b>
-    <p>출전 경쟁에서 불리하며, 정식 전환 후 1군 승격이 가능합니다.</p></div>
+    <p>{inClub(player.teamId,POHANG_CLUB)?"출전 경쟁에서 불리하며, 정식 전환 후 포항 웨일즈 2군 등록이 가능합니다.":"출전 경쟁에서 불리하며, 정식 전환 후 1군 승격이 가능합니다."}</p></div>
     <div className="development-contract-progress"><p>{progress.war?`WAR ${progress.warWins.toFixed(2)}${conversionStatus}`:"WAR 1.5 이상"}</p><p>{progress.rating?`출전평가 ${progress.selectionGrade}${conversionStatus}`:"시즌 종료 시 심사 · 출전평가 C 이상"}</p><p>{progress.allstar?`2군 올스타${conversionStatus}`:"2군 올스타 공식 선정"}</p>{(player.twoWay||!["SP","RP","CP"].includes(player.position))&&<><p>타자 현재 {progress.PA}타석 · {progress.HR}홈런 · {progress.H}안타 · 타율 {progress.average===null?"—":progress.average.toFixed(3).replace(/^0/,"")}</p><p>{battingRule.plateAppearances}타석 이상 + ({battingRule.hits}안타 또는 {battingRule.homeRuns}홈런 또는 타율 {battingRule.average.toFixed(3).replace(/^0/,"")} 이상)</p></>}
       {!progress.allstar&&(player.twoWay||["SP","RP","CP"].includes(player.position))&&<><p>{progress.pitchingMilestone.key==='wins'?"선발":progress.pitchingMilestone.key==='saves'?"마무리":"중간계투"} 현재 {formatInnings(progress.outs)}이닝 · {progress.pitchingMilestoneCount}{progress.pitchingMilestone.label} · 평균자책점 {progress.pitchingERA===null?"—":progress.pitchingERA.toFixed(2)}</p><p>{pitchingRule.innings}이닝 이상 + {pitchingRule.required}{progress.pitchingMilestone.label} 이상 + 평균자책점 {pitchingRule.era.toFixed(2)} 이하</p></>}
       {!progress.allstar&&player.twoWay&&<p>투수·타자 중 한 조건 달성 시 전환</p>}</div>

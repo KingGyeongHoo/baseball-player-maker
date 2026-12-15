@@ -1,11 +1,14 @@
 import {addDays,available,roleFor,selectionScore} from './engine';
 import {canAssignProSquad,currentProPosition,guaranteedProSquad} from './pro-positions';
 import type {GameState,Player} from './types';
-import {teamLevel,teamClub,secondTeamOf} from './team-ids';
+import {teamLevel,teamClub,secondTeamOf,isFarmOnlyClub,POHANG_CLUB} from './team-ids';
+import {pohangRegistrationStatus} from './pohang-whales';
 
 export function proRegistrationStatus(s:GameState,p:Player){
   if(p.teamId<0)return '구단에 입단한 뒤 등록 심사를 받습니다.';
   const level=teamLevel(p.teamId),club=teamClub(p.teamId);
+  if(club===POHANG_CLUB)return pohangRegistrationStatus(s,p);
+  if(isFarmOnlyClub(club))return '문경 피닉스(상무)에서 복무 중입니다. 전역하면 원소속 구단 2군으로 복귀합니다.';
   if(level>=2)return '1군에 올라가려면 먼저 2군 등록 심사를 통과해야 합니다. 3군의 2군 경기 출전은 등록 승격과 구분합니다.';
   const promised=guaranteedProSquad(p,s.date);
   if(promised==='first')return level===0?'FA 주전·보직 보장 계약으로 1군 등록을 유지합니다. 부상·휴식 시에는 경기에 쉬면서 1군에 남습니다.':'FA 1군 보장 계약이 남아 있어 다음 진행에서 잘못된 등록을 복구합니다.';

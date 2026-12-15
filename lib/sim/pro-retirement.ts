@@ -87,7 +87,7 @@ export function retireProfessional(s:GameState,reason="시즌 결산에서 은�
   delete w.pendingRetirement;
   delete w.offseasonContinuation;
   const proYears=p.career.filter(row=>row.careerMode==="pro").length,clubs=new Set(pro.service.map(v=>v.club)).size;
-  w.retired={date:s.date,reason,forfeited,summary:`${pro.entry==="developmental"?"신고선수":"지명 선수"}로 시작해 프로 ${proYears}시즌, ${clubs}개 구단의 기록을 남겼습니다.${p.proContract?.convertedDate?` ${p.proContract.convertedDate} 정식 전환을 이뤘습니다.`:""}${pro.firsts.debut?` 첫 1군 출전은 ${pro.firsts.debut}입니다.`:" 1군 정착을 향한 도전도 커리어에 남습니다."}`};
+  w.retired={date:s.date,reason,forfeited,summary:`${pro.entry==="developmental"?"신고선수":pro.entry==="pohang"?"포항 웨일즈 선수":"지명 선수"}로 시작해 프로 ${proYears}시즌, ${clubs}개 구단의 기록을 남겼습니다.${p.proContract?.convertedDate?` ${p.proContract.convertedDate} 정식 전환을 이뤘습니다.`:""}${pro.firsts.debut?` 첫 1군 출전은 ${pro.firsts.debut}입니다.`:" 1군 정착을 향한 도전도 커리어에 남습니다."}`};
   proNotice(s,`retirement:${w.year}`,`${p.name} 선수 은퇴`,`${reason}\n\n${w.retired.summary}`);
   // Announce only the highest farewell after the retirement notice is confirmed.
   const farewell=honor?{title:`${clubName(s,honor.club)} ${honor.number}번 영구결번`,message:`${clubName(s,honor.club)}에서 남긴 활약을 기려 ${p.name}의 ${honor.number}번을 영구결번으로 지정했습니다.`}

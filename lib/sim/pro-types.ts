@@ -57,7 +57,7 @@ export type ProSeasonArchive = {year:number;endDate?:string;standings:Standing[]
 export type SeasonRetiree={playerId:string;name:string;age:number;position:import("./types").Position;club:number;proYears:number;reason:string};
 export type ArchivedLeaderBoard={level:"first"|"second";field:"batting"|"pitching";metric:string;rows:{playerId:string;playerName:string;club:number;value:number}[]};
 export type ProSeries = {id:string;stage:"wildcard"|"semi"|"playoff"|"final";clubs:[number,number];wins:[number,number];target:number;game:number;lastDate:string;winner?:number;mvp?:ProAward;rosters:Record<string,string[]>;excluded:string[];drawHomes?:number[];processedGame?:number};
-export type ContractOffer = {id:string;club:number;year:number;years:number;salary:number;salaryBeforeMinimum?:number;role:string;kind:"renewal"|"fa"|"released";faRetention?:boolean;faTerms?:FaTerms;faPackage?:FaPackage;startingLevel?:ProSquad;lastChance?:true;negotiated:boolean;final:boolean;competition:string[];registration?:"developmental";assessment?:{current:number|null;cumulative:number|null;score:number}};
+export type ContractOffer = {id:string;club:number;year:number;years:number;salary:number;salaryBeforeMinimum?:number;role:string;kind:"renewal"|"fa"|"released";faRetention?:boolean;faTerms?:FaTerms;faPackage?:FaPackage;startingLevel?:ProSquad;lastChance?:true;negotiated:boolean;final:boolean;competition:string[];registration?:"developmental";/** 포항 웨일즈 관련 제안: scout=프로 구단 영입 제안, renewal=포항 재계약, join=포항 입단 */pohang?:"scout"|"renewal"|"join";assessment?:{current:number|null;cumulative:number|null;score:number}};
 // achievementPoints는 업적 점수 기준(2026-12-11) 이후 지정된 영구결번에만 있다
 export type RetiredNumberCriteria={clubWar:number;awardBonus:number;seasons:number;achievementPoints?:number};
 export type RetiredNumber={club:number;number:number;playerId:string;playerName:string;date:string;score:number;grade?:string;criteria?:RetiredNumberCriteria};
@@ -93,10 +93,12 @@ export type ProWorld = {
   /** 1이면 12팀(북부·남부) 2군 리그와 2군 전용 구단(포항·문경)이 있다. 기존 세이브는 다음 시즌 개막 때 1로 바뀐다 */
   farmLeagueVersion?:1;
   /** 2군 전용 구단 포항 웨일즈의 예산·잔여 연봉 부담. clubs에는 1군이 있는 10개 구단만 둔다 */
-  farmClub?:{id:10;budget:number;deadMoney:Record<string,number>};
+  farmClub?:{id:10;budget:number;deadMoney:Record<string,number>;scouting?:{year:number;offers:ContractOffer[]};log?:PohangYearLog[]};
   rookieCandidates?:Player[];
 };
 
+/** 포항 웨일즈 비시즌 기록(year = 다음 시즌) */
+export type PohangYearLog={year:number;joined:{freeAgent:number;undrafted:number;veteran:number;draft:number};proSignings:{playerId:string;name:string;club:number;level:'first'|'second'}[];draftIn:string[];draftOut:string[];released:number;retired:number};
 export type ProWarLine={batting:number;pitching:number;fielding:number;positional:number;pa:number;outs:number;bf:number;fieldingChances:number;fieldingOuts:number};
 export type ProWarAssessment={version:1|2|3;score:number;equivalentWins:number;first:ProWarLine;second:ProWarLine};
 export type ProSeasonEvaluation={version:1;regular:number;postseason:number;national:number;honors:number;score:number;injury?:import('./injury-system').InjurySeasonAdjustment};

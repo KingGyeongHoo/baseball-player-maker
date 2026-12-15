@@ -178,7 +178,7 @@ export function reviewLeagueRegistrations(s:GameState) {
   ensurePlayableFarmRosters(s);
   for(let club=0;club<regularClubCount;club++)normalizeFirstTeamRoster(s,club);
   summarizeRegistrationNotices(s,before,priorNotices);
-  if(s.postSchool?.pro)s.postSchool.pro.nextReviewDate=w.clubs[s.postSchool.pro.club].nextReview??s.postSchool.pro.nextReviewDate;
+  if(s.postSchool?.pro)s.postSchool.pro.nextReviewDate=w.clubs[s.postSchool.pro.club]?.nextReview??s.postSchool.pro.nextReviewDate;
   return !!s.careerNotice&&s.careerNotice.id!==previous;
 }
 export function reviewReserveRegistrations(s:GameState){
