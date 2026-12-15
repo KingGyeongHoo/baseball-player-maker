@@ -22,6 +22,7 @@ import { statKeys, type CareerEventBranch, type EventOpportunity, type EventScen
 
 import {canPlayRole,assertPositionEligible} from './position-eligibility';
 import {talentMultiplier} from './talent';
+import {cloneGameState} from './state-clone';
 export const eventLedger = (s: GameState) => s.eventLedger ??= { recent: [], centerGrades: [], nationalGrades: [], competitions: [], games: [] };
 const schoolCategories=new Map(schoolEventCatalog.map(e=>[e.id,e.category??'baseball']));
 const schoolFocuses=new Map(schoolEventCatalog.map(e=>[e.id,e.focus]));
@@ -202,12 +203,12 @@ export function resolveCareerEvent(input: GameState, choiceId: string): GameStat
   if (!input.careerEvent||input.phase === "ended"&&!(input.careerMode==="pro"&&["summary","offseason"].includes(input.proWorld?.stage??"")&&(!!input.careerEvent?.nationalContext||(national?.offered||!!input.careerEvent?.proEvent?.nationalKind)&&!national?.settled))) throw new Error("선택할 이벤트가 없습니다.");
   // An unchosen event from the previous fixed-point policy must not retain its
   // old +8/+12/+24 rewards after upgrading. Settled history is never rerolled.
-  if(needsPendingEventUpgrade(input)){input=structuredClone(input);upgradePendingCareerEvent(input);}
+  if(needsPendingEventUpgrade(input)){input=cloneGameState(input);upgradePendingCareerEvent(input);}
   const pending = input.careerEvent!;
   const choices = [2,3,4,eventRewardVersion].includes(pending.rewardVersion??0) ? pending.choices : createCareerEvent(pending.definitionId, getPlayer(input), pending.date, input.week, pending).choices;
   const selected = choices.find(choice => choice.id === choiceId);
   if (!selected) throw new Error("유효하지 않은 이벤트 선택입니다.");
-  const s = structuredClone(input), p = getPlayer(s), event = s.careerEvent!;
+  const s = cloneGameState(input), p = getPlayer(s), event = s.careerEvent!;
   const pitching=event.proEvent?.field?event.proEvent.field==='pitching':event.scene?!event.scene.batting:isPitcher(p.primaryRole);
   const proDefinition=event.proEvent?proEventCatalog.find(row=>row.id===event.definitionId):undefined;
   const schoolDefinition=event.proEvent?undefined:schoolEventCatalog.find(row=>row.id===event.definitionId);

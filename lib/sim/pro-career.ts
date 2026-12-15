@@ -22,6 +22,7 @@ import {rookieDevelopmentalIds,setProSquad} from "./pro-squads";
 import {isRemovedAwardCelebration,queuePersonalAwardNotices} from './pro-awards-ceremony';
 import {clubAwardLevel,clubAwardNames} from './pro-career-evaluation';
 import {pendingNationalOffseason} from './national-tournament';
+import {cloneGameState} from './state-clone';
 
 export type CareerChoice = "join" | "tryout" | "college" | "developmental" | "direct";
 const slots: Position[] = ["C","C","C","1B","1B","2B","2B","3B","3B","SS","SS","LF","LF","CF","CF","RF","RF","1B","SP","SP","SP","SP","SP","SP","RP","RP","RP","RP","CP","CP"];
@@ -29,7 +30,7 @@ const notice = (s: GameState, kind: NonNullable<GameState["careerNotice"]>["kind
   s.careerNotice = { id: `${s.date}:${s.week}:${kind}`, date: s.date, kind, title, ...(typeof message==='string'?{message}:message) };
 };
 export const acknowledgeCareer = (input: GameState): GameState => {
-  const s=structuredClone(input),notice=s.careerNotice;
+  const s=cloneGameState(input),notice=s.careerNotice;
   if(s.noticeQueue)s.noticeQueue=s.noticeQueue.filter(row=>!row.individualTitles&&!row.code?.startsWith('individual-titles:')&&!isRemovedAwardCelebration(row));
   const ceremony=notice?.code?.match(/^awards(-summary)?:(\d{4})$/);
   const awardYear=ceremony?Number(ceremony[2]):notice?.award?.year;

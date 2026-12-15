@@ -44,6 +44,7 @@ import {needsProSquadUpgrade,squadLabel} from "../../lib/sim/pro-squads";
 import { DraftRoundTable } from "./draft-board";
 import {nationalOffseasonActionLabel} from '../../lib/sim/national-tournament';
 import {needsNationalInvitationUpgrade} from '../../lib/sim/national-teams';
+import {cloneGameState} from "../../lib/sim/state-clone";
 
 export function DevelopmentContract({player,state}:{player:Player;state:GameState}) {
   if (player.proContract?.status!=="developmental") return null;
@@ -76,7 +77,7 @@ export default function ProLife({state,onChange,onReset}:{state:GameState;onChan
   const resetPending=useRef(false);
   const [autoProgress]=useState(()=>new AutoProgress());
   useEffect(()=>{
-    if(needsPendingEventUpgrade(state)){const next=structuredClone(state);upgradePendingCareerEvent(next);onChange(next);return;}
+    if(needsPendingEventUpgrade(state)){const next=cloneGameState(state);upgradePendingCareerEvent(next);onChange(next);return;}
     if(isSuppressedAwardCelebration(state.careerNotice)){onChange(acknowledgeCareer(state));return;}
     if(state.careerMode!=="pro"||state.proWorld&&state.proClubNamesVersion===2&&!needsPostseasonUpgrade(state)&&!needsProScheduleUpgrade(state)&&!needsProSquadUpgrade(state)&&!needsContractUpgrade(state)&&!needsAllstarScheduleUpgrade(state)&&!needsNationalInvitationUpgrade(state)&&!needsCareerHonorUpgrade(state))return;
     const scheduled=setTimeout(()=>{
@@ -139,7 +140,7 @@ export default function ProLife({state,onChange,onReset}:{state:GameState;onChan
   },[auto,busy,ended,state,outcome,advance,autoProgress]);
   const openRecords=useCallback((id=state.playerId)=>{setRecordId(id);setTab("records");},[state.playerId]);
   const openTraining=()=>setTab("training");
-  const saveTraining=()=>{if(editing||!validPolicy(policy))return;const next=structuredClone(state),saved=structuredClone(policy);getPlayer(next).trainingPolicy=saved;getPlayer(next).stance={...stance};setPolicy(structuredClone(saved));onChange(next);setTrainingMessage("훈련 설정을 저장했습니다.");};
+  const saveTraining=()=>{if(editing||!validPolicy(policy))return;const next=cloneGameState(state),saved=structuredClone(policy);getPlayer(next).trainingPolicy=saved;getPlayer(next).stance={...stance};setPolicy(structuredClone(saved));onChange(next);setTrainingMessage("훈련 설정을 저장했습니다.");};
   const saveRetirement=async()=>{if(busy)return;setBusy(true);try{await saveCareerInBackground(state,true);setRetirementSaveMessage("은퇴 커리어를 저장했습니다.");}catch(error){setError(error instanceof Error?error.message:"은퇴 커리어를 저장하지 못했습니다.");}finally{setBusy(false);}};
 
   return <><div className="utility-bar"><div><span>나만의 야구선수 만들기</span><span>CAREER LIFE · v0.7.4</span></div></div>

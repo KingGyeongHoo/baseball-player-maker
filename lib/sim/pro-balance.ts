@@ -1,6 +1,7 @@
 import {addDays,available,hash,params,pitchingRole,roleScore,gameSelectionScore} from './engine';
 import type {Game,GameState,Player} from './types';
 import {guaranteedProStarter} from './pro-positions';
+import {cachedScore} from './score-cache';
 import {farmSelectionTier,proGameTeam} from './pro-farm-roster';
 import {proPitchingFatigueRules,proStarterEligible} from './pro-pitching-fatigue';
 export const PRO_BALANCE_VERSION=6;
@@ -74,12 +75,15 @@ export function proRecentTeamGames(s:GameState,team:number,date:string){
   const competition=team<10?'pro-first':'pro-second';
   return s.calendar.events.filter(g=>(g.competitionId===competition||competition==='pro-second'&&g.competitionId.startsWith('pro-farm-playoffs-'))&&!g.exhibition&&g.status==='completed'&&g.date<=date&&[g.homeTeamId,g.awayTeamId].includes(team)).sort((a,b)=>a.date.localeCompare(b.date));
 }
-export function proStarterReady(s:GameState,p:Player,date:string,team=proGameTeam(p)){
+export function proStarterReady(s:GameState,p:Player,date:string,team=proGameTeam(p),recent?:Game[]){
   if(pitchingRole(p)!=='선발'||!proStarterEligible(p)||!available(p,date)||p.fatigue>=params['coach.starter_fatigue']||p.lastPitched&&date<addDays(p.lastPitched,params['coach.starter_rest']+1))return false;
-  return !proRecentTeamGames(s,team,date).slice(-4).some(g=>g.lineup[g.homeTeamId===team?0:1]?.[9]===p.id||(g.boxScore[p.id]?.pitching.BF??0)>0);
+  return !(recent??proRecentTeamGames(s,team,date)).slice(-4).some(g=>g.lineup[g.homeTeamId===team?0:1]?.[9]===p.id||(g.boxScore[p.id]?.pitching.BF??0)>0);
 }
 // 로테이션 순서: 등록 단계·보장 선발 여부·선발 기량 순. 앞 5명이 1~5선발이다.
-export const proRotationOrder=(pitchers:Player[],date:string)=>[...pitchers].filter(p=>pitchingRole(p)==='선발').sort((a,b)=>farmSelectionTier(a)-farmSelectionTier(b)||Number(guaranteedProStarter(b,b.position,date))-Number(guaranteedProStarter(a,a.position,date))||roleScore(b,pitchingRole(b))-roleScore(a,pitchingRole(a))||a.id.localeCompare(b.id));
+export const proRotationOrder=(pitchers:Player[],date:string)=>{
+  const guaranteed=cachedScore((p:Player)=>Number(guaranteedProStarter(p,p.position,date))),score=cachedScore((p:Player)=>roleScore(p,pitchingRole(p)));
+  return [...pitchers].filter(p=>pitchingRole(p)==='선발').sort((a,b)=>farmSelectionTier(a)-farmSelectionTier(b)||guaranteed(b)-guaranteed(a)||score(b)-score(a)||a.id.localeCompare(b.id));
+};
 // 로테이션 밖 선발(오프너·대체 선발 등)은 6번째로 본다.
 export const proRotationSlot=(pitchers:Player[],id:string,date:string)=>{
   const index=proRotationOrder(pitchers,date).findIndex(p=>p.id===id);
@@ -88,15 +92,16 @@ export const proRotationSlot=(pitchers:Player[],id:string,date:string)=>{
 export function proRotationStarter(s:GameState,pitchers:Player[],date:string){
   if(s.proWorld?.stage==='postseason')return undefined;
   if(!pitchers.length)return undefined;
-  const team=proGameTeam(pitchers[0]),starts=new Map<string,number>();
-  for(const game of proRecentTeamGames(s,team,date)){
+  const team=proGameTeam(pitchers[0]),starts=new Map<string,number>(),recent=proRecentTeamGames(s,team,date);
+  for(const game of recent){
     const id=game.lineup[game.homeTeamId===team?0:1]?.[9];if(id)starts.set(id,(starts.get(id)??0)+1);
   }
   const starters=proRotationOrder(pitchers,date);
-  const ready=starters.slice(0,5).filter(p=>proStarterReady(s,p,date,team));
-  const backup=starters.slice(5).find(p=>proStarterReady(s,p,date,team));
+  const ready=starters.slice(0,5).filter(p=>proStarterReady(s,p,date,team,recent));
+  const backup=starters.slice(5).find(p=>proStarterReady(s,p,date,team,recent));
   if(backup&&!ready.length)return backup;
-  if(ready.length)return ready.sort((a,b)=>farmSelectionTier(a)-farmSelectionTier(b)||(starts.get(a.id)??0)-(starts.get(b.id)??0)||gameSelectionScore(b,pitchingRole(b),date)-gameSelectionScore(a,pitchingRole(a),date)||a.id.localeCompare(b.id))[0];
+  const score=cachedScore((p:Player)=>gameSelectionScore(p,pitchingRole(p),date));
+  if(ready.length)return ready.sort((a,b)=>farmSelectionTier(a)-farmSelectionTier(b)||(starts.get(a.id)??0)-(starts.get(b.id)??0)||score(b)-score(a)||a.id.localeCompare(b.id))[0];
   // A vacancy must be covered by a genuine reserve starter. Neither an opener
   // nor a closer can bypass the rotation's role and rest requirements.
   return undefined;
@@ -108,8 +113,9 @@ export const proPostseasonRotationSize=4;
 // 상위 4명이 모두 등판 불가면 undefined를 돌려 기존 선발 선택에 맡긴다.
 export function proPostseasonStarter(s:GameState,roster:Player[],date:string){
   if(s.proWorld?.stage!=='postseason'||!roster.length)return undefined;
+  const starterScore=cachedScore((p:Player)=>roleScore(p,'선발'));
   const rotation=roster.filter(p=>pitchingRole(p)==='선발'&&proStarterEligible(p))
-    .sort((a,b)=>roleScore(b,'선발')-roleScore(a,'선발')||a.id.localeCompare(b.id)).slice(0,proPostseasonRotationSize);
+    .sort((a,b)=>starterScore(b)-starterScore(a)||a.id.localeCompare(b.id)).slice(0,proPostseasonRotationSize);
   // 정규시즌의 "팀 최근 4경기" 기준은 긴 휴식을 반영하지 못하므로, 포스트시즌은 실제 휴식일·피로만 본다
   const rested=(p:Player)=>available(p,date)&&p.fatigue<params['coach.starter_fatigue']&&(!p.lastPitched||date>=addDays(p.lastPitched,params['coach.starter_rest']+1));
   return rotation.find(rested);

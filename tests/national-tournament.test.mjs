@@ -117,7 +117,7 @@ test('completed foreign rosters compact on legacy import while active tournament
  const before=structuredClone(t),trimmed=compactNationalTournament(t);assert.deepEqual(t,before);assert.deepEqual(trimmed.countries[0],own);assert.ok(trimmed.countries.slice(1).every(c=>c.players.length===0));assert.deepEqual(trimmed.awards,t.awards);assert.deepEqual(trimmed.games.map(g=>g.score),t.games.map(g=>g.score));assert.ok(nt.validNationalTournament(trimmed));assert.equal(compactNationalTournament(trimmed),trimmed);
  const restored=save.decodeCareerSave(JSON.stringify(save.encodeCareerSave(s))).state.nationalTeams[0].tournament;assert.deepEqual(restored.countries[0],own);assert.ok(restored.countries.slice(1).every(c=>c.players.length===0));
 });
-for(const [kind,year] of [['premier12',2031],['apbc',2033]])test(`${kind} participation automatically finishes before stove opening and survives a saved winter`,()=>{
+for(const [kind,year] of [['premier12',2031],['apbc',2033]])test(`${kind} participation advances one Korea game per request, finishes before stove opening and survives a saved winter`,()=>{
  const life=require('../.test-build/lib/sim/pro-season.js'),pn=require('../.test-build/lib/sim/pro-national-events.js'),{developmentCalendar}=require('../.test-build/lib/sim/pro-calendar.js');
  const previous=e.params['pro_events.enabled'];e.params['pro_events.enabled']=1;
  try{
@@ -130,11 +130,16 @@ for(const [kind,year] of [['premier12',2031],['apbc',2033]])test(`${kind} partic
   s=pc.acknowledgeCareer(s);assert.equal(s.careerEvent.proEvent.nationalKind,kind);assert.equal(s.careerEvent.choices.length,2);assert.equal(s.proWorld.offseasonContinuation,undefined);
   s=e.answerCareerEvent(s,s.careerEvent.choices[0].id);s.pendingEventOutcome=s.careerEventHistory.at(-1);assert.equal(life.resumeOffseasonProgress(s),s);delete s.pendingEventOutcome;
   s=life.resumeOffseasonProgress(s);assert.equal(s.nationalTeams.find(row=>row.kind===kind).tournament,undefined);assert.ok(nt.nationalOffseasonActionLabel(s).label.includes('참가'));
-  s=life.actOnProCareer(s,{type:'national'});assert.ok(s.careerEvent.nationalContext);assert.equal(s.proWorld.offseasonContinuation,'national');assert.equal(s.nationalTeams.find(row=>row.kind===kind).participated,true);
+  s=life.actOnProCareer(s,{type:'national'});assert.ok(s.careerEvent?.nationalContext||s.nationalTeams.find(row=>row.kind===kind).tournament.games.some(g=>[g.homeTeamId,g.awayTeamId].includes(0)&&g.status==='completed'),'the first request stops at a choice or after the first Korea game');assert.equal(s.proWorld.offseasonContinuation,'national');assert.equal(s.nationalTeams.find(row=>row.kind===kind).participated,true);
   let choices=0,saved=false;const dates=[s.date];
   for(let guard=0;guard<100;guard++){
    if(s.careerNotice){s=pc.acknowledgeCareer(s);continue;}
-   if(!s.careerEvent)break;
+   if(!s.careerEvent){
+    if(!nt.pendingNationalOffseason(s))break;
+    const own=()=>s.nationalTeams.find(row=>row.kind===kind&&row.year===year).tournament.games.filter(g=>[g.homeTeamId,g.awayTeamId].includes(0)&&!g.national.carried&&g.status==='completed').length,before=own();
+    s=life.actOnProCareer(s,{type:'national'});dates.push(s.date);
+    assert.ok(s.careerEvent||own()===before+1||!nt.pendingNationalOffseason(s),'each request plays exactly one Korea game');continue;
+   }
    s=e.answerCareerEvent(s,s.careerEvent.choices[0].id);s.pendingEventOutcome=s.careerEventHistory.at(-1);choices++;
    assert.equal(life.resumeOffseasonProgress(s),s,'a choice result must remain visible until acknowledged');
    if(!saved){s=save.decodeCareerSave(save.serializeCareerSave(save.encodeCareerSave(s))).state;assert.equal(s.proWorld.offseasonContinuation,'national');saved=true;}
@@ -185,12 +190,20 @@ test('only a selected late close-game scene interrupts play and never more than 
  s.careerEvent=null;assert.equal(nt.openNationalMatchChoice(s,game,batter,pitcher),false);assert.equal(s.careerEvent,null);
 });
 
-test('an uneventful November schedule runs all matches to the tournament result in one advance',()=>{
+test('an uneventful November schedule stops after each Korea game and reaches the tournament result',()=>{
  const {s,entry}=fixture('apbc',2029);delete entry.result;entry.participated=true;s.phase='ended';s.proWorld.stage='summary';s.proWorld.seasonClosed=true;
  const p=e.getPlayer(s);if(!entry.roster.some(row=>row.id===p.id))entry.roster[entry.roster.findIndex(row=>row.position===p.position)]={id:p.id,name:p.name,position:p.position,field:'batting',team:'한국',roleScore:80};
  const t=nt.ensureNationalTournament(s,entry),ids=[...t.games.filter(g=>[g.homeTeamId,g.awayTeamId].includes(0)).map(g=>g.id),...Array.from({length:3},(_,i)=>i+1).flatMap(i=>[`national:2029:apbc:medals:0:${i}`,`national:2029:apbc:medals:${i}:0`])];
  for(let i=0;ids.some(id=>nt.nationalGameChoiceKind(s,{id})!==undefined);i++){assert.ok(i<10000);s.seed=`quiet-international-${i}`;}
- assert.equal(nt.advanceNationalOffseason(s),true);if(s.careerEvent.definitionId==='FINAL-GAME'){Object.assign(s,e.answerCareerEvent(s,s.careerEvent.choices[0].id));nt.advanceNationalOffseason(s);}
+ const own=()=>s.nationalTeams[0].tournament.games.filter(g=>[g.homeTeamId,g.awayTeamId].includes(0)&&!g.national.carried&&g.status==='completed').length;
+ let stops=0;
+ for(let i=0;i<40&&!s.nationalTeams[0].tournament?.finished;i++){
+  const before=s.nationalTeams[0].tournament?own():0;
+  assert.equal(nt.advanceNationalOffseason(s),true);
+  if(s.careerEvent?.definitionId==='FINAL-GAME'){Object.assign(s,e.answerCareerEvent(s,s.careerEvent.choices[0].id));continue;}
+  if(!s.nationalTeams[0].tournament.finished){assert.equal(own(),before+1);assert.equal(s.careerEvent,null);stops++;}
+ }
+ assert.ok(stops>=2,'the schedule pauses between Korea games');
  const finished=s.nationalTeams[0].tournament;assert.ok(finished.finished);assert.equal(s.careerEvent.definitionId,'NT-RESULT');
  assert.ok(finished.games.every(g=>g.status==='completed'));assert.ok(finished.games.filter(g=>g.national.eventOpened).every(g=>g.national.stage==='medals'&&g.national.group===0));
 });

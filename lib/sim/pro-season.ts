@@ -48,6 +48,8 @@ import {farmPostseasonActive,reviewFarmPostseason,needsFarmPostseasonDateUpgrade
 import {settleSeriesMvp} from './pro-series-awards';
 import {placesFromPostseason,snapshotLeaders} from "../league-season";
 import {archiveProfessionalSeason,recordSeasonRetiree,registerRetiredNumber,registerRetirementFarewell,retireProfessional,veteranRetirementReason} from "./pro-retirement";
+import {cloneGameState} from './state-clone';
+import {faPackageSummary,payOption} from './pro-fa-package';
 export {archiveProfessionalSeason,retireProfessional} from "./pro-retirement";
 
 function payroll(s:GameState,p:Player){
@@ -63,6 +65,7 @@ function payroll(s:GameState,p:Player){
   for(let i=0;i<segments.length-1;i++){const date=segments[i],next=segments[i+1],move=[...pro.movements].filter(v=>v.date<=date).at(-1),club=move?move.to??contract.club:pro.service.find(stint=>stint.from<=year&&stint.to>=year)?.club??pro.firstClub;
     byClub.set(club,(byClub.get(club)??0)+salaryAt(date)*(Date.parse(next)-Date.parse(date))/86400000/days);}
   for(const [club,amount] of byClub){const value=Math.trunc(amount);pro.salaries.push({year,club,amount:value,salary:contract.salary});pro.earnings+=value;}
+  payOption(pro,contract,year);
 }
 function playoffRoster(s:GameState,club:number){
   return s.players.filter(p=>p.teamId===club&&p.proContract?.status!=="developmental").slice(0,postseasonTeamCapacity).map(p=>p.id);
@@ -398,7 +401,7 @@ export function actOnProCareer(input:GameState,action:ProAction):GameState{
   const tradeRequest=action.type==='request'&&action.kind==='trade';
   const blocked=tradeRequest?tradeRequestProgressBlock(input):input.careerNotice||input.careerEvent||input.weekProgress||input.matchProgress?'진행 중인 경기·선택·통보를 먼저 마쳐 주세요.':undefined;
   if(blocked)throw new Error(blocked);
-  const s=structuredClone(input);ensureProWorld(s);const w=s.proWorld!,p=getPlayer(s);const finish=()=>{syncJerseyNumbers(s);if(["market","negotiate","accept"].includes(action.type))capturePlayerEvaluations(s,"contract",[p.id]);return captureEvaluationChange(s,getPlayer(input));};
+  const s=cloneGameState(input);ensureProWorld(s);const w=s.proWorld!,p=getPlayer(s);const finish=()=>{syncJerseyNumbers(s);if(["market","negotiate","accept"].includes(action.type))capturePlayerEvaluations(s,"contract",[p.id]);return captureEvaluationChange(s,getPlayer(input));};
   if(w.stage==="retired")throw new Error("은퇴한 커리어입니다.");
   if(w.pendingRetirement&&['market','wait','nextSeason','unattached','retire'].includes(action.type)){
     prepareOffseason(s);return finish();
@@ -439,7 +442,7 @@ export function actOnProCareer(input:GameState,action:ProAction):GameState{
   if(action.type==="wait"){advanceStoveLeague(s);return finish();}
   if(action.type==="accept"){
     const offer=w.market?.offers.find(v=>v.id===action.id);if(!offer||w.market!.settled)throw new Error("유효한 계약 제안이 아닙니다.");
-    signContract(s,p,offer);w.market!.settled=true;proNotice(s,`contract:${offer.id}`,"계약을 체결했습니다",`${clubName(s,offer.club)} · ${offer.years}년 · 연봉 ${Math.trunc(offer.salary/10_000).toLocaleString()}만 원. 예상 역할은 계획이며 출전 보장은 아닙니다.`);return finish();
+    signContract(s,p,offer);w.market!.settled=true;proNotice(s,`contract:${offer.id}`,"계약을 체결했습니다",`${clubName(s,offer.club)} · ${offer.years}년 · 연봉 ${Math.trunc(offer.salary/10_000).toLocaleString()}만 원${offer.faPackage?` · ${faPackageSummary(offer.salary,offer.years,offer.faPackage)}`:''}. 예상 역할은 계획이며 출전 보장은 아닙니다.`);return finish();
   }
   if(action.type==="unattached"){prepareOffseason(s);if(w.retired||s.careerNotice||s.careerEvent)return finish();if(w.market?.retentionOnly)throw new Error("원소속팀의 마지막 계약 제안 또는 은퇴를 선택해 주세요.");if(w.market?.kind==="renewal"&&p.professional!.employment==="active")throw new Error("FA 전에는 구단 동의 없이 계약을 해제할 수 없습니다.");startNextProSeason(s,true);return finish();}
   if(action.type==="nextSeason"){

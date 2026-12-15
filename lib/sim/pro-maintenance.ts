@@ -6,7 +6,17 @@ const windowDays=28,requiredPerDay=.5,maxDailyLoss=.1;
 const pitchingRoles=new Set(['선발','중간계투','마무리']);
 const battingTickets:Ticket[]=['contact','power','speed','defense'];
 const pitchingTickets:Ticket[]=['velocity','control','movement'];
-const dayNumber=(date:string)=>Date.parse(date+'T00:00:00Z')/86400000;
+// Every player re-reads the same 28 dates each day. Keep parsed values bounded.
+const dayNumbers=new Map<string,number>();
+function dayNumber(date:string){
+  let value=dayNumbers.get(date);
+  if(value===undefined){
+    value=Date.parse(date+'T00:00:00Z')/86400000;
+    if(dayNumbers.size>=1024)dayNumbers.clear();
+    dayNumbers.set(date,value);
+  }
+  return value;
+}
 
 // Only activity actually completed counts; null days are protected rest.
 export function applyProMaintenance(p:Player,date:string,activity:{policy:Policy;participation:number;batting:boolean;pitching:boolean;exempt:boolean}){
@@ -15,7 +25,8 @@ export function applyProMaintenance(p:Player,date:string,activity:{policy:Policy
   const history=p.proMaintenance??={days:[]};
   // Resuming a paused day or reloading must never apply the same loss twice.
   if(history.days.some(day=>day.date>=date))return losses;
-  history.days=history.days.filter(day=>dayNumber(date)-dayNumber(day.date)<windowDays);
+  const today=dayNumber(date);
+  history.days=history.days.filter(day=>today-dayNumber(day.date)<windowDays);
   const credits=ticketKeys.map(key=>activity.policy.mode==='rest'?0:activity.policy.tickets[key]*activity.participation);
   for(const key of battingTickets)if(activity.batting)credits[ticketKeys.indexOf(key)]+=4;
   for(const key of pitchingTickets)if(activity.pitching)credits[ticketKeys.indexOf(key)]+=4;
