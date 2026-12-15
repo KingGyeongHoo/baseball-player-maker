@@ -7,6 +7,9 @@ import {scoreText} from "../../lib/display";
 import {rosterGrade} from '../../lib/roster-grades';
 import RetirementHonorDisplay from './retirement-honor-display';
 
+const JOURNEY_COLUMNS=4;
+function journeyRows<T>(items:T[]){const rows:T[][]=[];for(let i=0;i<items.length;i+=JOURNEY_COLUMNS)rows.push(items.slice(i,i+JOURNEY_COLUMNS));return rows;}
+
 export default function ProRetirement({state,onRecords,onNew,onSave,saving=false,saveMessage}:{state:GameState;onRecords:()=>void;onNew:()=>void;onSave?:()=>void;saving?:boolean;saveMessage?:string}){
   const p=getPlayer(state),w=state.proWorld!,retired=w.retired;if(!retired)return null;
   const {records,milestones,honorBadges}=retirementSummary(state),primary=isPitcher(p.primaryRole);
@@ -23,7 +26,10 @@ export default function ProRetirement({state,onRecords,onNew,onSave,saving=false
     </section>
 
     <section className="panel retirement-journey" aria-labelledby="retirement-journey-title"><div className="panel-heading"><div><span className="eyebrow">MY BASEBALL JOURNEY</span><h2 id="retirement-journey-title">선수생활의 발자취</h2></div><span className="small muted">{milestones.length}개의 순간</span></div>
-      <ol className="career-timeline">{milestones.map(milestone=><li key={milestone.id} className={`milestone-${milestone.kind}`}><time dateTime={milestone.date}>{milestone.dateLabel}</time><span className="milestone-marker" aria-hidden="true"/><div><h3>{milestone.title}</h3><p>{milestone.detail}</p></div></li>)}</ol>
+      {/* 숫자 2 모양(뱀 모양)으로 한 줄에 4개씩: 홀수 줄은 왼쪽→오른쪽, 짝수 줄은 오른쪽→왼쪽, 줄 끝에서 둥글게 꺾인다 */}
+      <ol className="career-timeline">{journeyRows(milestones).map((row,r,rows)=><li key={row[0].id} className={`journey-row${r%2?' journey-reverse':''}${r<rows.length-1?' journey-turn':''}`}>
+        <ol>{row.map((milestone,i)=><li key={milestone.id} className={`journey-stop milestone-${milestone.kind}${i<row.length-1?' journey-link':''}${r===rows.length-1&&i===row.length-1?' journey-end':''}`}><span className="milestone-marker" aria-hidden="true"/><time dateTime={milestone.date}>{milestone.dateLabel}</time><div><h3>{milestone.title}</h3><p>{milestone.detail}</p></div></li>)}</ol>
+      </li>)}</ol>
     </section>
 
     <RetirementHonorDisplay badges={honorBadges}/>
