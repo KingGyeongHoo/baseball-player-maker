@@ -39,7 +39,7 @@ export function refreshSeasonEvaluations(s:GameState,year=s.calendar.seasonYear)
     row.score=row.seasonEvaluation.score;row.grade=row.noAppearances?'F':row.seasonRank?.grade??rosterGrade(row.score,true);
     let total=0,count=0;
     for(const assessment of [...rows!].sort((a,b)=>a.year-b.year)){
-      if(assessment.score!==null&&!assessment.clubGamesShortage){total+=assessment.score;count++;}
+      if(assessment.score!==null&&!assessment.clubGamesShortage&&!assessment.militaryService){total+=assessment.score;count++;}
       assessment.cumulative=count?total/count:null;
       assessment.cumulativeGrade=rosterGrade(assessment.cumulative,true);
     }

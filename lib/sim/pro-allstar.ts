@@ -11,6 +11,7 @@ import {createProWarContext} from './pro-war';
 import type {CareerEvent,Game,GameState,Player,Position} from "./types";
 import type {AllstarCandidate,AllstarLeague,AllstarLevel,AllstarMember,AllstarSide,AllstarTeam,ProAllstarSeason} from "./pro-allstar-types";
 import {farmDivision,isFirstTeam,isSecondTeam,teamClub} from "./team-ids";
+import {militaryAwardBlocked} from './military-rules';
 
 export const allstarSlots:Position[]=["SP","RP","CP","C","1B","2B","3B","SS","LF","CF","RF","DH"];
 export const allstarSides:AllstarSide[]=["blue","white"];
@@ -63,7 +64,8 @@ export function allstarBallot(s:GameState,level:AllstarLevel,side:AllstarSide,sl
   const rows=allstarSeasonView(s).levels[level][side].ballots[slot]??[];
   return [...rows].sort(rankCandidates);
 }
-function pool(s:GameState,level:AllstarLevel,side:AllstarSide){return s.players.filter(p=>eligible(p,level)&&allstarSideOf(s,level,p.teamId)===side);}
+// 현역 입대(예정)·전역 연도에는 올스타 자격이 없다
+function pool(s:GameState,level:AllstarLevel,side:AllstarSide){return s.players.filter(p=>eligible(p,level)&&!militaryAwardBlocked(p,s.calendar.seasonYear)&&allstarSideOf(s,level,p.teamId)===side);}
 export function updateAllstarVotes(s:GameState,includeFinal=false){
   const season=ensureAllstarSeason(s);if(!season||season.skipped||season.finalizedAt)return;
   for(const date of allstarVotingDates(season.year)){

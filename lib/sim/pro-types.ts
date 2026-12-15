@@ -95,6 +95,9 @@ export type ProWorld = {
   /** 2군 전용 구단 포항 웨일즈의 예산·잔여 연봉 부담. clubs에는 1군이 있는 10개 구단만 둔다 */
   farmClub?:{id:10;budget:number;deadMoney:Record<string,number>;scouting?:{year:number;offers:ContractOffer[]};log?:PohangYearLog[]};
   rookieCandidates?:Player[];
+  /** 1이면 병역 제도가 켜져 있다(선수마다 병역 상태가 있다). 2군 리그 확대 뒤 첫 병역 일정 처리 때 정한다 */
+  militaryVersion?:1;
+  military?:import('./military').MilitaryWorld;
 };
 
 /** 포항 웨일즈 비시즌 기록(year = 다음 시즌) */
@@ -109,6 +112,8 @@ export type ProSeasonAssessment={
   seasonEvaluation?:ProSeasonEvaluation;
   honorRegistration?:{seasonDays:number;firstDaysByClub:Record<string,number>;injuryDaysByClub?:Record<string,number>};
   clubGamesShortage?:boolean;
+  /** 현역 복무가 걸친 시즌(입대~전역 연도). 누적 평가·은퇴 예우 누적 WAR에서 뺀다 */
+  militaryService?:true;
   war?:ProWarAssessment;
   firstWarByClub?:Record<string,number>;
   // 있으면 firstWarByClub이 실제 시즌 WAR이고, 없으면 구원 3배가 이미 반영된 구버전 값이다.

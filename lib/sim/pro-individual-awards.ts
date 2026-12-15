@@ -5,6 +5,7 @@ import {farmSeasonGames} from './pro-farm-schedule';
 import {teamClub} from "./team-ids";
 
 import {titleNames,individualTitleName,individualTitleFromKind} from './pro-individual-titles';
+import {militaryAwardBlocked} from './military-rules';
 export {individualTitleName,individualTitleFromKind} from './pro-individual-titles';
 
 export function individualAwardRows(awards:ProIndividualAward[]|undefined,level:ProLevel,field:LeaderField){
@@ -20,7 +21,8 @@ export function individualAwards(s:GameState):ProIndividualAward[]{
   const metrics=individualAwardMetrics();
   for(const level of ["first","second"] as ProLevel[])for(const field of ["batting","pitching"] as LeaderField[])for(const metric of metrics[field]){
     const games=level==="first"?144:farmSeasonGames;
-    const rows=s.players.flatMap(p=>{const r=p.seasonByLevel?.[level];if(!p.professional||!r)return [];
+    // 현역 입대·전역 연도에는 개인 타이틀 자격이 없다
+    const rows=s.players.flatMap(p=>{const r=p.seasonByLevel?.[level];if(!p.professional||!r||militaryAwardBlocked(p,s.calendar.seasonYear))return [];
       const sample=eligibleLeaderSample(r,field,metric,metric.qualified?requiredLeaderSample(p,field,games,true,level):0);
       if(sample===null)return [];
       const value=metric.value(r);return value===null||!Number.isFinite(value)||!metric.ascending&&value===0?[]:[{p,value,sample}];

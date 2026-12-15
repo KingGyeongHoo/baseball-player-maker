@@ -24,6 +24,7 @@ import {refreshSeasonEvaluations} from './pro-season-evaluation';
 import {freezeSeasonRankings,needsSeasonRankings} from './pro-season-ranking';
 import {inClub,secondTeamOf,isLowerTeam,isSecondTeam,isReserveTeam,thirdTeamOf,developmentalTeamOf,teamClub,isFirstTeam,isThirdTeam,isFarmOnlyClub} from "./team-ids";
 import {carryServingContracts,farmClubFinance,isServingMilitary} from "./farm-clubs";
+import {militaryEnlistPending,militaryServiceYear} from "./military-rules";
 import {pohangMarketOffers,pohangOffer} from "./pohang-whales";
 import {POHANG_CLUB} from "./team-ids";
 
@@ -78,7 +79,8 @@ export function canAfford(s:GameState,club:number,salary:number,year:number,year
   const budget=farmClubFinance(s,club)?.budget??0;
   return Array.from({length:years},(_,i)=>year+i).every(y=>clubCost(s,club,y,exclude)+salary+planningReserve(s,club,y,exclude)<=budget+1);
 }
-export function clubRoster(s:GameState,club:number){return s.players.filter(p=>inClub(p.teamId,club)&&p.professional?.employment==="active");}
+// 병역 복무자(현역은 원소속 잔류군에 있다)는 구단 정원·트레이드·방출 대상에서 빠진다
+export function clubRoster(s:GameState,club:number){return s.players.filter(p=>inClub(p.teamId,club)&&p.professional?.employment==="active"&&!isServingMilitary(p));}
 function releaseRecruitmentBlocked(p:Player,club:number,members:Player[]){
   const role=roleFor(p.position),score=selectionScore(p,role);
   let first=0,upper=0;
@@ -131,6 +133,7 @@ export function contractDestination(s:GameState,p:Player,club:number,development
   return contractPlacement(s,p,club,developmental,exclude)?.team??null;
 }
 export function canRemove(s:GameState,p:Player){
+  if(isServingMilitary(p)||militaryEnlistPending(p))return false;
   if(guaranteedProSquad(p,s.date))return false;
   if(p.teamId<0)return true;const same=clubRoster(s,teamClub(p.teamId)).filter(q=>q.position===p.position);
   const minimum=organizationMinimum(s.seed,teamClub(p.teamId),p.position);
@@ -463,7 +466,8 @@ export function applySeasonExitPolicies(s:GameState){
     if(p.id===s.playerId&&s.proWorld.pendingRetirement)continue;
     if((p.age??19)>=36&&p.professional?.contract?.source!=='fa'&&guaranteedProSquad(p,`${s.proWorld.year+1}-03-01`))continue;
     if(veteranRetirementReason(p,s.proWorld.year))continue;
-    if(isServingMilitary(p)||p.teamId>=0&&isFarmOnlyClub(teamClub(p.teamId)))continue;
+    // 현역 복무가 걸친 시즌은 출전 부족·평가로 방출하지 않는다
+    if(isServingMilitary(p)||militaryEnlistPending(p)||militaryServiceYear(p,s.proWorld.year)||p.teamId>=0&&isFarmOnlyClub(teamClub(p.teamId)))continue;
     const decision=seasonExit(p,s.proWorld.year);if(!decision)continue;
     const pro=p.professional!,club=pro.contract?.club??teamClub(p.teamId);
     pro.nonRenewal={year:s.proWorld.year,kind:decision.kind,reason:decision.reason,club};

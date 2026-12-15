@@ -25,7 +25,8 @@ const pitches=(p:Player)=>isPitcher(p.primaryRole);
 export const isPohangPlayer=(p:Player)=>p.teamId>=0&&inClub(p.teamId,POHANG_CLUB);
 /** 사용자 선수가 포항 소속(또는 포항과 계약)인가 */
 export const userOnPohang=(s:GameState,p:Player)=>p.professional?.employment==="active"&&(isPohangPlayer(p)||p.professional.contract?.club===POHANG_CLUB);
-export const pohangMembers=(s:GameState)=>s.players.filter(p=>inClub(p.teamId,POHANG_CLUB)&&p.professional?.employment==="active");
+// 현역 복무 중인 포항 선수(포항 잔류군에 있다)는 재계약·편성·방출에서 빠진다
+export const pohangMembers=(s:GameState)=>s.players.filter(p=>inClub(p.teamId,POHANG_CLUB)&&p.professional?.employment==="active"&&!isServingMilitary(p));
 function ledger(s:GameState){return s.proWorld!.farmClub??={id:POHANG_CLUB,budget:pohangBudget(),deadMoney:{}};}
 /** 비시즌 기록(연도 = 다음 시즌). 시뮬레이션 검증·화면 요약에 쓴다 */
 export function pohangLog(s:GameState,year:number):PohangYearLog{

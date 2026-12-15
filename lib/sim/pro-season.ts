@@ -52,7 +52,8 @@ import {archiveProfessionalSeason,recordSeasonRetiree,registerRetiredNumber,regi
 import {cloneGameState} from './state-clone';
 import {faPackageSummary,payOption} from './pro-fa-package';
 export {archiveProfessionalSeason,retireProfessional} from "./pro-retirement";
-import {dischargeMilitaryPlayers,farmLeagueActive,isServingMilitary,prepareFarmClubsForSeason} from './farm-clubs';
+import {carryServingContracts,farmLeagueActive,isServingMilitary,prepareFarmClubsForSeason} from './farm-clubs';
+import {reviewMilitaryCalendar} from './military';
 import {divisionStandings} from './league-standings';
 import {acceptPohangOffer,isPohangPlayer,noticePohangGraduation,pohangKeepsVeteran,reviewPohangScouting,signUndraftedForPohang} from './pohang-whales';
 import {POHANG_CLUB} from './team-ids';
@@ -305,7 +306,7 @@ export function prepareOffseason(s:GameState){
     return;
   }
   if(w.retired)return;
-  discardRetiredPlayers(s);addRookieClass(s,year);applySeasonExitPolicies(s);reviewPohangScouting(s,year);openContractMarket(s);if(w.retired)return;processStoveRound(s);if(w.retired)return;w.stage="offseason";
+  discardRetiredPlayers(s);addRookieClass(s,year);applySeasonExitPolicies(s);reviewPohangScouting(s,year);carryServingContracts(s,year);openContractMarket(s);if(w.retired)return;processStoveRound(s);if(w.retired)return;w.stage="offseason";
   presentAwardsCeremony(s);
 }
 function processStoveRound(s:GameState){
@@ -331,6 +332,7 @@ export function advanceStoveLeague(s:GameState){
   for(const p of s.players)recoverOffseason(p,before,s.date);
   stove.round++;stove.closed=s.date>=stove.closesAt;stove.nextUpdate=[addDays(s.date,7),stove.closesAt].sort()[0];
   if(w.market)w.market.round=stove.round;
+  reviewMilitaryCalendar(s);if(w.retired)return;
   processStoveRound(s);
   if(w.retired)return;
   presentAwardsCeremony(s);
@@ -380,6 +382,8 @@ export function startNextProSeason(s:GameState,unattached=false){
   if(!w.seasonClosed)throw new Error("시즌 결산을 먼저 완료해야 합니다.");
   if(w.stove&&!w.stove.closed)throw new Error("스토브리그를 1월 마감까지 진행한 뒤 스프링캠프에 참가할 수 있습니다.");
   if(!unattached&&(!p.professional!.contract||p.professional!.contract!.endYear<year||p.professional!.employment!=="active"))throw new Error("다음 시즌 계약을 먼저 선택해 주세요.");
+  // 놓친 11월 병역 발표가 있으면 먼저 처리한다(병역 비리 은퇴면 캠프로 가지 않는다)
+  reviewMilitaryCalendar(s);if(w.retired)return;
   if(unattached&&p.professional!.employment==="active")releasePlayer(s,p,"원소속 구단과 계약 종료 후 개인 훈련",year);
   settleNPCFreeAgents(s,year);const oldDate=w.stove?s.date:w.seasons.at(-1)?.endDate??s.date;
   presentFinalStoveReport(s);
@@ -396,7 +400,8 @@ export function startNextProSeason(s:GameState,unattached=false){
   s.calendar=developmentCalendar(year,true,farmLeagueActive(s));s.date=campDate;s.phase="weekStart";s.report=null;s.records=emptyRecord();delete s.weekProgress;delete s.matchProgress;delete s.matchEffect;s.careerEvent=null;delete s.pendingEventOutcome;s.pendingEvents=[];
   for(const team of s.teams){team.wins=0;team.losses=0;team.draws=0;}
   w.year=year;w.stage="camp";w.regularEnd=s.calendar.competitions.find(c=>c.id==="pro-first")!.endDate;w.seasonClosed=false;delete w.postseason;delete w.farmPostseason;delete w.market;
-  dischargeMilitaryPlayers(s);
+  // 1월 입대·전역(캠프 이동 때 한꺼번에)
+  reviewMilitaryCalendar(s);
   syncTrainingDiary(p);
   for(let club=0;club<regularClubCount;club++)normalizeFirstTeamRoster(s,club);
   ensurePlayableFarmRosters(s);

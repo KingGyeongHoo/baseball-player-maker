@@ -1,5 +1,5 @@
 // 2군 전용 구단: 포항 웨일즈(club 10)와 문경 피닉스(상무, club 11).
-// 설계: docs/military-and-farm-only-teams.md (단계 1 — 12팀 2군 리그. 포항 특수 영입·병역 제도는 이후 단계)
+// 설계: docs/military-and-farm-only-teams.md. 병역 지원·선발·입대는 military.ts, 전역은 여기(dischargeMilitaryPlayers)에서 처리한다.
 import {addDays,getPlayer,hash,isPitcher,ovr,selectionScore} from "./engine";
 import {BASE_SALARY,contractFor,initializeProfessional,proNews} from "./pro-world";
 import {MIN_PRO_SALARY} from "./pro-contract-rules";
@@ -11,6 +11,7 @@ import {syncJerseyNumbers} from "../jersey-numbers";
 import {createPohangRoster,organizePohangSquads,pohangMembers,renewPohangRoster} from "./pohang-whales";
 export {organizePohangSquads,renewPohangRoster} from "./pohang-whales";
 import type {GameState,Player,Position} from "./types";
+import {ensureMilitarySystem} from "./military";
 import {MUNGYEONG_CLUB,POHANG_CLUB,clubTeam,developmentalTeamOf,hasFirstTeam,inClub,isLowerTeam,isSecondTeam,secondTeamOf,teamClub,thirdTeamOf} from "./team-ids";
 
 /** 2군 전용 구단 팀 번호(포항 2군·잔류군·육성, 문경 2군) */
@@ -21,7 +22,7 @@ export const mungyeongCapacity=29;
 // 함수로 둔다: pro-world와 순환 import라 모듈 초기화 시점에는 BASE_SALARY가 아직 없을 수 있다
 export const pohangBudget=()=>60*BASE_SALARY;
 export const farmLeagueActive=(s:Pick<GameState,"proWorld">)=>s.proWorld?.farmLeagueVersion===1;
-/** 상무(문경) 복무 중. 원소속 구단 정원·연봉에서 빠진다 */
+/** 병역 복무 중(상무·현역). 원소속 구단 정원·연봉·계약 갱신·트레이드·방출에서 빠진다 */
 export const isServingMilitary=(p:Player)=>p.military?.status==="serving";
 /** 구단 예산·잔여 연봉 장부. 포항은 proWorld.farmClub, 1군 구단은 proWorld.clubs */
 export function farmClubFinance(s:GameState,club:number):{budget:number;deadMoney:Record<string,number>}|undefined{
@@ -35,18 +36,18 @@ export function ensureFarmClubTeams(s:GameState){
 }
 
 // ---- 날짜·기수 ----
-const firstWeekday=(year:number,month:number,weekday:number)=>{let date=`${year}-${String(month).padStart(2,"0")}-01`;while(new Date(date+"T00:00:00Z").getUTCDay()!==weekday)date=addDays(date,1);return date;};
+export const firstWeekday=(year:number,month:number,weekday:number)=>{let date=`${year}-${String(month).padStart(2,"0")}-01`;while(new Date(date+"T00:00:00Z").getUTCDay()!==weekday)date=addDays(date,1);return date;};
 /** 입대: 1월·7월 첫째 주 월요일. 전역: 18개월 뒤 7월·1월 첫째 주 수요일 */
+// 전역일은 '첫째 주(첫 월요일이 있는 주) 수요일' = 다음 기수 입대일 이틀 뒤. 두 기수가 이틀 겹쳐 몰수패를 막는다.
+// (달이 화·수요일로 시작해도 첫 수요일이 첫 월요일보다 앞서지 않게 '첫 월요일 + 2일'로 정한다)
 export function cohortDates(year:number,half:0|1){
-  const enlist=firstWeekday(year,half?7:1,1),discharge=half?firstWeekday(year+2,1,3):firstWeekday(year+1,7,3);
+  const enlist=firstWeekday(year,half?7:1,1),discharge=addDays(half?firstWeekday(year+2,1,1):firstWeekday(year+1,7,1),2);
   return {cohort:(year-2000)*2+half+1,enlist,discharge};
 }
-/** date 시점에 가장 최근 입대한 기수 */
-function currentCohort(date:string){const year=Number(date.slice(0,4));const jul=cohortDates(year,1);return date>=jul.enlist?jul:date>=cohortDates(year,0).enlist?cohortDates(year,0):cohortDates(year-1,1);}
 
 // ---- 문경 피닉스(상무) ----
-// 선수 영입이 없는 팀이라 휴식·부상 대비 수비 포지션마다 2명 이상(포수 3명)을 둔다
-const mungyeongNeeds:Position[]=["C","C","C","1B","2B","2B","3B","3B","SS","SS","LF","CF","CF","RF","SP","SP","SP","SP","SP","SP","RP","RP","RP","RP","RP","RP","RP","CP"];
+// 선수 영입이 없는 팀이라 휴식·부상·국가대표 차출 대비 여유 있게 둔다(military.ts 기본 편성과 같다)
+const mungyeongNeeds:Position[]=["C","C","1B","1B","2B","2B","3B","SS","SS","LF","CF","CF","RF","RF","SP","SP","SP","SP","SP","SP","RP","RP","RP","RP","RP","RP","RP","RP","CP"];
 const pitching=(p:Player)=>isPitcher(p.primaryRole)&&!p.twoWay;
 function mungyeongCandidates(s:GameState){
   return s.players.filter(p=>p.id!==s.playerId&&p.professional?.employment==="active"&&!p.military
@@ -56,12 +57,11 @@ function mungyeongCandidates(s:GameState){
     .sort((a,b)=>selectionScore(b)-selectionScore(a)||a.id.localeCompare(b.id));
 }
 /**
- * [단계 1 임시] 문경 피닉스 선수 선발. 실제 지원·합격 절차(단계 3)가 생기기 전까지 10개 구단의
- * 하위 군(2군·잔류군·육성)에서 만 20~27세 비주전 NPC를 포지션 수요 우선으로 뽑아 29명을 채운다.
- * initial=true이면 복무 중인 3개 기수(작년 1월·작년 7월·올해 1월 입대)에 고르게 나눠 배정한다.
- * 단계 3에서 기수별 선발로 교체한다.
+ * 문경 피닉스 첫 선수단(새 커리어 생성·기존 세이브 이전 때 한 번). 10개 구단 하위 군(2군·잔류군·육성)의
+ * 만 20~27세 비주전 NPC를 포지션 수요 우선으로 뽑아 29명을 채우고, 복무 중인 3개 기수(작년 1월·작년 7월·올해 1월 입대)에
+ * 고르게 나눠 배정한다. 이후 기수는 military.ts의 지원·선발 절차로만 채운다.
  */
-export function seedMungyeongRoster(s:GameState,initial=false){
+export function seedMungyeongRoster(s:GameState){
   if(!farmLeagueActive(s)||s.matchProgress)return 0;
   const roster=()=>s.players.filter(p=>p.teamId===MUNGYEONG_TEAM);
   const pool=mungyeongCandidates(s),picked:Player[]=[];const perClub=new Map<number,number>();
@@ -81,7 +81,7 @@ export function seedMungyeongRoster(s:GameState,initial=false){
   }
   if(!picked.length)return 0;
   const year=Number(s.date.slice(0,4));
-  const cohorts=initial?[cohortDates(year-1,0),cohortDates(year-1,1),cohortDates(year,0)]:[currentCohort(s.date)];
+  const cohorts=[cohortDates(year-1,0),cohortDates(year-1,1),cohortDates(year,0)];
   picked.forEach((p,i)=>{const c=cohorts[i%cohorts.length],club=teamClub(p.teamId),level=proSquad(p.teamId)!;
     // 원소속 2군에서 그 포지션의 마지막 선수였다면 보충 선수는 2군으로 바로 넣는다
     const lastInSecond=isSecondTeam(p.teamId)&&!s.players.some(q=>q.id!==p.id&&q.teamId===p.teamId&&q.position===p.position);
@@ -89,41 +89,46 @@ export function seedMungyeongRoster(s:GameState,initial=false){
     p.teamId=MUNGYEONG_TEAM;delete p.professional!.farmVacancyPosition;p.professional!.lastRegistration=s.date;
     proNews(s,`${p.name} · ${clubLabel(s,club)} → 문경 피닉스(상무) 입대 · ${c.discharge} 전역 예정`,`${s.date}:sangmu:${p.id}`);
     // 리그 확대 때 한꺼번에 입대한 인원은 원소속 구단 잔류군에 같은 포지션 신인급 NPC로 보충한다
-    if(initial||lastInSecond)addReplacement(s,club,p.position,year,i,lastInSecond,initial?"":`:${s.date}`);
+    addReplacement(s,club,p.position,year,i,lastInSecond);
   });
   syncJerseyNumbers(s);
   return picked.length;
 }
-function addReplacement(s:GameState,club:number,position:Position,year:number,index:number,second=false,suffix=""){
+export function addReplacement(s:GameState,club:number,position:Position,year:number,index:number,second=false,suffix=""){
   const id=`sangmu-replacement:${year}:${club}:${index}${suffix}`;if(s.players.some(p=>p.id===id))return;
   const p=createCareerNPC(`${s.seed}:${id}`,second?secondTeamOf(club):thirdTeamOf(club),index,"pro",false,position);p.id=id;p.age=(second?22:19)+hash(`${s.seed}:${id}:age`)%3;
   // 2군 공백 보충 선수는 신인이 아닌 경력 선수(2군 기본 연봉)다
   initializeProfessional(s,p,club,second?"veteran":"farm-depth");p.professional!.contract=contractFor(club,year,second?BASE_SALARY:MIN_PRO_SALARY,1,second?"released":"rookie");if(!second)p.professional!.service=[{club,from:year,to:year}];
   s.players.push(p);
 }
-/** 상무 복무자의 계약은 멈춰 있다. 만료된 계약은 같은 조건으로 1년씩 이어 두고(연봉은 지급하지 않음) 전역 후 정상 갱신한다. */
+/** 병역 복무자(상무·현역)의 계약은 멈춰 있다. 만료된 계약은 같은 조건으로 1년씩 이어 두고(연봉은 지급하지 않음) 전역 후 정상 갱신한다. */
 export function carryServingContracts(s:GameState,year:number){
   for(const p of s.players){const pro=p.professional;if(!isServingMilitary(p)||pro?.employment!=="active")continue;
     const club=p.military!.club??pro.contract?.club;if(club===undefined)continue;
     if(!pro.contract||pro.contract.endYear<year)pro.contract=contractFor(club,year,pro.contract?.salary??MIN_PRO_SALARY,1,"renewal");}
 }
-/** 매일 실행: 전역일이 된 상무 선수를 원소속 구단 2군으로 돌려보낸다. 부족해진 문경 선수단은 임시 선발로 채운다. */
+/**
+ * 매일 실행: 전역일이 된 복무자를 원소속 구단 2군으로 돌려보낸다.
+ * 1월에 입대한 현역은 7월에 전역하지만 그 시즌이 끝날 때까지 잔류군에서 쉰다(restUntil, military.ts가 다음 캠프 때 2군으로 올린다).
+ */
 export function dischargeMilitaryPlayers(s:GameState){
   if(s.careerMode!=="pro"||!s.proWorld)return 0;
   let count=0;
   for(const p of s.players){const m=p.military;if(m?.status!=="serving"||!m.discharge||s.date<m.discharge)continue;
-    const club=m.club??p.professional?.contract?.club??teamClub(p.teamId);
-    (m.history??=[]).push({cohort:m.cohort??0,kind:m.kind??"sangmu",enlist:m.enlist??m.discharge,discharge:m.discharge,club});
+    const club=m.club??p.professional?.contract?.club??teamClub(p.teamId),kind=m.kind??"sangmu";
+    (m.history??=[]).push({cohort:m.cohort??0,kind,enlist:m.enlist??m.discharge,discharge:m.discharge,club});
     m.status="done";
-    const pro=p.professional;
-    if(pro?.employment==="active"&&hasFirstTeam(club)){
+    const pro=p.professional,label=kind==="active"?"현역":"문경 피닉스(상무)";
+    if(pro?.employment==="active"&&club>=0&&club!==MUNGYEONG_CLUB){
       // 복무 중 만료된 계약은 carryServingContracts가 1년씩 이어 두었다. 전역하면 원소속 2군으로 돌아간다.
-      p.teamId=secondTeamOf(club);pro.lastRegistration=s.date;
-      proNews(s,`${p.name} · 문경 피닉스(상무) 전역 · ${clubLabel(s,club)} 2군 복귀`,`${s.date}:discharge:${p.id}`);
-    }else if(p.teamId===MUNGYEONG_TEAM)p.teamId=-1;
+      const rest=kind==="active"&&m.discharge.slice(5,7)==="07";
+      if(rest)m.restUntil=`${Number(m.discharge.slice(0,4))+1}-01-01`;
+      p.teamId=rest?thirdTeamOf(club):secondTeamOf(club);pro.lastRegistration=s.date;
+      if(p.id===s.playerId&&s.postSchool?.pro)s.postSchool.pro.level=rest?"third":"second";
+      proNews(s,`${p.name} · ${label} 전역 · ${clubLabel(s,club)} ${rest?"잔류군(시즌 종료 후 2군 복귀)":"2군 복귀"}`,`${s.date}:discharge:${p.id}`);
+    }else if(p.teamId===MUNGYEONG_TEAM||kind==="active")p.teamId=-1;
     count++;
   }
-  if(farmLeagueActive(s)&&["camp","regular"].includes(s.proWorld.stage)&&s.players.filter(p=>p.teamId===MUNGYEONG_TEAM).length<mungyeongCapacity)count+=seedMungyeongRoster(s);
   if(count)syncJerseyNumbers(s);
   return count;
 }
@@ -138,7 +143,7 @@ export function installFarmLeagueClubs(s:GameState,year:number){
   ensureFarmClubTeams(s);
   if(!pohangMembers(s).some(p=>p.id!==s.playerId))createPohangRoster(s,year);
   const date=s.date;if(s.date<`${year}-01-01`)s.date=`${year}-02-01`;
-  seedMungyeongRoster(s,true);s.date=date;
+  seedMungyeongRoster(s);s.date=date;ensureMilitarySystem(s);
   syncJerseyNumbers(s);
   proNews(s,`${year} 시즌부터 2군 리그가 12팀(북부·남부)으로 확대됩니다 · 포항 웨일즈·문경 피닉스 합류`,`${year}:farm-league`);
   return true;

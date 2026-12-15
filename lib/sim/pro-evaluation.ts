@@ -6,6 +6,7 @@ import {createProWarContext,levelWarValue,proWarAssessment,type ProWarContext} f
 import {clubAwardNames} from './pro-career-evaluation';
 import {injuryRiskAssessment} from './injury-system';
 import {farmLeagueClubs,hasFirstTeam,inClub,teamClub} from "./team-ids";
+import {militaryAwardBlocked} from "./military-rules";
 
 export function performanceValue(p:Player,records:RecordLine,farm=false) {
   const r=records,pit=r.pitching,b=r.batting;
@@ -73,7 +74,7 @@ export function goldGloveAwards(s:GameState):ProAward[]{
   const position=(p:Player)=>{const counts=starts.get(p.id);return counts?.size?[...counts].sort((a,b)=>b[1]-a[1]||goldGlovePositions.indexOf(a[0] as typeof goldGlovePositions[number])-goldGlovePositions.indexOf(b[0] as typeof goldGlovePositions[number]))[0][0]:p.position;};
   const rank=(slot:typeof goldGlovePositions[number])=>{
     const pitching=slot==="P",outfield=goldGloveOutfield.includes(slot);
-    return players.filter(p=>pitching?p.seasonByLevel!.first.pitching.outs>=90:slot==='DH'?p.seasonByLevel!.first.batting.PA>=goldGloveDhMinimumPA&&(dhPA.get(p.id)??0)>=goldGloveDhMinimumPA:p.seasonByLevel!.first.batting.PA>=200&&(outfield?goldGloveOutfield.includes(position(p)):position(p)===slot))
+    return players.filter(p=>!militaryAwardBlocked(p,s.calendar.seasonYear)).filter(p=>pitching?p.seasonByLevel!.first.pitching.outs>=90:slot==='DH'?p.seasonByLevel!.first.batting.PA>=goldGloveDhMinimumPA&&(dhPA.get(p.id)??0)>=goldGloveDhMinimumPA:p.seasonByLevel!.first.batting.PA>=200&&(outfield?goldGloveOutfield.includes(position(p)):position(p)===slot))
       .map(p=>({p,...recordAwardMerit(p.seasonByLevel!.first,league,pitching)})).sort((a,b)=>b.raw-a.raw||b.n-a.n||a.p.id.localeCompare(b.p.id));
   };
   // 외야수는 좌·중·우 구분 없이 외야수 전체에서 상위 3명이 받는다(같은 세부 포지션 3명도 가능)
@@ -109,7 +110,7 @@ export function seasonMvpAward(s:GameState,level:ProLevel,titles=individualAward
   const tripleCrown=(id:string)=>(['batting','pitching'] as const).some(field=>mvpTitleRules.tripleCrown[field].every(metric=>crowns.get(id)?.metrics.has(`${field}:${metric}`)));
   const candidates=s.players.flatMap(p=>{
     const records=p.seasonByLevel?.[level];
-    if(!p.professional||!records||!(records.batting.PA||records.pitching.BF||records.pitching.outs||records.games?.pitching||Object.values(records.fielding?.outs??{}).some(Boolean)))return [];
+    if(!p.professional||!records||militaryAwardBlocked(p,s.calendar.seasonYear)||!(records.batting.PA||records.pitching.BF||records.pitching.outs||records.games?.pitching||Object.values(records.fielding?.outs??{}).some(Boolean)))return [];
     const line=proWarAssessment(p,context)[level];
     const {batting=0,pitching=0,points=0}=crowns.get(p.id)??{};
     // MVP는 화면에 표시되는 실제 시즌 WAR로 비교한다(구원 3배 미적용).
@@ -130,7 +131,8 @@ export function seasonMvpAward(s:GameState,level:ProLevel,titles=individualAward
   return {year:s.calendar.seasonYear,kind:level==='second'?'2군 시즌 MVP':'시즌 MVP',category:'mvp',...(level==='second'?{level}:{}),playerId:best.p.id,playerName:best.p.name,club:awardClub(best.p),value:best.war,field:pitch?'pitching':'batting',records:structuredClone(best.records)};
 }
 export function regularAwards(s:GameState,titles:ProIndividualAward[]=individualAwards(s),context:ProWarContext=createProWarContext(s)):ProAward[] {
-  const year=s.calendar.seasonYear,players=s.players.filter(p=>p.professional&&p.seasonByLevel),awards:ProAward[]=[];
+  // 현역 입대·전역 연도에는 MVP(구단 MVP 포함)·골든글러브 자격이 없다
+  const year=s.calendar.seasonYear,players=s.players.filter(p=>p.professional&&p.seasonByLevel&&!militaryAwardBlocked(p,year)),awards:ProAward[]=[];
   const add=(kind:string,p:Player,value:number)=>awards.push({year,kind,playerId:p.id,playerName:p.name,club:p.teamId<0?p.professional!.contract?.club??p.professional!.firstClub:teamClub(p.teamId),value});
   for(const title of titles.filter(row=>row.level==='first'))for(const winner of title.winners){
     const p=players.find(p=>p.id===winner.playerId);if(p)add(title.label,p,title.value);

@@ -28,7 +28,7 @@ export function fillSecondTeamVacancies(s:GameState,clubs=farmRosterClubs(s)){
   let changed=false;
   const positions=Object.keys(farmMinimum) as Position[];
   for(const club of clubs){
-    const members=s.players.filter(p=>inClub(p.teamId,club)&&p.professional?.employment==='active');
+    const members=s.players.filter(p=>inClub(p.teamId,club)&&p.professional?.employment==='active'&&p.military?.status!=='serving');
     const second=()=>members.filter(p=>p.teamId===secondTeamOf(club));
     for(const p of members){const pos=p.professional!.farmVacancyPosition;if(pos&&(p.teamId!==secondTeamOf(club)||second().some(q=>q.id!==p.id&&currentProPosition(q,pos))))delete p.professional!.farmVacancyPosition;}
     for(const pos of positions){
@@ -73,7 +73,8 @@ export function ensurePlayableFarmRosters(s: GameState, clubs = farmRosterClubs(
   clubs=clubs.filter(club=>club!==MUNGYEONG_CLUB);
   let changed = fillSecondTeamVacancies(s,clubs), added = false;
   for (const club of clubs) {
-    const lower = () => s.players.filter(p => (isSecondTeam(p.teamId) || isThirdTeam(p.teamId)) && inClub(p.teamId, club) && p.professional?.employment === "active");
+    // 현역 복무자는 원소속 잔류군에 있지만 2·3군 인원·방출 대상에서 빠진다
+    const lower = () => s.players.filter(p => (isSecondTeam(p.teamId) || isThirdTeam(p.teamId)) && inClub(p.teamId, club) && p.professional?.employment === "active" && p.military?.status !== "serving");
     const selected = new Set<string>();
     const healthy = (p: Player) => available(p, s.date);
     const current=lower();
@@ -97,7 +98,7 @@ export function ensurePlayableFarmRosters(s: GameState, clubs = farmRosterClubs(
       }
       if (!p) {
         if (!canAfford(s,club,BASE_SALARY,s.proWorld.year,1)) continue;
-        const members=s.players.filter(q=>inClub(q.teamId,club)&&q.professional?.employment==="active");
+        const members=s.players.filter(q=>inClub(q.teamId,club)&&q.professional?.employment==="active"&&q.military?.status!=="serving");
         if (members.length>=74 || members.filter(q=>isLowerTeam(q.teamId)).length>=45) {
           const excess=lower().filter(q=>q.id!==s.playerId&&!selected.has(q.id)&&!guaranteedProStarter(q,q.position,s.date)
             && lower().filter(r=>r.position===q.position).length>farmMinimum[q.position])

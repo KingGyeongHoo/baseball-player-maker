@@ -43,8 +43,8 @@ function verifyDivisions(calendar){
   assert.ok(games.every(g=>new Date(g.date).getUTCDay()!==4&&!allstarBreak(g.date,calendar.seasonYear)));
 }
 function legacyFixture(){const s=fixture(),w=s.proWorld;
-  for(const p of s.players)if(p.military){p.teamId=p.military.club+10;delete p.military;}
-  s.players=s.players.filter(p=>p.teamId<100);s.teams=s.teams.filter(t=>t.id<100);delete w.farmLeagueVersion;delete w.farmClub;
+  for(const p of s.players){if(p.military?.status==='serving'&&p.military.kind!=='active')p.teamId=p.military.club+10;delete p.military;}
+  s.players=s.players.filter(p=>p.teamId<100);s.teams=s.teams.filter(t=>t.id<100);delete w.farmLeagueVersion;delete w.farmClub;delete w.militaryVersion;delete w.military;
   const year=s.calendar.seasonYear;s.calendar=developmentCalendar(year,true);w.regularEnd=s.calendar.competitions.find(c=>c.id==='pro-first').endDate;return s;}
 function fixture(){const s=structuredClone(template);s.proWorld.stage='regular';s.careerNotice=null;s.noticeQueue=[];s.careerEvent=null;delete s.weekProgress;delete s.matchProgress;return s;}
 function endRegular(s){const c=s.calendar.competitions.find(c=>c.id==='pro-second');s.date=c.endDate;for(const g of farm(s.calendar)){g.status='completed';g.score=[2,1];}reviewFarmPostseason(s);}

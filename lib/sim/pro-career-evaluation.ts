@@ -22,7 +22,7 @@ export function clubAwardLevel(kind:string):ProLevel|undefined{
   if(kind===clubAwardNames.second||kind==='구단 육성 우수 선수')return 'second';
 }
 const clubAwardBonus={first:.1,second:.05} as const;
-type CareerSeason=Pick<ProSeasonAssessment,'year'|'score'|'war'|'seasonRank'|'clubGamesShortage'|'role'|'honorRegistration'|'clubAwardCounts'>;
+type CareerSeason=Pick<ProSeasonAssessment,'year'|'score'|'war'|'seasonRank'|'clubGamesShortage'|'militaryService'|'role'|'honorRegistration'|'clubAwardCounts'>;
 
 export function meetsCareerRegistration(registration:CareerSeason['honorRegistration'],club?:number){
   if(!registration)return false;
@@ -34,7 +34,8 @@ export function meetsCareerRegistration(registration:CareerSeason['honorRegistra
 }
 export function evaluateCareer(rows:CareerSeason[],level:ProLevel,year=Infinity,honorBonus=0){
   const seasons=[...new Map(rows.filter(row=>row.year<=year).map(row=>[row.year,row])).values()];
-  const valid=seasons.filter(row=>row.score!==null&&!row.clubGamesShortage);
+  // 현역 복무가 걸친 시즌은 누적 평가·누적 WAR에서 뺀다
+  const valid=seasons.filter(row=>row.score!==null&&!row.clubGamesShortage&&!row.militaryService);
   const ranked=valid.filter(row=>row.seasonRank?.level===level&&(level==='second'||meetsCareerRegistration(row.honorRegistration)));
   const values=ranked.map(row=>seasonPercentile(row.seasonRank)!);
   const mean=(values:number[])=>values.reduce((sum,n)=>sum+n,0)/values.length;

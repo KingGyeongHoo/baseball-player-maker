@@ -209,7 +209,16 @@ export type PlayerMilitary={
   club?:number;                    // 원소속 구단
   level?:ProSquad;                 // 입대 전 등록 군
   exemptReason?:string;
-  application?:{cohort:number;date:string;choice:'sangmu'|'active'|'defer';result?:'accepted'|'rejected'|'pending'};
+  /** 이번 신청 기간의 지원. drafted=지원자가 모자라 몰수패 방지용으로 선발, forced=연기 기한을 넘겨 강제 현역 */
+  application?:{cohort:number;date:string;choice:'sangmu'|'active'|'defer';result?:'accepted'|'rejected'|'pending'|'withdrawn';drafted?:true;forced?:true};
+  /** 합격(또는 현역 확정) 후 입대를 기다리는 기수 */
+  next?:{cohort:number;kind:'sangmu'|'active';enlist:string;discharge:string};
+  /** 상무 불합격 횟수 */
+  rejections?:number;
+  /** 1월 입대 현역이 7월에 전역하면 그해 시즌이 끝날 때까지 경기에 나가지 않는다 */
+  restUntil?:string;
+  /** 병역 비리 강제 은퇴(은퇴 예우 박탈) */
+  scandal?:{date:string;year:number};
   history?:{cohort:number;kind:'sangmu'|'active';enlist:string;discharge:string;club:number}[];
 };
 export type LeagueTiebreak={key:string;group:number;teams:number[];ordered:number[];next:number;low:number;high:number;gameCount:number;gameId?:string;done:boolean};

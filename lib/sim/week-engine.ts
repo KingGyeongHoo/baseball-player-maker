@@ -37,7 +37,8 @@ import {tryScheduledNational} from "./national-teams";
 import {tryWbcInvitation} from "./pro-wbc";
 import {isFirstTeam,isSecondTeam,teamClub} from "./team-ids";
 import {teamById} from "./club-names";
-import {dischargeMilitaryPlayers} from "./farm-clubs";
+import {reviewMilitaryCalendar} from "./military";
+import {militaryActiveServing,militaryTrainingPolicy,militaryTrainingRisk,militaryUnavailable} from "./military-rules";
 // 팀 번호로 색인한 로스터. s.teams는 인덱스 = 팀 번호가 아니므로(110·111 등) 번호로 직접 채운다.
 function teamRosters(s:GameState){const rosters:Player[][]=[];for(const t of s.teams)rosters[t.id]=[];for(const p of s.players)if(p.teamId>=0)(rosters[p.teamId]??=[]).push(p);return rosters;}
 
@@ -203,12 +204,12 @@ export function advanceWeekInPlace(s: GameState, policy: Policy, stance: Stance)
         if (p.fatigue >= params["fatigue.force_rest"]) p.forcedRest = true;
         if (p.id === s.playerId && ((!nationalAway(s,p)&&openProGeneralEvent(s)) || tryTrainingFocus(s) || openScheduledEvent(s, "training"))) { day.active = [...active]; return pause(); }
         const injured = !!p.injury && date < p.injury.unavailableUntil;
-        const health=injuryView(p,date),rehab=health.stage==='rehab',trainingPolicy=injuryTrainingPolicy(p,p.trainingPolicy,date);
+        const health=injuryView(p,date),rehab=health.stage==='rehab',trainingPolicy=injuryTrainingPolicy(p,militaryTrainingPolicy(p)??p.trainingPolicy,date);
         const maintenanceExempt=health.stage!=='healthy'||p.forcedRest||allstarRest||!trainingCycle||nationalAway(s,p);
         let participation=0;
         let trained = false;
         if (p.id === s.playerId && injured) s.injuryDays++;
-        if (training && !allstarRest && !p.injuryRetirement&&(available(p, date)||rehab&&!p.forcedRest&&p.trainingPolicy.mode!=='rest') && ticketsUsed(trainingPolicy) && !(p.id===s.playerId && day.skipPlayerTraining)) {
+        if (training && !allstarRest && !p.injuryRetirement&&(available(p, date)||militaryUnavailable(p,date)&&!injured&&!p.forcedRest&&trainingPolicy.mode!=='rest'||rehab&&!p.forcedRest&&p.trainingPolicy.mode!=='rest') && ticketsUsed(trainingPolicy) && !(p.id===s.playerId && day.skipPlayerTraining)) {
           const hasGame = nationalAway(s,p)||playingTeams.has(s.careerMode==="pro"?proGameTeam(p):p.teamId)||evaluationPlayers.has(p.id)||exhibitionPlayers.has(p.id);
           const a = hasGame ? appearances.has(p.id) ? params["training.game_fraction"] : params["training.bench_fraction"] : 1;
           participation=a*(rehab?injuryRules.rehabLoad:1);
@@ -218,14 +219,14 @@ export function advanceWeekInPlace(s: GameState, policy: Policy, stance: Stance)
           trained = true;
           if(s.careerMode==="pro"&&!rehab)recordProRoleTraining(s,p);
         }
-        const allocation=p.forcedRest||injured&&!rehab||p.trainingPolicy.mode==="rest"||!trainingCycle||allstarRest||p.id===s.playerId&&day.skipPlayerTraining?0:trainingPolicy;
+        const allocation=p.forcedRest||injured&&!rehab||trainingPolicy.mode==="rest"||!trainingCycle||allstarRest||p.id===s.playerId&&day.skipPlayerTraining?0:trainingPolicy;
         const beforeFatigue=p.fatigue,fatigueDay=trainingFatigueDay(p.fatigue,fatigueRecoveryStats.get(p.id)??equipmentStats(p).recovery,s.careerMode==='pro'&&!trained?0:allocation,conditioningMultiplier(p),s.careerMode==='pro',proRecoversAsPitcher(p),trained?participation:1);
         p.fatigue=fatigueDay.end;
         if(p.id===s.playerId){day.fatigue.training+=fatigueDay.training;day.fatigue.recovered+=fatigueDay.recovered;day.fatigue.peak=Math.max(day.fatigue.peak,beforeFatigue,fatigueDay.peak,p.fatigue);day.fatigue.end=p.fatigue;}
         if (p.fatigue >= params["fatigue.force_rest"]) p.forcedRest = true;
         else if(p.forcedRest&&p.fatigue<params["fatigue.ready_return"])p.forcedRest=false;
         if(trained){const load=participation*(injuryRules.trainingBaseLoad+trainingEffort(trainingPolicy).equivalentTickets/injuryRules.trainingTicketReference)*injuryRules.trainingLoadScale;
-          const episode=assessInjuryExposure(s,p,{...emptyInjuryLoad(),key:`training:${date}`,date,cause:'training',fatigue:Math.max(beforeFatigue,fatigueDay.peak,p.fatigue),training:load,trainingFatigue:fatigueDay.burden*participation,trainingTickets:trainingPolicy.tickets});
+          const episode=assessInjuryExposure(s,p,{...emptyInjuryLoad(),key:`training:${date}`,date,cause:'training',fatigue:Math.max(beforeFatigue,fatigueDay.peak,p.fatigue),training:load,trainingFatigue:fatigueDay.burden*participation,trainingTickets:trainingPolicy.tickets,...(militaryActiveServing(p)?{riskMultiplier:militaryTrainingRisk}:{})});
           if(episode&&p.id===s.playerId)report.messages.push(`부상: ${injuryBodies[episode.body].name} ${injuryRules.grades[episode.severity].name} · 회복 필요 ${episode.requiredDays}일`);
         }
         if(s.careerMode==='pro'){
@@ -248,7 +249,7 @@ export function advanceWeekInPlace(s: GameState, policy: Policy, stance: Stance)
     if(player.injuryRetirement?.handled){s.phase='ended';break;}
     if (s.careerMode === "pro" && s.postSchool?.pro) {
       if(isFirstTeam(player.teamId))s.postSchool.pro.firstTeamWeeks+=1/7;else if(isSecondTeam(player.teamId))s.postSchool.pro.secondTeamWeeks+=1/7;
-      recordProfessionalDay(s);recordProTwoWayDay(s);dischargeMilitaryPlayers(s);
+      recordProfessionalDay(s);recordProTwoWayDay(s);reviewMilitaryCalendar(s);
     }
     recordEvaluationDay(s);capturePlayerEvaluations(s);
     finishAllstarDay(s);

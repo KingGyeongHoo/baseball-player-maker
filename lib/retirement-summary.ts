@@ -5,6 +5,7 @@ import {clubName} from "./sim/pro-world";
 import {allstarDates} from "./sim/pro-allstar-calendar";
 import type {GameState} from "./sim/types";
 import {individualTitleFromKind} from "./sim/pro-individual-awards";
+import {militaryChampionshipExcluded} from './sim/military-rules';
 
 export type CareerMilestone={id:string;date:string;dateLabel:string;title:string;detail:string;kind:"school"|"entry"|"record"|"allstar"|"award"|"national"|"transfer"|"retirement"};
 const first=(rows:CareerHonor[])=>[...rows].sort((a,b)=>a.year-b.year||a.title.localeCompare(b.title,"ko"))[0];
@@ -31,7 +32,8 @@ export function careerHonorCollections(state:GameState,untilDate=state.date){
     const archived=player.career.find(row=>row.careerMode==='pro'&&row.year===season.year);
     const clubs=new Set(pro.service.filter(row=>row.from<=season.year&&row.to>=season.year).map(row=>row.club));
     const club=movement?movement.to:archived?.schoolId!==undefined?(archived.schoolId<0?null:teamClub(archived.schoolId)):clubs.size===1?[...clubs][0]:undefined;
-    if(club===season.champion)championships.push({year:season.year,title:'한국시리즈 우승',detail:clubName(state,club)});
+    // 현역 복무가 걸친 시즌에 1군 기록이 없으면 우승 기록을 받지 않는다
+    if(club===season.champion&&!militaryChampionshipExcluded(player,season.year,archived?.byLevel?.first))championships.push({year:season.year,title:'한국시리즈 우승',detail:clubName(state,club)});
   }
   return {honors,visible,allstars,youthNationals,nationals,mvps,
     collections:{allstar:allstars,gold,mvp:mvps,rookie:rookies,championship:championships,national:nationals,title:titles}};

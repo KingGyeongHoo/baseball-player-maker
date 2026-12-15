@@ -47,6 +47,7 @@ import {assertPositionEligible,canPlayPosition} from './position-eligibility';
 import {randomPlayerHands,applySwitchContact,leftPitcherMultiplier} from './handedness';
 import {cachedScore} from './score-cache';
 import {cloneGameState} from './state-clone';
+import {militaryUnavailable} from './military-rules';
 export const positions: Record<Position, string> = {
   C: "포수",
   "1B": "1루수",
@@ -522,7 +523,8 @@ export function ops(r: RecordLine) {
   return b.PA && b.AB ? (b.H + b.BB) / b.PA + (b.H + b["2B"] + 2 * b["3B"] + 3 * b.HR) / b.AB : null;
 }
 const pitchingQ = (r: RecordLine) => r.pitching.BF ? (params["reputation.pitch_k"] * r.pitching.SO - params["reputation.pitch_bb"] * r.pitching.BB - params["reputation.pitch_hr"] * r.pitching.HR) / r.pitching.BF : 0;
-export const available = (p: Player, date: string) => !p.injuryRetirement&&p.professional?.employment!=="retired" && !p.forcedRest && p.trainingPolicy.mode !== "rest" && !(p.injury && date < p.injury.unavailableUntil);
+// 현역 복무 중(또는 7월 전역 후 시즌 종료까지)인 선수는 경기·등록 심사·승격에서 빠진다
+export const available = (p: Player, date: string) => !p.injuryRetirement&&p.professional?.employment!=="retired" && !p.forcedRest && p.trainingPolicy.mode !== "rest" && !(p.injury && date < p.injury.unavailableUntil) && !militaryUnavailable(p,date);
 export const growthMultiplier = (p: Player) => p.proContract?.status === "developmental" ? .9 : 1;
 export const selectionScore = (p: Player, role = p.primaryRole,position?:Position) => p.careerMode === "pro" || p.professional ? proSelectionScore(p, role,position) : roleScore(p, role,position)*leftPitcherMultiplier(p,role) - params["coach.fatigue_penalty"] * p.fatigue + params["coach.recent_max"] * clamp(p.recentZ, -1, 1) - (p.proContract?.status === "developmental" ? 6 : 0);
 export const gameSelectionScore=(p:Player,role=p.primaryRole,date?:string,position?:Position)=>selectionScore(p,role,position)-proManagementPenalty(p,date);

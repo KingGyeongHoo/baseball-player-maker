@@ -6,6 +6,7 @@ import {individualTitleFromKind,individualTitleName} from './pro-individual-titl
 import type {ProfessionalPlayer,ProSeasonAssessment,RetiredNumberAchievement,RetiredNumberAchievementEntry,RetirementHonorProgress} from './pro-types';
 import type {GameState,Player} from './types';
 import {isFarmOnlyClub,isFirstTeam,isLowerTeam,teamClub} from './team-ids';
+import {militaryChampionshipExcluded} from './military-rules';
 
 export const retirementHonorRules={rookieSeasons:3,rookieWarThreshold:3,registrationRatio:careerRegistrationRatio,ceremonyTotal:10,ceremonyConsecutive:7,tourTotal:13,tourConsecutive:10,debutCeremony:20,debutTour:23,debutTradeGrace:2,numberConsecutive:10,numberAfterTrade:13,numberWar:40,numberScore:50,
   // 은퇴 시 무소속이어도 마지막 소속 구단 기준으로 예우: 은퇴식은 무소속 2시즌, 은퇴 투어는 1시즌까지
@@ -44,6 +45,8 @@ export function recordHonorRegistration(s:GameState,p:Player){
 }
 
 function recordedClubWar(p:Player,row:ProSeasonAssessment,club:number){
+  // 현역 복무가 걸친 시즌은 은퇴 예우 누적 WAR에 넣지 않는다
+  if(row.militaryService)return 0;
   if(row.firstWarByClub){
     const war=row.firstWarByClub[club]??0,pitching=row.firstPitchingWarByClub?.[club];
     // 실제 값으로 저장된 시즌만 누적 합산 시 구원 투구 WAR을 3배로 환산한다.
@@ -112,7 +115,7 @@ function retiredNumberAchievement(s:GameState,p:Player,club:number,clubWar:numbe
   const entries:RetiredNumberAchievementEntry[]=[],titles=new Set<string>();
   for(const season of s.proWorld?.seasons??[]){
     if(season.year>s.calendar.seasonYear)continue;
-    if(season.champion===club&&inClub(season.year))entries.push({kind:'championship',year:season.year,label:'한국시리즈 우승'});
+    if(season.champion===club&&inClub(season.year)&&!militaryChampionshipExcluded(p,season.year))entries.push({kind:'championship',year:season.year,label:'한국시리즈 우승'});
     const addTitle=(title:string)=>{const key=`${season.year}:${title}`;if(titles.has(key))return;titles.add(key);entries.push({kind:'title',year:season.year,label:title});};
     for(const row of season.individualAwards??[]){const title=individualTitleName(row);if(row.level==='first'&&title&&row.winners.some(winner=>winner.playerId===p.id&&winner.club===club))addTitle(title);}
     for(const award of season.awards){
@@ -214,7 +217,8 @@ export function retirementEligibility(s:GameState,p:Player,withProgress=false){
     longest:Math.max(0,...(pro?.service??[]).filter(row=>row.club===club).map(row=>years.filter(year=>year>=row.from&&year<=row.to).length)),
     tradeException:club!==undefined&&!!pro&&clubTradeException(pro,club,years),debutClubSeasons:debutSeasons,...(achievement?{achievement}:{})}:undefined;
   // 2군 전용 구단(포항·문경)은 은퇴식·은퇴 투어·영구결번이 없다.
-  const farmOnly=club!==undefined&&isFarmOnlyClub(club);
+  // 병역 비리 강제 은퇴는 은퇴식·은퇴 투어·영구결번 자격을 모두 잃는다
+  const farmOnly=club!==undefined&&isFarmOnlyClub(club)||!!p.military?.scandal;
   return {club,score,grade,seasons,consecutive,oneClub,criteria,debutSeasons,
     ...(progress?{progress}:{}),
     ceremony:!farmOnly&&(debutSeasons>=retirementHonorRules.debutCeremony||club!==undefined&&meetsHonorTier(retirementHonorRules.ceremonyTiers,clubCriteria?.clubWar??0,achievement?.points??0)&&(seasons>=retirementHonorRules.ceremonyTotal||consecutive>=retirementHonorRules.ceremonyConsecutive)),

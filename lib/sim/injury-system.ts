@@ -2,7 +2,7 @@ import {random} from './engine';
 import {injuryBodies,injuryGrade,injuryRules as rules,type InjuryBody,type InjuryGrade,type RecoveryStage} from './injury-rules';
 import {ticketKeys,statKeys,type GameState,type Player,type Policy,type Stats,type Ticket} from './types';
 export type InjuryLoad={training:number;pitching:number;batting:number;fielding:number};
-export type InjuryExposure=InjuryLoad&{key:string;date:string;cause:'training'|'game'|'event'|'legacy';fatigue:number;trainingTickets?:Partial<Record<Ticket,number>>;trainingFatigue?:number;recentLoad?:number};
+export type InjuryExposure=InjuryLoad&{key:string;date:string;cause:'training'|'game'|'event'|'legacy';fatigue:number;trainingTickets?:Partial<Record<Ticket,number>>;trainingFatigue?:number;recentLoad?:number;/** 위험 배율(현역 복무 중 훈련 ×1.3) */riskMultiplier?:number};
 export type InjuryEpisode={
   id:string;key:string;date:string;season:number;body:InjuryBody;severity:InjuryGrade;cause:InjuryExposure['cause'];
   fatigue:number;load:InjuryLoad&{recent:number};requiredDays:number;treatmentUntil:string;unavailableUntil:string;adaptationUntil:string;
@@ -99,7 +99,7 @@ export function injuryRiskEstimate(p:Player,exposure:InjuryExposure){
   const trainingFatigue=proTraining?(p.injuryWorkload??[]).filter(row=>row.date<=exposure.date&&days(row.date,exposure.date)<rules.trainingFatigueDays).reduce((sum,row)=>sum+(row.trainingFatigue??0),Math.max(0,exposure.trainingFatigue??0)):0;
   // Keep cumulative training strain even when the visible fatigue meter caps at 100.
   const overloadRisk=proTraining&&load>0?rules.trainingFatigueRisk*(trainingFatigue/rules.trainingFatigueReference)**2:0;
-  const probability=clamp(((baseline+rules.fatigueRisk*fatigue**rules.fatigueExponent)*load+overloadRisk)*recentMultiplier*(1+Math.min(rules.maxRepeatRisk,repeat*rules.repeatRisk))*(stage==='adaptation'?rules.adaptationRisk:1),0,proTraining?rules.trainingMaxRisk:rules.maxRisk);
+  const probability=clamp(((baseline+rules.fatigueRisk*fatigue**rules.fatigueExponent)*load+overloadRisk)*recentMultiplier*(1+Math.min(rules.maxRepeatRisk,repeat*rules.repeatRisk))*(stage==='adaptation'?rules.adaptationRisk:1)*(exposure.riskMultiplier??1),0,proTraining?rules.trainingMaxRisk:rules.maxRisk);
   return {probability,recent,load,trainingFatigue,level:injuryRiskLevel(probability)};
 }
 export function injurySeverityWeights(fatigue:number){

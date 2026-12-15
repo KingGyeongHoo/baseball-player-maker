@@ -12,6 +12,7 @@ import {seasonEvaluation} from './pro-season-evaluation';
 import {injurySeasonAdjustment} from './injury-system';
 import {playerCareerEvaluation} from './pro-career-evaluation';
 import {seasonRankGrade} from './pro-season-ranking';
+import {militaryServiceYear} from "./military-rules";
 import {type TeamLevelIndex,teamClub,teamLevel,isReserveTeam,isFirstTeam,isLowerTeam,secondTeamOf} from "./team-ids";
 const squad = (id: number): ProSquad | null =>
   id < 0
@@ -20,7 +21,8 @@ const squad = (id: number): ProSquad | null =>
         teamLevel(id) as TeamLevelIndex
       ] ?? null);
 const average = (rows: ProSeasonAssessment[]) => {
-  const values = rows.flatMap((r) => (r.score === null || r.clubGamesShortage ? [] : [r.war?seasonEvaluation(r.war,r.seasonEvaluation?.injury).score:r.score]));
+  // 현역 복무가 걸친 시즌(militaryService)은 누적 평가에서 뺀다
+  const values = rows.flatMap((r) => (r.score === null || r.clubGamesShortage || r.militaryService ? [] : [r.war?seasonEvaluation(r.war,r.seasonEvaluation?.injury).score:r.score]));
   return values.length
     ? values.reduce((a, b) => a + b, 0) / values.length
     : null;
@@ -109,7 +111,7 @@ function clubReviewStart(p:Player){
 export function renewalAssessment(p: Player, year: number) {
   const start = Math.max((p.professional?.rookieYear ?? year) + rules.rookieGraceSeasons,clubReviewStart(p));
   const rows = (p.professional?.assessments ?? []).filter(
-    (r) => r.year >= start && r.year <= year && !r.clubGamesShortage,
+    (r) => r.year >= start && r.year <= year && !r.clubGamesShortage && !r.militaryService,
   );
   const score = average(rows);
   return {
@@ -324,12 +326,13 @@ export function recordSeasonAssessment(
       role: p.primaryRole,
       squad: squad(p.teamId),
       developmental: p.proContract?.status === "developmental",
-      reserveSeason: pro.employment === "active" && lower,
+      reserveSeason: pro.employment === "active" && lower && !militaryServiceYear(p,s.calendar.seasonYear),
       firstTeam,
       secondOnly,
       firstGames: firstGameCount(first, appearances.get(p.id)),
       honorRegistration:{seasonDays:regularSeasonDays(s),firstDaysByClub:pro.honorUsage?.year===s.calendar.seasonYear?{...pro.honorUsage.firstDaysByClub}:{},...(pro.honorUsage?.year===s.calendar.seasonYear&&pro.honorUsage.injuryDaysByClub?{injuryDaysByClub:{...pro.honorUsage.injuryDaysByClub}}:{})},
       ...(!noAppearances&&clubGamesShortage(s,p)?{clubGamesShortage:true}:{}),
+      ...(militaryServiceYear(p,s.calendar.seasonYear)?{militaryService:true as const}:{}),
       source: "season-end",
     },
     rows,
@@ -371,7 +374,7 @@ export function normalizeUnplayedAssessments(s:GameState,p:Player){
     row.noAppearances=true;row.war=emptyProWarAssessment();row.seasonEvaluation=seasonEvaluation(row.war);row.score=row.seasonEvaluation.score;row.grade='F';
     delete row.seasonRank;delete row.clubGamesShortage;changed=true;
   }
-  if(changed){let total=0,count=0;for(const row of [...rows].sort((a,b)=>a.year-b.year)){if(row.score!==null&&!row.clubGamesShortage){total+=row.score;count++;}row.cumulative=count?total/count:null;row.cumulativeGrade=rosterGrade(row.cumulative,true);}}
+  if(changed){let total=0,count=0;for(const row of [...rows].sort((a,b)=>a.year-b.year)){if(row.score!==null&&!row.clubGamesShortage&&!row.militaryService){total+=row.score;count++;}row.cumulative=count?total/count:null;row.cumulativeGrade=rosterGrade(row.cumulative,true);}}
   return changed;
 }
 // Do not make roster/schedule failures look like a player's refusal to play.
@@ -502,7 +505,7 @@ function veteranSeasonExit(p:Player,year:number):{kind:'post-rookie-evaluation';
       expectedYear = year;
     for (const row of rows) {
       if (row.year !== expectedYear-- || row.year < reviewStart) break;
-      if (row.score === null||row.clubGamesShortage) continue;
+      if (row.score === null||row.clubGamesShortage||row.militaryService) continue;
       if (!qualifies(row)) break;
       count++;
     }

@@ -23,6 +23,8 @@ export function guaranteedProStarter(p: Player, position: Position, date: string
     &&teamLevel(p.teamId)===squadOrder.indexOf(squad);
 }
 export function canAssignProSquad(p:Player,level:ProSquad,date:string){
+  // 병역 복무 중이거나 7월 전역 후 쉬는 선수는 등록 군을 바꾸지 않는다
+  if(p.military?.status==='serving'||p.military?.restUntil&&date<p.military.restUntil)return false;
   const promised=guaranteedProSquad(p,date);
   return !promised||squadOrder.indexOf(level)<=squadOrder.indexOf(promised)
     ||p.teamId>=0&&squadOrder.indexOf(level)<teamLevel(p.teamId);
