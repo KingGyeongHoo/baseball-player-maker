@@ -1,4 +1,5 @@
 import {emptyRecord,isPitcher,ovr,proSelectionScore} from "./sim/engine";
+import {isDevelopmentalTeam,isFirstTeam,isSecondTeam,isThirdTeam} from "./sim/team-ids";
 import {recordRates} from "./player-records";
 import type {Player,RecordLine} from "./sim/types";
 
@@ -11,10 +12,10 @@ export const rosterRecords=(p:Player,level:RosterLevel)=>level==="first"||level=
 export function rosterFieldMember(p:Player,field:RosterField){return !!p.twoWay||isPitcher(p.primaryRole)===(field==="pitching");}
 export function rosterLevelMember(p:Player,level:RosterLevel){
   if(level==="total")return true;
-  if(level==="third")return p.teamId>=20&&p.teamId<30;
-  if(level==="developmental")return p.teamId>=30&&p.teamId<40;
+  if(level==="third")return isThirdTeam(p.teamId);
+  if(level==="developmental")return isDevelopmentalTeam(p.teamId);
   const r=rosterRecords(p,level);
-  return (level==="first"?p.teamId>=0&&p.teamId<10:p.teamId>=10&&p.teamId<30)||r.batting.PA>0||r.pitching.BF>0||!!r.games?.batting||!!r.games?.pitching;
+  return (level==="first"?isFirstTeam(p.teamId):isSecondTeam(p.teamId)||isThirdTeam(p.teamId))||r.batting.PA>0||r.pitching.BF>0||!!r.games?.batting||!!r.games?.pitching;
 }
 type Metric={id:string;label:string;ascending?:boolean;value:(r:RecordLine)=>number|null};
 const count=(r:RecordLine,key:keyof NonNullable<RecordLine["games"]>)=>r.games?.[key]??((key==="batting"?r.batting.PA:r.pitching.BF)>0?null:0);

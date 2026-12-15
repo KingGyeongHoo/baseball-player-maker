@@ -1,6 +1,7 @@
 import type { GameState, Player, ProLevel, RecordLine } from "./types";
 import type { ProWarAssessment, ProWarLine } from "./pro-types";
 import { validFieldingRecord } from "./fielding";
+import {teamClub} from "./team-ids";
 
 // Game WAR, not official fWAR/bWAR. Ability produces game outcomes; it is never
 // added to this record-based score. Legacy missing fielding is not fabricated.
@@ -137,7 +138,7 @@ export function singleGameWar(record:RecordLine,context:ProWarContext,level:ProL
 // 적용하도록 투구 WAR을 따로 남긴다.
 export function firstTeamClubWar(p:Player,context:ProWarContext){
   const entries=Object.entries(p.seasonByClub??{}).filter(([,row])=>row.first.batting.PA>0||row.first.pitching.BF>0||row.first.fielding?.chances);
-  const club=p.professional?.contract?.club??p.teamId%10;
+  const club=p.professional?.contract?.club??teamClub(p.teamId);
   const seasonLine=warLine(p.seasonByLevel?.first,context.first);
   const lines:[string,ProWarLine][]=entries.length?entries.map(([id,row])=>[id,warLine(row.first,context.first)])
     :club>=0&&(seasonLine.pa||seasonLine.bf||seasonLine.fieldingOuts)?[[String(club),seasonLine]]:[];

@@ -7,6 +7,7 @@ import { teamStrength } from "../../lib/team-strength";
 import { careerLeagueTable } from "../../lib/sim/pro-calendar";
 import { proGameTeam } from "../../lib/sim/pro-farm-roster";
 import type { GameState } from "../../lib/sim/types";
+import { isLowerTeam } from "../../lib/sim/team-ids";
 import PlayerEvaluationButton from "./player-evaluation";
 import {PlayerGrade} from "./player-roster";
 
@@ -23,7 +24,7 @@ export default function CareerDashboard({ state, onTab, onTraining, records, sch
   const team = state.teams[player.teamId];
   const isPro = state.careerMode === "pro";
   const power = useMemo(() => !isPro && team ? teamStrength(state.players, player.teamId) : undefined, [state.players, player.teamId, team, isPro]);
-  const standings = useMemo(() => isPro ? careerLeagueTable(state.calendar, player.teamId < 10 ? "pro-first" : "pro-second") : [], [state.calendar, player.teamId, isPro]);
+  const standings = useMemo(() => isPro ? careerLeagueTable(state.calendar, isLowerTeam(player.teamId) ? "pro-second" : "pro-first") : [], [state.calendar, player.teamId, isPro]);
   const teamStanding = standings.find(row => row.teamId === proGameTeam(player));
   const weekEnd = addDays(state.date, 6);
   const monthLabel = `${state.date.slice(0, 4)}년 ${Number(state.date.slice(5, 7))}월` + (weekEnd.slice(0, 7) === state.date.slice(0, 7) ? "" : `–${weekEnd.slice(0, 4) !== state.date.slice(0, 4) ? `${weekEnd.slice(0, 4)}년 ` : ""}${Number(weekEnd.slice(5, 7))}월`);

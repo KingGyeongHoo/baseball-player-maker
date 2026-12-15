@@ -2,6 +2,7 @@ import type { Player, Position,ProSquad } from "./types";
 import type {FaTerms} from "./pro-types";
 import {canPlayPosition} from './position-eligibility';
 import {proStarterEligible} from './pro-pitching-fatigue';
+import {inClub,teamLevel,sameClub} from "./team-ids";
 const squadOrder:ProSquad[]=["first","second","third","developmental"];
 
 // Eligibility is a list of positions a player may request, not simultaneous
@@ -13,22 +14,22 @@ export function guaranteedProSquad(p:Player,date:string):ProSquad|undefined {
   const contract = p.professional?.contract, terms = contract?.faTerms, year = Number(date.slice(0, 4));
   // An accepted next-year contract already protects offseason registrations.
   // A mistaken demotion must not erase the promise itself.
-  return contract&&terms?.starterGuaranteed&&p.professional?.employment==="active"&&p.teamId>=0&&p.teamId%10===contract.club
+  return contract&&terms?.starterGuaranteed&&p.professional?.employment==="active"&&inClub(p.teamId,contract.club)
     &&year<=contract.endYear&&currentProPosition(p,terms.position)?terms.startingLevel:undefined;
 }
 export function guaranteedProStarter(p: Player, position: Position, date: string) {
   const squad=guaranteedProSquad(p,date);
   return !!squad&&p.professional?.contract?.faTerms?.position===position
-    &&Math.floor(p.teamId/10)===squadOrder.indexOf(squad);
+    &&teamLevel(p.teamId)===squadOrder.indexOf(squad);
 }
 export function canAssignProSquad(p:Player,level:ProSquad,date:string){
   const promised=guaranteedProSquad(p,date);
   return !promised||squadOrder.indexOf(level)<=squadOrder.indexOf(promised)
-    ||p.teamId>=0&&squadOrder.indexOf(level)<Math.floor(p.teamId/10);
+    ||p.teamId>=0&&squadOrder.indexOf(level)<teamLevel(p.teamId);
 }
 // position을 주면 같은 구단에서 그 포지션을 맡는 선수(제안받은 포지션의 경쟁자)를 찾는다
 export function positionRivals(players: Player[], player: Player, position: Position = player.position) {
-  return players.filter(p => p.teamId >= 0 && player.teamId >= 0 && p.teamId % 10 === player.teamId % 10
+  return players.filter(p => sameClub(p.teamId, player.teamId)
     && p.professional?.employment !== "retired" && currentProPosition(p, position));
 }
 export function validFaTerms(value:unknown):value is FaTerms{

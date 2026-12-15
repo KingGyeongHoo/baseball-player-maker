@@ -4,11 +4,12 @@ import type {EvaluationReference,ExpectedMatchup} from "./player-evaluation-type
 import balance from "../../baseball_balance_v0_4.json";
 import {evaluationPriors} from "./evaluation-metrics";
 import {PRO_BALANCE_VERSION,proMatchParameters} from './pro-balance';
+import {isFirstTeam} from "./team-ids";
 
 export const EVALUATION_MODEL="scouting-v1";
 export function normalStats(player:Player,configuration=params):Stats{return effective({...player,fatigue:0,injury:null,forcedRest:false},configuration);}
 export function makeEvaluationReference(s:GameState):EvaluationReference {
-  const players=s.careerMode==="pro"?s.players.filter(p=>p.teamId>=0&&p.teamId<10&&p.professional?.employment!=="retired"):[];
+  const players=s.careerMode==="pro"?s.players.filter(p=>isFirstTeam(p.teamId)&&p.professional?.employment!=="retired"):[];
   const batting=players.filter(p=>!isPitcher(p.primaryRole)||p.twoWay),pitching=players.filter(p=>isPitcher(p.primaryRole)||p.twoWay),fallback=()=>({mean:params["pro.first_mean"],sd:8,size:0,fallback:true});
   const distribution=(values:number[])=>{if(values.length<20)return {...fallback(),size:values.length};const mean=values.reduce((a,b)=>a+b,0)/values.length,sd=Math.sqrt(values.reduce((a,b)=>a+(b-mean)**2,0)/values.length);return sd<.5?{...fallback(),size:values.length}:{mean,sd,size:values.length,fallback:false};};
   const tools=Object.fromEntries(statKeys.map(key=>{const group=["velocity","control","movement"].includes(key)?pitching:["contact","power","speed","defense","arm"].includes(key)?batting:players;return [key,distribution(group.map(p=>p.stats[key]))];})) as EvaluationReference["tools"];

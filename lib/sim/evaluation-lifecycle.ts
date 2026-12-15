@@ -3,6 +3,7 @@ import {syncTrainingDiary} from './pro-selection';
 import {archiveEvaluationContext,buildEvaluationContext,createPlayerObservation} from "./player-evaluation";
 import type {EvaluationReason} from "./player-evaluation-types";
 import type {Game,GameState,Player} from "./types";
+import {isFirstTeam} from "./team-ids";
 
 export function capturePlayerEvaluations(s:GameState,reason?:EvaluationReason,ids?:string[]) {
   const player=s.players.find(p=>p.id===s.playerId);if(player)syncTrainingDiary(player);
@@ -53,7 +54,7 @@ export function recordEvaluationDay(s:GameState) {
     const usage=p.evaluationAvailability;if(usage.lastDate===s.date)continue;
     usage.days++;usage.lastDate=s.date;if(available(p,s.date))usage.availableDays++;
     if(p.injury&&s.date<p.injury.unavailableUntil)usage.injuredDays++;
-    if(s.careerMode==="pro"&&p.teamId>=0&&p.teamId<10)usage.firstDays++;
+    if(s.careerMode==="pro"&&isFirstTeam(p.teamId))usage.firstDays++;
   }
 }
 export function recordEvaluationEnvironment(s:GameState,game:Game,rosters:Player[][]) {

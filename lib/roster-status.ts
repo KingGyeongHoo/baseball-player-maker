@@ -1,4 +1,5 @@
 import { battingAbilityScore, canBatAsDH, pitchingRole, positionLabel,roleFor, roleScore } from "./sim/engine";
+import {isFirstTeam} from "./sim/team-ids";
 import type { GameState,Player, Position } from "./sim/types";
 import {currentProPosition,guaranteedProStarter} from "./sim/pro-positions";
 import {farmSelectionTier,proGameTeam} from "./sim/pro-farm-roster";
@@ -54,7 +55,7 @@ export function rosterUsageLabels(state:GameState,players:Player[]){
     eligible.filter(p=>pitchingRole(p)==='선발'&&(!professional||proStarterEligible(p))).sort(compare('SP')).slice(0,5)
       .forEach((p,index)=>set(p.id,'pitching',`${index+1}선발`));
     const closers=eligible.filter(p=>pitchingRole(p)==='마무리'||professional&&pitchingRole(p)==='중간계투');
-    const designated=professional&&team<10?state.proWorld?.clubs.find(club=>club.id===team)?.closerId:undefined;
+    const designated=professional&&isFirstTeam(team)?state.proWorld?.clubs.find(club=>club.id===team)?.closerId:undefined;
     const closer=closers.find(p=>p.id===designated)??closers.sort(compare('CP'))[0];
     if(closer){set(closer.id,'pitching','주전');labels.set(closer.id,{...labels.get(closer.id),pitchingPosition:'CP'});}
   }

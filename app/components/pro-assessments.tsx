@@ -1,6 +1,7 @@
 import {getPlayer} from "../../lib/sim/engine";
 import {careerContractSummary} from "../../lib/career-summary";
 import type {GameState} from "../../lib/sim/types";
+import {teamClub} from "../../lib/sim/team-ids";
 import GradeBadge from "./grade-badge";
 import SeasonGradeBadge from './season-grade-badge';
 import type {evaluateCareer} from '../../lib/sim/pro-career-evaluation';
@@ -33,7 +34,7 @@ export default function ProAssessments({state}:{state:GameState}){
     const archived=proSeasons.find(season=>season.year===row.year);
     const stint=pro?.service.findLast(item=>item.from<=row.year&&row.year<=item.to);
     const teamId=archived?.schoolId??stint?.club;
-    const teamName=teamId!==undefined&&teamId>=0?proClubNames[teamId%10]:archived?.schoolName;
+    const teamName=teamId!==undefined&&teamId>=0?proClubNames[teamClub(teamId)]:archived?.schoolName;
     return <tr key={row.year}><th scope="row">{row.year}</th><td>{row.squad?teamName??'—':'무소속'}</td><td><SeasonGradeBadge score={score} grade={row.grade} rank={row.seasonRank} war={row.war?.equivalentWins} noAppearances={row.noAppearances}/>{row.clubGamesShortage&&<small> · 구단 경기 부족 · 재계약 심사 보류</small>}</td><td>{score===null?'—':score.toFixed(1)}</td><td title={row.seasonEvaluation?.injury?.reason}>{row.seasonEvaluation?.injury?`−${row.seasonEvaluation.injury.penalty.toFixed(2)} (WAR 환산점수)`:'—'}</td><td>{salaryText(salary)}{(()=>{const extra=(pro?.bonuses??[]).filter(item=>item.year===row.year&&item.amount>0);return extra.map((item,i)=><small key={i}> · {item.kind==='signing'?'계약금':'옵션'} {moneyText(item.amount)}</small>);})()}</td><td>{row.squad?squads[row.squad]:'무소속'}</td></tr>;
   })}</tbody></table></div></details>}
   </div>;

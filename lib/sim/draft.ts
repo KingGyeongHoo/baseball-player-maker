@@ -6,6 +6,7 @@ import {createScoutingReport} from "./scouting-report";
 import {buildEvaluationContext,createPlayerEvaluation} from "./player-evaluation";
 import {proClubNames} from "./club-names";
 import {injuryRiskAssessment} from './injury-system';
+import {inClub} from "./team-ids";
 
 export const draftBoard = (players: Player[]) => players.filter(p => p.grade === 3&&!p.injuryRetirement)
   .sort((a, b) => overall(b) - overall(a) || roleScore(b) - roleScore(a) || a.id.localeCompare(b.id));
@@ -45,7 +46,7 @@ function selectDraft(s: GameState, limit = Infinity,clubContext?:DraftClubContex
   const selected = new Set<string>();
   const needs = draftClubs.map(() => Object.fromEntries(roles.map(role => [role, clubContext ? 0.5 : random(s, "draft")]))) as Record<Role, number>[];
   const counts=draftClubs.map((_,club)=>{
-    const roster=clubContext?.roster.filter(p=>p.teamId>=0&&p.teamId%10===club&&p.professional?.employment==="active")??[];
+    const roster=clubContext?.roster.filter(p=>inClub(p.teamId,club)&&p.professional?.employment==="active")??[];
     return Object.fromEntries((["C","1B","2B","3B","SS","LF","CF","RF","DH","SP","RP","CP"] as Position[]).map(pos=>[pos,roster.filter(p=>p.position===pos).length])) as Record<Position,number>;
   });
   const targets=draftClubs.map((_,club)=>Object.fromEntries(Object.keys(counts[club]).map(pos=>[pos,organizationMinimum(s.seed,club,pos as Position)])) as Record<Position,number>);

@@ -2,6 +2,7 @@ import {addDays,available,hash,params,pitchingRole,roleScore,gameSelectionScore}
 import type {Game,GameState,Player} from './types';
 import {guaranteedProStarter} from './pro-positions';
 import {cachedScore} from './score-cache';
+import {isLowerTeam} from './team-ids';
 import {farmSelectionTier,proGameTeam} from './pro-farm-roster';
 import {proPitchingFatigueRules,proStarterEligible} from './pro-pitching-fatigue';
 export const PRO_BALANCE_VERSION=6;
@@ -50,7 +51,7 @@ export function proReliefPriority(p:Player,date:string,inning:number,lead:number
   const days=p.lastPitched?(Date.parse(date)-Date.parse(p.lastPitched))/86400000:10;
   // Reserve the closer for saves; distribute middle relief rather than exhausting
   // the strongest pitcher every day. Starters are emergency long relief only.
-  const record=p.seasonByLevel?.[p.teamId<10?'first':'second']??p.seasonStats;
+  const record=p.seasonByLevel?.[!isLowerTeam(p.teamId)?'first':'second']??p.seasonStats;
   const outings=record.games?.pitching??record.pitching.outs/3,innings=record.pitching.outs/3;
   const closing=p.id===closerId;
   const excess=Math.max(0,outings-(closing?59.5:56)*Math.min(1,(teamGames+1)/144));
@@ -62,7 +63,7 @@ export function proReliefPriority(p:Player,date:string,inning:number,lead:number
 export function proReliefReady(p:Player,date:string,_longReliefId?:string,recent:Game[]=[],closing=false){
   if(pitchingRole(p)==='선발'||p.lastPitched===date||(p.careerMode==='pro'||p.professional)&&p.fatigue+1e-9>=proPitchingFatigueRules.relieverLimit)return false;
   if(recent.length>=12){
-    const record=p.seasonByLevel?.[p.teamId<10?'first':'second'],target=closing?59.5:56;
+    const record=p.seasonByLevel?.[!isLowerTeam(p.teamId)?'first':'second'],target=closing?59.5:56;
     if((record?.games?.pitching??0)>target*Math.min(1,recent.length/144)+2)return false;
   }
   if(p.lastPitched!==addDays(date,-1))return true;
@@ -72,7 +73,7 @@ export function proReliefReady(p:Player,date:string,_longReliefId?:string,recent
 }
 
 export function proRecentTeamGames(s:GameState,team:number,date:string){
-  const competition=team<10?'pro-first':'pro-second';
+  const competition=!isLowerTeam(team)?'pro-first':'pro-second';
   return s.calendar.events.filter(g=>(g.competitionId===competition||competition==='pro-second'&&g.competitionId.startsWith('pro-farm-playoffs-'))&&!g.exhibition&&g.status==='completed'&&g.date<=date&&[g.homeTeamId,g.awayTeamId].includes(team)).sort((a,b)=>a.date.localeCompare(b.date));
 }
 export function proStarterReady(s:GameState,p:Player,date:string,team=proGameTeam(p),recent?:Game[]){

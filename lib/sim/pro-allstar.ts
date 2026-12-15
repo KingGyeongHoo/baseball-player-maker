@@ -10,6 +10,7 @@ import {allstarMvps,selectAllstarMvps} from './pro-allstar-result';
 import {createProWarContext} from './pro-war';
 import type {CareerEvent,Game,GameState,Player,Position} from "./types";
 import type {AllstarCandidate,AllstarLeague,AllstarLevel,AllstarMember,AllstarSide,AllstarTeam,ProAllstarSeason} from "./pro-allstar-types";
+import {isFirstTeam,isSecondTeam,teamClub} from "./team-ids";
 
 export const allstarSlots:Position[]=["SP","RP","CP","C","1B","2B","3B","SS","LF","CF","RF","DH"];
 export const allstarSides:AllstarSide[]=["blue","white"];
@@ -17,7 +18,7 @@ export const allstarLevels:AllstarLevel[]=["first","second"];
 export const allstarSideLabels={blue:"BLUE Team",white:"WHITE Team"};
 export const allstarRules={selectionGrowthWeeks:3,mvpGrowthWeeks:2};
 const blueClubs=new Set([0,9,7,3,4]);
-export const allstarSide=(club:number):AllstarSide=>blueClubs.has(club%10)?"blue":"white";
+export const allstarSide=(club:number):AllstarSide=>blueClubs.has(teamClub(club))?"blue":"white";
 const fieldPositions:Position[]=["C","SS","CF","2B","1B","3B","LF","RF","DH"];
 const team=():AllstarTeam=>({ballots:{},roster:[],withdrawn:[]});
 const league=():AllstarLeague=>({blue:team(),white:team()});
@@ -42,7 +43,7 @@ export function defaultAllstarYear(s:GameState){
   return s.date<allstarVotingDates(year)[0]&&s.proWorld?.seasons.some(row=>row.year===year-1&&row.allstar)?year-1:year;
 }
 export function nextAllstarVoteDate(s:GameState){const season=allstarSeasonView(s);return allstarVotingDates(season.year).find(date=>date>(season.lastUpdated??""))??null;}
-function currentLevel(p:Player,level:AllstarLevel){return level==="first"?p.teamId>=0&&p.teamId<10:p.teamId>=10&&p.teamId<20;}
+function currentLevel(p:Player,level:AllstarLevel){return level==="first"?isFirstTeam(p.teamId):isSecondTeam(p.teamId);}
 function played(p:Player,level:AllstarLevel,pitching=isPitcher(p.primaryRole)){const r=p.seasonByLevel?.[level];return !!r&&(pitching?r.pitching.BF>0:r.batting.PA>0);}
 function eligible(p:Player,level:AllstarLevel){return p.professional?.employment==="active"&&currentLevel(p,level)&&played(p,level);}
 function fits(p:Player,slot:Position){
@@ -67,10 +68,10 @@ export function updateAllstarVotes(s:GameState,includeFinal=false){
     for(const level of allstarLevels)for(const side of allstarSides){
       const target=season.levels[level][side],players=pool(s,level,side);
       for(const rows of Object.values(target.ballots))for(const row of rows)row.nominated=false;
-      for(const club of [...new Set(players.map(p=>p.teamId%10))]){
+      for(const club of [...new Set(players.map(p=>teamClub(p.teamId)))]){
         const used=new Set<string>();
         for(const slot of allstarSlots){
-          const p=players.filter(p=>p.teamId%10===club&&!used.has(p.id)&&fits(p,slot)).sort((a,b)=>allstarMerit(b,level,slot)-allstarMerit(a,level,slot)||a.id.localeCompare(b.id))[0];
+          const p=players.filter(p=>teamClub(p.teamId)===club&&!used.has(p.id)&&fits(p,slot)).sort((a,b)=>allstarMerit(b,level,slot)-allstarMerit(a,level,slot)||a.id.localeCompare(b.id))[0];
           if(!p)continue;used.add(p.id);
           const rows=target.ballots[slot]??=[],existing=rows.find(row=>row.playerId===p.id);
           const row=existing??{playerId:p.id,name:p.name,club,slot,votes:0,nominated:true};
@@ -90,7 +91,7 @@ function rewardSelection(s:GameState,member:AllstarMember,level:AllstarLevel,sid
   history.push({year:s.calendar.seasonYear,level,side,slot:member.slot,method:member.method});
   p.stats.bq=clamp(p.stats.bq+eventTrainingReward(p,"bq",allstarRules.selectionGrowthWeeks),1);clearProfessionalReputation(p);
 }
-const member=(p:Player,slot:Position,method:AllstarMember["method"]):AllstarMember=>({playerId:p.id,name:p.name,club:p.teamId%10,slot,method});
+const member=(p:Player,slot:Position,method:AllstarMember["method"]):AllstarMember=>({playerId:p.id,name:p.name,club:teamClub(p.teamId),slot,method});
 export function finalizeAllstars(s:GameState){
   const season=ensureAllstarSeason(s);if(!season||season.skipped||season.finalizedAt||s.date<`${season.year}-06-30`)return false;
   updateAllstarVotes(s,true);

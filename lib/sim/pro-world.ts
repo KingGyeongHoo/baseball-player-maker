@@ -18,6 +18,7 @@ import {initializeAgingProfile} from "./pro-growth";
 import type {GameState,Player,Position} from "./types";
 import type {SalaryContract} from "./pro-types";
 import {discardRetiredPlayers} from "./retired-records";
+import {inClub,isFirstTeam,isLowerTeam,isReserveTeam,regularClubCount,secondTeamOf,teamClub,thirdTeamOf} from "./team-ids";
 import {markHonorInjuryLeave} from './retirement-honors';
 import {syncProClubNames} from "./club-names";
 import {compareClosers,proPostseasonStarter,proRotationStarter,proStarterReady} from './pro-balance';
@@ -45,7 +46,7 @@ export function initializeProfessional(s:GameState,p:Player,club:number,entry="v
   if(p.professional){clearProfessionalReputation(p);initializeProTwoWay(s,p,true);initializeAgingProfile(p);seedNpcFaHistory(s,p);return;}
   const year=s.calendar.seasonYear,age=p.age??19,rookieYear=entry==="veteran"?year-Math.max(0,age-19):year;
   p.proContract??={status:"regular",joinedDate:`${rookieYear}-03-01`};
-  const salary=entry!=="veteran"?(p.proContract.status==="developmental"?MIN_PRO_SALARY:BASE_SALARY):(p.teamId<10?2+Math.max(0,ovr(p)-66)*.2:1)*BASE_SALARY;
+  const salary=entry!=="veteran"?(p.proContract.status==="developmental"?MIN_PRO_SALARY:BASE_SALARY):(!isLowerTeam(p.teamId)?2+Math.max(0,ovr(p)-66)*.2:1)*BASE_SALARY;
   p.professional={rookieYear,firstClub:club,entry,employment:club<0?"freeAgent":"active",contract:club<0?null:contractFor(club,year,Math.trunc(salary)),
     agingOffset:hash(`${s.seed}:${p.id}:aging`)%5-2,agedYear:year,faDays:0,faEligible:false,registration:{year,days:0},
     assessments:[],unattachedYears:0,entryReputation:p.reputation??50,proBonus:0,earnings:0,highestSalary:salary,peak:{...p.stats},
@@ -62,11 +63,11 @@ export function ensureProWorld(s:GameState) {
   discardRetiredPlayers(s);
   const year=s.calendar.seasonYear,p=getPlayer(s),info=s.postSchool?.pro;
   s.proWorld??={version:1,careerHonorRulesVersion:7,contractRulesVersion:8,year,stage:s.phase==="ended"?"summary":s.date<`${year}-03-22`?"camp":"regular",regularEnd:s.calendar.competitions.find(c=>c.id==="pro-first")?.endDate??s.calendar.seasonEnd,seasonClosed:false,
-    clubs:Array.from({length:10},(_,id)=>({id,direction:"balanced",budget:(220+hash(`${s.seed}:club-budget:${id}`)%81)*BASE_SALARY,deadMoney:{},nextReview:`${year}-03-15`})),
+    clubs:Array.from({length:regularClubCount},(_,id)=>({id,direction:"balanced",budget:(220+hash(`${s.seed}:club-budget:${id}`)%81)*BASE_SALARY,deadMoney:{},nextReview:`${year}-03-15`})),
     seasons:[],archive:[],news:[],squadsVersion:s.teams.length>=40?2:undefined,goal:p.proContract?.status==="developmental"?"정식 선수 전환":"1군 정착",longGoal:"1군 데뷔와 꾸준한 출전",draftedYears:[year]};
   repairConversionRegistrations(s);
   const drafted=new Set([...s.draft,...s.postSchool?.collegeDraft??[]].map(pick=>pick.playerId));
-  for(const q of s.players){initializeProfessional(s,q,q.teamId<0?-1:q.teamId%10,q.id===p.id?info?.entry??"draft":drafted.has(q.id)?"draft":"veteran");hydrateAssessments(s,q);}
+  for(const q of s.players){initializeProfessional(s,q,teamClub(q.teamId),q.id===p.id?info?.entry??"draft":drafted.has(q.id)?"draft":"veteran");hydrateAssessments(s,q);}
   enforceProStarterStamina(s);
   upgradeRawSeasonWar(s);
   if(info&&p.professional){p.professional.rookieYear=info.rookieYear;if(info.debutDate)p.professional.firsts.debut??=info.debutDate;}
@@ -75,13 +76,13 @@ export function ensureProWorld(s:GameState) {
   if(needsProSquadUpgrade(s)){
     // Older worlds had only four middle relievers per level. Add minor-league
     // depth once; never rewrite an existing player's skills, role or records.
-    for(let club=0;club<10;club++){
-      const count=s.players.filter(q=>q.teamId>=0&&q.teamId%10===club&&q.position==='RP'&&q.professional?.employment==='active'&&q.proContract?.status!=='developmental').length;
-      for(let i=count;i<16;i++){const q=createCareerNPC(`${s.seed}:bullpen-depth:${club}:${i}`,club+20,1000+i,'pro',false,'RP');initializeProfessional(s,q,club,'veteran');s.players.push(q);}
+    for(let club=0;club<regularClubCount;club++){
+      const count=s.players.filter(q=>inClub(q.teamId,club)&&q.position==='RP'&&q.professional?.employment==='active'&&q.proContract?.status!=='developmental').length;
+      for(let i=count;i<16;i++){const q=createCareerNPC(`${s.seed}:bullpen-depth:${club}:${i}`,thirdTeamOf(club),1000+i,'pro',false,'RP');initializeProfessional(s,q,club,'veteran');s.players.push(q);}
     }
     reorganizeProSquads(s);
   }
-  if(['camp','regular','summary','offseason'].includes(s.proWorld.stage)&&!s.weekProgress&&!s.matchProgress)for(let club=0;club<10;club++)normalizeFirstTeamRoster(s,club);
+  if(['camp','regular','summary','offseason'].includes(s.proWorld.stage)&&!s.weekProgress&&!s.matchProgress)for(let club=0;club<regularClubCount;club++)normalizeFirstTeamRoster(s,club);
 }
 export function clubName(s:GameState,club:number|null) {return club===null||club<0?"무소속":s.teams[club]?.name.replace(/ [12]군$/,"")??`구단 ${club+1}`;}
 export function recordProfessionalDay(s:GameState) {
@@ -90,13 +91,13 @@ export function recordProfessionalDay(s:GameState) {
   for(const p of s.players){const pro=p.professional;if(!pro)continue;
     recordAssessmentDay(s,p);
     if(pro.registration.year!==w.year)pro.registration={year:w.year,days:0};
-    if(first&&s.date>=first.startDate&&s.date<=first.endDate&&p.teamId>=0&&p.teamId<10&&pro.employment==="active"&&p.proContract?.status!=="developmental"&&pro.registration.lastDate!==s.date&&pro.registration.days<150){
+    if(first&&s.date>=first.startDate&&s.date<=first.endDate&&isFirstTeam(p.teamId)&&pro.employment==="active"&&p.proContract?.status!=="developmental"&&pro.registration.lastDate!==s.date&&pro.registration.days<150){
       pro.registration.days++;pro.registration.lastDate=s.date;pro.faDays++;
     }
     for(const key of Object.keys(p.stats) as (keyof Player["stats"])[])pro.peak[key]=Math.max(pro.peak[key],p.stats[key]);
   }
   const month=s.date.slice(0,7);if(w.lastMonthly&&w.lastMonthly!==month){
-    const p=getPlayer(s);w.monthly={month:w.lastMonthly,text:`${p.name} · ${clubName(s,p.teamId<0?null:p.teamId%10)} · ${p.seasonByLevel?.first.batting.AB??0}타수 / ${Math.floor((p.seasonByLevel?.first.pitching.outs??0)/3)}이닝 · 피로 ${Math.trunc(p.fatigue)}`};
+    const p=getPlayer(s);w.monthly={month:w.lastMonthly,text:`${p.name} · ${clubName(s,p.teamId<0?null:teamClub(p.teamId))} · ${p.seasonByLevel?.first.batting.AB??0}타수 / ${Math.floor((p.seasonByLevel?.first.pitching.outs??0)/3)}이닝 · 피로 ${Math.trunc(p.fatigue)}`};
   }w.lastMonthly=month;
 }
 export function reviewProMilestones(s:GameState){
@@ -126,9 +127,9 @@ function exchange(s:GameState,up:Player,down:Player,reason:string) {
   const club=down.teamId,old=up.teamId;markHonorInjuryLeave(s,down,old);up.teamId=club;down.teamId=old;
   for(const p of [up,down])if(p.professional)p.professional.lastRegistration=s.date;
   proNews(s,`${clubName(s,club)} · ${up.name} 1군 / ${down.name} 2군`,`${s.date}:registration:${up.id}:${down.id}`);
-  if(up.id===s.playerId||down.id===s.playerId){const p=getPlayer(s),info=s.postSchool!.pro!;info.level=p.teamId<10?"first":"second";
-    info.transactions.push({date:s.date,from:p.teamId<10?"second":"first",to:info.level,reason,exchangedPlayerId:p.id===up.id?down.id:up.id});
-    proNotice(s,`registration:${s.date}:${p.id}`,p.teamId<10?"1군 승격 통보":"2군 조정 통보",registrationChangeNotice([up],[down]),p.teamId<10?"promoted":"demoted");
+  if(up.id===s.playerId||down.id===s.playerId){const p=getPlayer(s),info=s.postSchool!.pro!;info.level=!isLowerTeam(p.teamId)?"first":"second";
+    info.transactions.push({date:s.date,from:!isLowerTeam(p.teamId)?"second":"first",to:info.level,reason,exchangedPlayerId:p.id===up.id?down.id:up.id});
+    proNotice(s,`registration:${s.date}:${p.id}`,!isLowerTeam(p.teamId)?"1군 승격 통보":"2군 조정 통보",registrationChangeNotice([up],[down]),!isLowerTeam(p.teamId)?"promoted":"demoted");
   }
 }
 export function reviewLeagueRegistrations(s:GameState) {
@@ -151,7 +152,7 @@ export function reviewLeagueRegistrations(s:GameState) {
         const score=cachedScore((p:Player)=>selectionScore(p,roleFor(pos),pos));
         const first=s.players.filter(p=>p.teamId===club.id&&fits(p)).sort((a,b)=>score(a)-score(b)||retentionScore(a,w.year)-retentionScore(b,w.year)||a.id.localeCompare(b.id));
         if(!first.length){
-          const up=s.players.filter(p=>p.teamId===club.id+10&&canPromoteToFirst(s,p)&&fits(p)&&available(p,s.date)).sort((a,b)=>score(b)-score(a)||a.id.localeCompare(b.id))[0];
+          const up=s.players.filter(p=>p.teamId===secondTeamOf(club.id)&&canPromoteToFirst(s,p)&&fits(p)&&available(p,s.date)).sort((a,b)=>score(b)-score(a)||a.id.localeCompare(b.id))[0];
           if(up){const registered=s.players.filter(p=>p.teamId===club.id);if(registered.length>=firstTeamRosterCapacity(s,club.id)){const down=registered.filter(p=>canAssignProSquad(p,"second",s.date)&&registered.filter(q=>q.position===p.position).length>1).sort((a,b)=>retentionScore(a,w.year)-retentionScore(b,w.year)||a.id.localeCompare(b.id))[0];if(down)exchange(s,up,down,"은퇴·이적 뒤 비어 있는 포지션을 보충했습니다.");}
             else {up.teamId=club.id;up.professional!.lastRegistration=s.date;proNews(s,`${up.name} · ${clubName(s,club.id)}의 비어 있는 1군 자리를 보충했습니다.`);if(up.id===s.playerId){s.postSchool!.pro!.level="first";proNotice(s,`vacancy:${s.date}`,"1군 승격 통보",registrationChangeNotice([up],[]),"promoted");}}
           }break;
@@ -163,7 +164,7 @@ export function reviewLeagueRegistrations(s:GameState) {
         const injured=adjustable.find(p=>!!p.injury&&p.injury.unavailableUntil>=addDays(s.date,14))??(shortHanded?adjustable.find(p=>p.forcedRest):undefined);
         if(!regular&&!injured)break;
         const down=injured??adjustable.find(p=>!p.forcedRest&&s.date>=addDays(p.professional?.lastRegistration??"1900-01-01",14));if(!down)break;
-        const up=s.players.filter(p=>p.teamId===club.id+10&&fits(p)&&p.proContract?.status!=="developmental"&&available(p,s.date)&&(!p.professional?.lastRegistration||s.date>=addDays(p.professional.lastRegistration,14)))
+        const up=s.players.filter(p=>p.teamId===secondTeamOf(club.id)&&fits(p)&&p.proContract?.status!=="developmental"&&available(p,s.date)&&(!p.professional?.lastRegistration||s.date>=addDays(p.professional.lastRegistration,14)))
           .sort((a,b)=>score(b)-score(a)||a.id.localeCompare(b.id))[0];if(!up)break;
         if(!injured&&score(up)<=score(down))break;
         exchange(s,up,down,injured?(injured.injury?"부상으로 인한 등록 변경":"컨디션 회복을 위해 2군에서 재정비합니다."):"1군·2군 등록 변경");
@@ -174,7 +175,7 @@ export function reviewLeagueRegistrations(s:GameState) {
   balanceSquadDepth(s);
   reviewReserveRegistrations(s);
   ensurePlayableFarmRosters(s);
-  for(let club=0;club<10;club++)normalizeFirstTeamRoster(s,club);
+  for(let club=0;club<regularClubCount;club++)normalizeFirstTeamRoster(s,club);
   summarizeRegistrationNotices(s,before,priorNotices);
   if(s.postSchool?.pro)s.postSchool.pro.nextReviewDate=w.clubs[s.postSchool.pro.club].nextReview??s.postSchool.pro.nextReviewDate;
   return !!s.careerNotice&&s.careerNotice.id!==previous;
@@ -185,7 +186,7 @@ export function reviewReserveRegistrations(s:GameState){
     if(s.date<`${w.year}-03-15`)continue;
     for(const up of reservePromotionCandidates(s,club.id)){
       if(up.professional?.lastRegistration&&s.date<addDays(up.professional.lastRegistration,14))continue;
-      const second=s.players.filter(p=>p.teamId===club.id+10),same=second.filter(p=>canAssignProSquad(p,"third",s.date)&&p.position===up.position&&(!p.professional?.lastRegistration||s.date>=addDays(p.professional.lastRegistration,14))).sort((a,b)=>selectionScore(a)-selectionScore(b)||a.id.localeCompare(b.id));
+      const second=s.players.filter(p=>p.teamId===secondTeamOf(club.id)),same=second.filter(p=>canAssignProSquad(p,"third",s.date)&&p.position===up.position&&(!p.professional?.lastRegistration||s.date>=addDays(p.professional.lastRegistration,14))).sort((a,b)=>selectionScore(a)-selectionScore(b)||a.id.localeCompare(b.id));
       const down=same[0];if(second.length>=30&&(!down||selectionScore(up)<=selectionScore(down)+3))continue;
       const from=proSquad(up.teamId)!;setProSquad(s,up,"second");if(down&&second.length>=30)setProSquad(s,down,down.proContract?.status==="developmental"?"developmental":"third");
       proNews(s,`${up.name} · 2군 승격`,`${s.date}:reserve:${up.id}`);
@@ -197,28 +198,28 @@ export function balanceSquadDepth(s:GameState){
   if(!s.proWorld)return;
   const previousTeam=getPlayer(s).teamId;
   const minimum=(pos:Position)=>pos==="C"?2:pos==="SP"?3:pos==="RP"?2:1;
-  for(let club=0;club<10;club++)for(const pos of ["C","SS","2B","CF","1B","3B","LF","RF","SP","RP"] as Position[]){
+  for(let club=0;club<regularClubCount;club++)for(const pos of ["C","SS","2B","CF","1B","3B","LF","RF","SP","RP"] as Position[]){
     // Keep the registered first-team staff intact. Lower squads are supplied
     // by reserve registration, rather than raiding a five-man rotation.
     for(const target of [club]){
-      const source=target===club?club+10:club,needed=minimum(pos);
+      const source=target===club?secondTeamOf(club):club,needed=minimum(pos);
       while(s.players.filter(p=>p.teamId===target&&firstTeamSlotPosition(p.position)===pos&&p.proContract?.status!=="developmental").length<needed){
         const candidates=s.players.filter(p=>p.teamId===source&&canPromoteToFirst(s,p)&&firstTeamSlotPosition(p.position)===pos&&p.proContract?.status!=="developmental");if(candidates.length<=needed)break;
-        const move=[...candidates].sort((a,b)=>target<10?selectionScore(b)-selectionScore(a)||a.id.localeCompare(b.id):retentionScore(a,s.proWorld!.year)-retentionScore(b,s.proWorld!.year)||a.id.localeCompare(b.id))[0];
-        const targets=s.players.filter(p=>p.teamId===target),capacity=target<10?firstTeamRosterCapacity(s,target):30;
-        if(targets.length>=capacity){const back=targets.filter(p=>canAssignProSquad(p,proSquad(source)!,s.date)&&targets.filter(q=>q.position===p.position&&q.proContract?.status!=="developmental").length>minimum(p.position)).sort((a,b)=>(target<10?retentionScore(a,s.proWorld!.year)-retentionScore(b,s.proWorld!.year):selectionScore(a)-selectionScore(b))||a.id.localeCompare(b.id))[0];if(!back)break;move.teamId=target;back.teamId=source;if(back.professional)back.professional.lastRegistration=s.date;}
+        const move=[...candidates].sort((a,b)=>isFirstTeam(target)?selectionScore(b)-selectionScore(a)||a.id.localeCompare(b.id):retentionScore(a,s.proWorld!.year)-retentionScore(b,s.proWorld!.year)||a.id.localeCompare(b.id))[0];
+        const targets=s.players.filter(p=>p.teamId===target),capacity=isFirstTeam(target)?firstTeamRosterCapacity(s,target):30;
+        if(targets.length>=capacity){const back=targets.filter(p=>canAssignProSquad(p,proSquad(source)!,s.date)&&targets.filter(q=>q.position===p.position&&q.proContract?.status!=="developmental").length>minimum(p.position)).sort((a,b)=>(isFirstTeam(target)?retentionScore(a,s.proWorld!.year)-retentionScore(b,s.proWorld!.year):selectionScore(a)-selectionScore(b))||a.id.localeCompare(b.id))[0];if(!back)break;move.teamId=target;back.teamId=source;if(back.professional)back.professional.lastRegistration=s.date;}
         else move.teamId=target;
         if(move.professional)move.professional.lastRegistration=s.date;
-        proNews(s,`${move.name} · ${target<10?"1군":"2군"}의 포지션 공백과 대체 인력을 보충했습니다.`,`${s.date}:depth:${move.id}:${target}`);
-        const mine=getPlayer(s);if(mine.id===move.id){s.postSchool!.pro!.level=target<10?"first":"second";proNotice(s,`depth:${s.date}`,target<10?"1군 등록 조정":"2군 등록 조정",registrationChangeNotice(target<10?[mine]:[],target<10?[]:[mine]),target<10?"promoted":"demoted");}
+        proNews(s,`${move.name} · ${isFirstTeam(target)?"1군":"2군"}의 포지션 공백과 대체 인력을 보충했습니다.`,`${s.date}:depth:${move.id}:${target}`);
+        const mine=getPlayer(s);if(mine.id===move.id){s.postSchool!.pro!.level=isFirstTeam(target)?"first":"second";proNotice(s,`depth:${s.date}`,isFirstTeam(target)?"1군 등록 조정":"2군 등록 조정",registrationChangeNotice(isFirstTeam(target)?[mine]:[],isFirstTeam(target)?[]:[mine]),isFirstTeam(target)?"promoted":"demoted");}
       }
     }
   }
-  const mine=getPlayer(s);if(mine.teamId!==previousTeam&&s.postSchool?.pro){s.postSchool.pro.level=mine.teamId<10?"first":"second";if(!s.careerNotice)proNotice(s,`depth:${s.date}`,"등록 명단을 조정했습니다",registrationChangeNotice(mine.teamId<10?[mine]:[],mine.teamId<10?[]:[mine]),mine.teamId<10?"promoted":"demoted");}
+  const mine=getPlayer(s);if(mine.teamId!==previousTeam&&s.postSchool?.pro){s.postSchool.pro.level=!isLowerTeam(mine.teamId)?"first":"second";if(!s.careerNotice)proNotice(s,`depth:${s.date}`,"등록 명단을 조정했습니다",registrationChangeNotice(!isLowerTeam(mine.teamId)?[mine]:[],!isLowerTeam(mine.teamId)?[]:[mine]),!isLowerTeam(mine.teamId)?"promoted":"demoted");}
 }
 export function prepareEvaluationOpportunities(s:GameState,gameIds:string[]){
   if(!s.proWorld||s.proWorld.seasonClosed||!['camp','regular'].includes(s.proWorld.stage))return;
-  const farmClubs=[...new Set(gameIds.flatMap(id=>{const g=s.calendar.events.find(g=>g.id===id);return g?.competitionId==="pro-second"&&g.status==="scheduled"&&g.date===s.date?[g.homeTeamId%10,g.awayTeamId%10]:[];}))];
+  const farmClubs=[...new Set(gameIds.flatMap(id=>{const g=s.calendar.events.find(g=>g.id===id);return g?.competitionId==="pro-second"&&g.status==="scheduled"&&g.date===s.date?[teamClub(g.homeTeamId),teamClub(g.awayTeamId)]:[];}))];
   if(farmClubs.length){ensurePlayableFarmRosters(s,farmClubs);for(const club of farmClubs)normalizeFirstTeamRoster(s,club);}
   for(const id of gameIds){const game=s.calendar.events.find(g=>g.id===id);if(!game||game.competitionId!=="pro-second"||game.status!=='scheduled'||game.date!==s.date||game.evaluationPlayers)continue;
     game.evaluationPlayers=[];
@@ -241,7 +242,7 @@ export function professionalLineup(s:GameState,roster:Player[],date:string,ids:s
     result.starter=starter!;
   }
   // 1군 포스트시즌(2군 포스트시즌 제외)은 에이스 위주 4인 로테이션을 쓴다
-  if(s.careerMode==='pro'&&s.proWorld?.stage==='postseason'&&roster.length&&roster.every(p=>p.teamId>=0&&p.teamId<10)){
+  if(s.careerMode==='pro'&&s.proWorld?.stage==='postseason'&&roster.length&&roster.every(p=>isFirstTeam(p.teamId))){
     const ace=proPostseasonStarter(s,roster,date);
     if(ace&&ace!==result.starter&&(result.pitchers.includes(ace)||ace.twoWay)){
       if(ace.twoWay||result.starter?.twoWay)result=lineup(roster,date,ace);
@@ -249,7 +250,7 @@ export function professionalLineup(s:GameState,roster:Player[],date:string,ids:s
     }
   }
   if(s.careerMode==='pro'&&result.field.length===9&&!ids.length){
-    const farmGame=roster.length>0&&roster.every(p=>p.teamId>=10&&p.teamId<40);
+    const farmGame=roster.length>0&&roster.every(p=>isLowerTeam(p.teamId));
     const slots:Position[]=['C','SS','CF','2B','1B','3B','LF','RF','DH'];
     const starters=new Set(result.field.map(p=>p.id));
     // Rest days give bench hitters real plate appearances, including at DH.
@@ -291,9 +292,9 @@ export function professionalLineup(s:GameState,roster:Player[],date:string,ids:s
   result.order=[...result.field];return result;
 }
 export function evaluationCandidates(s:GameState,roster:Player[],date:string) {
-  return roster.filter(p=>p.teamId>=10&&p.teamId<40&&p.professional?.employment==="active"&&available(p,date)
+  return roster.filter(p=>isLowerTeam(p.teamId)&&p.professional?.employment==="active"&&available(p,date)
     &&(!p.professional.lastEvaluation||date>=addDays(p.professional.lastEvaluation,14))
-    &&(!p.professional.managedUntil||date>p.professional.managedUntil)&&(p.teamId>=20&&!p.professional.lastAppearance||date>=addDays(p.professional.lastAppearance??`${s.calendar.seasonYear}-03-01`,14)||!!p.professional.requestedEvaluationUntil&&date<=p.professional.requestedEvaluationUntil)
+    &&(!p.professional.managedUntil||date>p.professional.managedUntil)&&(isReserveTeam(p.teamId)&&!p.professional.lastAppearance||date>=addDays(p.professional.lastAppearance??`${s.calendar.seasonYear}-03-01`,14)||!!p.professional.requestedEvaluationUntil&&date<=p.professional.requestedEvaluationUntil)
     &&(farmAssignmentPosition(p)==='SP'?proStarterReady(s,p,date):isPitcher(roleFor(farmAssignmentPosition(p)))?p.fatigue<proPitchingFatigueRules.relieverLimit&&(!p.lastPitched||date>=addDays(p.lastPitched,5)):true))
     .sort((a,b)=>(a.professional!.lastAppearance??"1900").localeCompare(b.professional!.lastAppearance??"1900")||roleScore(b)-roleScore(a)||a.id.localeCompare(b.id));
 }

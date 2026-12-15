@@ -31,6 +31,7 @@ import {BASE_SALARY,clubName,contractFor,ensureProWorld,initializeProfessional,p
 import {MIN_PRO_SALARY} from './pro-contract-rules';
 import {upgradeContractRules,needsContractUpgrade,applySeasonExitPolicies,offerFor,careerRequest,clubRoster,negotiateOffer,openContractMarket,refreshOffers,releasePlayer,renewNPCs,reviewNPCTrades,reviewStoveReleases,signContract,trimForRookies} from "./pro-market";
 import {type GameState,type Game,type Player,type Position} from "./types";
+import {clubTeam,inClub,isFirstTeam,isLowerTeam,regularClubCount,teamClub} from "./team-ids";
 import type {ProSeries} from "./pro-types";
 import {freezeProNational} from "./pro-national-events";
 import {postseasonPlannedSpan,postseasonRound,postseasonRounds,regularSeasonFinishNotice,professionalSeasonFinishNotice} from "../pro-postseason";
@@ -95,9 +96,9 @@ export function preparePlayoffReplacements(s:GameState){
   for(const series of w.postseason!.series.filter(v=>v.winner===undefined))for(const club of series.clubs){
     const ids=series.rosters[String(club)];
     for(let i=0;i<ids.length;i++){const old=s.players.find(p=>p.id===ids[i]);if(!old?.injury||s.date>=old.injury.unavailableUntil)continue;
-      const replacement=s.players.filter(p=>(p.teamId===club||canPromoteToFirst(s,p))&&p.teamId%10===club&&!ids.includes(p.id)&&!series.excluded.includes(p.id)&&p.proContract?.status!=="developmental"&&p.position===old.position&&available(p,s.date)).sort((a,b)=>roleScore(b)-roleScore(a)||a.id.localeCompare(b.id))[0];
+      const replacement=s.players.filter(p=>(p.teamId===club||canPromoteToFirst(s,p))&&inClub(p.teamId,club)&&!ids.includes(p.id)&&!series.excluded.includes(p.id)&&p.proContract?.status!=="developmental"&&p.position===old.position&&available(p,s.date)).sort((a,b)=>roleScore(b)-roleScore(a)||a.id.localeCompare(b.id))[0];
       if(replacement){
-        if(replacement.teamId>=10){
+        if(isLowerTeam(replacement.teamId)){
           const first=s.players.filter(p=>p.teamId===club),down=canAssignProSquad(old,'second',s.date)?old:first.length<firstTeamRosterCapacity(s,club)?undefined:
             first.filter(p=>!ids.includes(p.id)&&canAssignProSquad(p,'second',s.date)).sort((a,b)=>roleScore(a)-roleScore(b)||a.id.localeCompare(b.id))[0];
           if(!down&&first.length>=firstTeamRosterCapacity(s,club))continue;
@@ -161,7 +162,7 @@ export function finishProfessionalDay(s:GameState){
     expandPostseasonRosters(s);
     makeSeries(s,"wildcard","wildcard",[seeds[3],seeds[4]],addDays(s.date,2));
     const notice=regularSeasonFinishNotice(s);
-    if(getPlayer(s).teamId>=0&&getPlayer(s).teamId<10)proNotice(s,`PRO10:postseason:${w.year}`,notice.title,notice.message);return false;
+    if(isFirstTeam(getPlayer(s).teamId))proNotice(s,`PRO10:postseason:${w.year}`,notice.title,notice.message);return false;
   }
   if(w.stage==="postseason"){
     for(const series of w.postseason!.series){if(series.winner!==undefined||series.lastDate!==s.date)continue;
@@ -227,16 +228,16 @@ export function addRookieClass(s:GameState,year:number){
   for(const p of candidates){p.talent=talents.get(p.id)!;for(let week=0;week<70;week++)train(p,params["training.days"]);p.reputation=reputationScore(p);}
   const state={...s,calendar:{...s.calendar,seasonYear:year},players:candidates,teams:Array.from({length:100},(_,id)=>({id,name:`가상고교 ${id+1}`,shortName:`고교 ${id+1}`,wins:0,losses:0,draws:0}))};
   const order=[...(w.seasons.at(-1)?.standings??[])].reverse().map(r=>r.teamId);
-  for(let club=0;club<10;club++)if(!order.includes(club))order.push(club);
+  for(let club=0;club<regularClubCount;club++)if(!order.includes(club))order.push(club);
   const picks=draftPlayers(state,{order,roster:s.players.filter(p=>!seasonExit(p,w.year))});
   s.rngStates.draft=state.rngStates.draft;
   const developmentalIds=rookieDevelopmentalIds(s.seed,year,picks.map(p=>p.playerId));
-  for(const pick of picks){const p=candidates.find(p=>p.id===pick.playerId)!,club=draftClubs.indexOf(pick.club),developmental=developmentalIds.has(p.id);p.grade=0;p.age=19;p.teamId=club+(developmental?30:20);p.careerMode="pro";p.seasonStats=emptyRecord();p.recentAppearances=[];p.proContract={status:developmental?"developmental":"regular",joinedDate:`${year}-03-01`};
+  for(const pick of picks){const p=candidates.find(p=>p.id===pick.playerId)!,club=draftClubs.indexOf(pick.club),developmental=developmentalIds.has(p.id);p.grade=0;p.age=19;p.teamId=clubTeam(club,developmental?3:2);p.careerMode="pro";p.seasonStats=emptyRecord();p.recentAppearances=[];p.proContract={status:developmental?"developmental":"regular",joinedDate:`${year}-03-01`};
     initializeProfessional(s,p,club,developmental?"developmental":"draft");p.professional!.rookieYear=year;p.professional!.agedYear=year;p.professional!.contract=contractFor(club,year,developmental?MIN_PRO_SALARY:BASE_SALARY);p.professional!.service=[{club,from:year,to:year}];s.players.push(p);
   }
   // Assess the completed intake, not an empty place reserved for an unknown
   // prospect. New rookies count when deciding which old positions are surplus.
-  for(let club=0;club<10;club++)trimForRookies(s,club,0,year);
+  for(let club=0;club<regularClubCount;club++)trimForRookies(s,club,0,year);
   w.draftedYears.push(year);if(w.seasons.at(-1))w.seasons.at(-1)!.draft=picks;
   proNews(s,`${year} 신인 ${picks.length}명 · 잔류군 ${picks.length-developmentalIds.size}명 / 육성선수 ${developmentalIds.size}명 · 직전 정규 시즌 하위 구단 우선`,`${year}:rookie-class`);
 }
@@ -244,7 +245,7 @@ function retireNPC(s:GameState,p:Player,reason:string){
   const eligibility=registerRetirementFarewell(s,p);
   registerRetiredNumber(s,p,eligibility);
   recordSeasonRetiree(s,p,reason);
-  if(p.teamId>=0)p.professional!.movements.push({date:s.date,from:p.teamId%10,to:null,kind:"은퇴",reason});
+  if(p.teamId>=0)p.professional!.movements.push({date:s.date,from:teamClub(p.teamId),to:null,kind:"은퇴",reason});
   p.professional!.employment="retired";p.professional!.contract=null;p.teamId=-1;
   proNews(s,`${p.name} 은퇴 · ${reason}`,`retirement:${p.id}`);
 }
@@ -308,7 +309,7 @@ function processStoveRound(s:GameState){
   reviewNPCTrades(s);
   if(w.market&&!w.market.settled)refreshOffers(s);
   if(w.retired)return;
-  for(let club=0;club<10;club++)normalizeFirstTeamRoster(s,club);
+  for(let club=0;club<regularClubCount;club++)normalizeFirstTeamRoster(s,club);
 }
 export function advanceStoveLeague(s:GameState){
   prepareOffseason(s);const w=s.proWorld!,stove=w.stove!;
@@ -328,7 +329,7 @@ export function advanceStoveLeague(s:GameState){
 function presentFinalStoveReport(s:GameState){
   const w=s.proWorld!,p=getPlayer(s);
   if(w.stove?.reported)return;
-  const club=p.teamId>=0?p.teamId%10:p.professional!.service.at(-1)?.club??s.postSchool?.pro?.club??0;
+  const club=p.teamId>=0?teamClub(p.teamId):p.professional!.service.at(-1)?.club??s.postSchool?.pro?.club??0;
   const moves=showStoveReport(s,'final',club);
   const released=moves.find(m=>m.id===p.id&&m.direction==='released'&&m.reason!=='FA');
   if(released&&p.professional!.nonRenewal?.year!==w.year)proNotice(s,`winter-release:${w.year}`,"방출되었습니다",`${clubName(s,released.club)} · ${released.reason}`);
@@ -384,12 +385,12 @@ export function startNextProSeason(s:GameState,unattached=false){
   for(const team of s.teams){team.wins=0;team.losses=0;team.draws=0;}
   w.year=year;w.stage="camp";w.regularEnd=s.calendar.competitions.find(c=>c.id==="pro-first")!.endDate;w.seasonClosed=false;delete w.postseason;delete w.farmPostseason;delete w.market;
   syncTrainingDiary(p);
-  for(let club=0;club<10;club++)normalizeFirstTeamRoster(s,club);
+  for(let club=0;club<regularClubCount;club++)normalizeFirstTeamRoster(s,club);
   ensurePlayableFarmRosters(s);
   delete w.monthly;delete w.lastMonthly;delete w.allstar;delete w.stove;
-  w.goal=p.proContract?.status==="developmental"?"정식 선수 전환":p.teamId<0?"새 구단 계약":p.teamId>=10?"1군 승격":"1군 정착과 시즌 성과";w.longGoal=(p.age??19)>=33?"몸 관리와 통산 기록":p.professional!.faEligible?"우승과 좋은 계약":"1군 등록 150일씩 8시즌";
+  w.goal=p.proContract?.status==="developmental"?"정식 선수 전환":p.teamId<0?"새 구단 계약":isLowerTeam(p.teamId)?"1군 승격":"1군 정착과 시즌 성과";w.longGoal=(p.age??19)>=33?"몸 관리와 통산 기록":p.professional!.faEligible?"우승과 좋은 계약":"1군 등록 150일씩 8시즌";
   capturePlayerEvaluations(s,"season-start");
-  proNotice(s,`camp:${year}`,`${year} 캠프 시작`,`${p.age}세 · ${clubName(s,p.teamId<0?null:p.teamId%10)} · 지난 시즌 기록과 계약을 유지합니다. 노화는 이번 시즌 나이에 따라 한 번 적용했습니다.${unattached?" 무소속 훈련은 성장 60%, 공식 경기와 FA 공헌일은 없습니다.":" 개막 등록은 경쟁·컨디션에 따라 평가합니다."}`);
+  proNotice(s,`camp:${year}`,`${year} 캠프 시작`,`${p.age}세 · ${clubName(s,p.teamId<0?null:teamClub(p.teamId))} · 지난 시즌 기록과 계약을 유지합니다. 노화는 이번 시즌 나이에 따라 한 번 적용했습니다.${unattached?" 무소속 훈련은 성장 60%, 공식 경기와 FA 공헌일은 없습니다.":" 개막 등록은 경쟁·컨디션에 따라 평가합니다."}`);
 }
 export type ProAction=OffseasonShopAction|{type:"awards"|"national"|"market"|"nextSeason"|"unattached"|"retire"|"wait"}|{type:"accept"|"negotiate";id:string}|{type:"request";kind:"chance"|"position"|"manage"|"trade"|"release";position?:Position}|{type:"goal";goal:string};
 export function tradeRequestProgressBlock(s:GameState):string|undefined{

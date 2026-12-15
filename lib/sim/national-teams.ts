@@ -7,6 +7,7 @@ import {createProEvent} from './pro-event-catalog';
 import {ensureProEvents,proDayFree,proEventsEnabled,recordProChoice} from './pro-event-ledger';
 import type {CareerEvent,GameState,Player,Position,RecordLine} from './types';
 import type {NationalRosterMember} from './pro-event-types';
+import {isFirstTeam,isSecondTeam,isThirdTeam,teamClub} from './team-ids';
 
 export type NationalKind='premier12'|'apbc'|'olympics'|'wbc'|'youth';
 export const nationalRules={
@@ -77,7 +78,7 @@ export function nationalRoster(s:GameState,records:(p:Player)=>RecordLine|undefi
 }
 export function rememberNational(s:GameState,kind:NationalKind,roster:NationalRosterMember[],year=s.calendar.seasonYear){
   const rows=s.nationalTeams??=[],old=rows.find(row=>row.kind===kind&&row.year===year);if(old)return old;
-  const entry:NationalSelection={kind,year,simulationVersion:1,date:s.date,...nationalWindow(kind,year),roster:roster.map(row=>{const p=s.players.find(p=>p.id===row.id)!;return {...row,name:p.name,team:s.teams[p.teamId]?.name??'무소속',...(p.professional&&p.teamId>=0?{club:p.teamId%10}:{}),field:isPitcher(roleFor(row.position))?'pitching':'batting'};})};rows.push(entry);
+  const entry:NationalSelection={kind,year,simulationVersion:1,date:s.date,...nationalWindow(kind,year),roster:roster.map(row=>{const p=s.players.find(p=>p.id===row.id)!;return {...row,name:p.name,team:s.teams[p.teamId]?.name??'무소속',...(p.professional&&p.teamId>=0?{club:teamClub(p.teamId)}:{}),field:isPitcher(roleFor(row.position))?'pitching':'batting'};})};rows.push(entry);
   if(kind!=='youth')for(const row of roster){const p=s.players.find(p=>p.id===row.id);if(p?.professional)p.professional.nationalBonus=Math.max(p.professional.nationalBonus??0,nationalRules[kind].bonus);}
   syncCareerHonorBonuses(s);
   return entry;
@@ -86,7 +87,7 @@ export function rememberNational(s:GameState,kind:NationalKind,roster:NationalRo
 export function nationalAway(s:GameState,p:Player,date=s.date){return s.nationalTeams?.some(row=>date>=row.start&&date<=(row.tournament?.returned??row.tournament?.finished??row.end)&&(row.tournament?row.tournament.countries[0].players.some(member=>member.id===p.id):row.roster.some(member=>member.id===p.id))&&(p.id!==s.playerId||row.participated!==false))??false;}
 export function nationalInvitation(s:GameState,entry:NationalSelection):CareerEvent{
   const p=getPlayer(s),member=entry.roster.find(row=>row.id===p.id)!,rule=nationalRules[entry.kind];
-  const event=createProEvent(s,'PE27',{version:1,catalogId:'PE27',channel:'major',year:entry.year,playerId:p.id,teamId:p.teamId,level:p.teamId<10?'first':p.teamId<20?'second':p.teamId<30?'third':'developmental',field:member.field,openedAt:s.date,nationalYear:entry.year,nationalKind:entry.kind});
+  const event=createProEvent(s,'PE27',{version:1,catalogId:'PE27',channel:'major',year:entry.year,playerId:p.id,teamId:p.teamId,level:p.teamId<0||isFirstTeam(p.teamId)?'first':isSecondTeam(p.teamId)?'second':isThirdTeam(p.teamId)?'third':'developmental',field:member.field,openedAt:s.date,nationalYear:entry.year,nationalKind:entry.kind});
   event.title=`${entry.year} ${rule.name} 발탁`;event.description=`출전 평가와 기량을 인정받아 ${rule.name} 명단에 선발됐다. ${entry.kind==='olympics'?'시즌 중 차출을 거부하고 소속팀에 남을 수도 있다.':'국제무대에서 경험을 쌓을 기회다.'}`;
   event.choices[0].label=`${rule.name}로 참가한다`;event.choices[1].label=entry.kind==='olympics'?'올림픽 차출을 거부하고 소속팀에 남는다':`${rule.name} 참가를 사양하고 소속팀에 남는다`;
   for(const branch of event.choices[0].outcomes)if(branch.weeks)for(const key of Object.keys(branch.weeks) as (keyof NonNullable<typeof branch.weeks>)[])branch.weeks[key]=branch.weeks[key]!>=6?rule.advanced:rule.weeks;

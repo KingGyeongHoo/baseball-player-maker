@@ -2,6 +2,7 @@ import { hash, roleScore } from "./engine";
 import { currentProPosition,guaranteedProStarter } from "./pro-positions";
 import type { FaTerms } from "./pro-types";
 import type { GameState, Player } from "./types";
+import {type TeamLevelIndex,teamLevel,clubTeam} from "./team-ids";
 
 export function recentClubRecord(s:GameState,club:number){
   const rows=s.proWorld!.seasons.filter(row=>row.year<=s.proWorld!.year).slice(-3)
@@ -14,7 +15,7 @@ export function recentClubRecord(s:GameState,club:number){
 
 export function faProposal(s:GameState,p:Player,club:number,year:number,score:number,baseYears:number):{terms:FaTerms;multiplier:number;years:number}{
   const home=p.professional?.employment==="active"&&p.professional.contract?.club===club;
-  const startingLevel=p.teamId>=0?(["first","second","third","developmental"] as const)[Math.floor(p.teamId/10)]:"second",levelTeam=club+(startingLevel==="first"?0:startingLevel==="second"?10:20);
+  const startingLevel=p.teamId>=0?(["first","second","third","developmental"] as const)[teamLevel(p.teamId) as TeamLevelIndex]:"second",levelTeam=clubTeam(club,startingLevel==="first"?0:startingLevel==="second"?1:2);
   const peers=s.players.filter(q=>q.id!==p.id&&q.teamId===levelTeam&&currentProPosition(q,p.position));
   const best=Math.max(0,...peers.map(q=>roleScore(q))),record=recentClubRecord(s,club);
   const promised=peers.some(q=>guaranteedProStarter(q,p.position,`${year}-03-01`));

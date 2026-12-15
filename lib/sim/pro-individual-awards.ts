@@ -2,6 +2,7 @@ import {eligibleLeaderSample,leaderMetrics,proRankingMetricIds,requiredLeaderSam
 import type {GameState,ProLevel} from "./types";
 import type {ProIndividualAward,ProSeasonArchive} from "./pro-types";
 import {farmSeasonGames} from './pro-farm-schedule';
+import {teamClub} from "./team-ids";
 
 import {titleNames,individualTitleName,individualTitleFromKind} from './pro-individual-titles';
 export {individualTitleName,individualTitleFromKind} from './pro-individual-titles';
@@ -25,7 +26,7 @@ export function individualAwards(s:GameState):ProIndividualAward[]{
       const value=metric.value(r);return value===null||!Number.isFinite(value)||!metric.ascending&&value===0?[]:[{p,value,sample}];
     }).sort((a,b)=>(metric.ascending?a.value-b.value:b.value-a.value)||b.sample-a.sample||a.p.id.localeCompare(b.p.id));
     const best=rows[0];if(!best)continue;
-    result.push({level,field,metric:metric.id,label:metric.label,value:best.value,format:metric.format,winners:rows.filter(row=>Math.abs(row.value-best.value)<1e-10).map(({p})=>({playerId:p.id,playerName:p.name,club:p.teamId<0?p.professional!.contract?.club??p.professional!.firstClub:p.teamId%10}))});
+    result.push({level,field,metric:metric.id,label:metric.label,value:best.value,format:metric.format,winners:rows.filter(row=>Math.abs(row.value-best.value)<1e-10).map(({p})=>({playerId:p.id,playerName:p.name,club:p.teamId<0?p.professional!.contract?.club??p.professional!.firstClub:teamClub(p.teamId)}))});
   }
   return result;
 }
@@ -44,7 +45,7 @@ export function recoverRunsTitle(s:GameState,season:ProSeasonArchive,level:ProLe
     const runs=records?.batting.R??0;
     if(!p.professional||runs<=0)return [];
     const team=history?.schoolId??p.teamId;
-    const club=team>=0?team%10:p.professional.contract?.club??p.professional.firstClub;
+    const club=team>=0?teamClub(team):p.professional.contract?.club??p.professional.firstClub;
     return [{runs,playerId:p.id,playerName:p.name,club}];
   });
   const value=Math.max(0,...rows.map(row=>row.runs));

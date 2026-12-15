@@ -23,6 +23,7 @@ import {isRemovedAwardCelebration,queuePersonalAwardNotices} from './pro-awards-
 import {clubAwardLevel,clubAwardNames} from './pro-career-evaluation';
 import {pendingNationalOffseason} from './national-tournament';
 import {cloneGameState} from './state-clone';
+import {regularClubCount,isGameTeam,isFirstTeam,thirdTeamOf,developmentalTeamOf,isDevelopmentalTeam,isSecondTeam,secondTeamOf} from "./team-ids";
 
 export type CareerChoice = "join" | "tryout" | "college" | "developmental" | "direct";
 const slots: Position[] = ["C","C","C","1B","1B","2B","2B","3B","3B","SS","SS","LF","LF","CF","CF","RF","RF","1B","SP","SP","SP","SP","SP","SP","RP","RP","RP","RP","CP","CP"];
@@ -104,7 +105,7 @@ export function continueCareer(input: GameState, choice: CareerChoice, developme
   const pick = board.find(row => row.playerId === p.id);
   let club = pick ? draftClubs.indexOf(pick.club) : -1;
   let entry: "draft" | "tryout" | "collegeDraft" | "developmental" | "direct" = s.careerMode === "college" ? "collegeDraft" : "draft";
-  if(choice==="direct"){club=hash(`${s.seed}:direct-club`)%10;entry="direct";}
+  if(choice==="direct"){club=hash(`${s.seed}:direct-club`)%regularClubCount;entry="direct";}
   if (choice === "developmental") {
     if(pick){
       if(s.draftOutcome?.rejected!==true||!developmentalClub||!rejectedDraftOffers(s).includes(developmentalClub))throw new Error("지명 거부 후 제안받은 세 구단 중에서 선택해 주세요.");
@@ -143,19 +144,19 @@ export function continueCareer(input: GameState, choice: CareerChoice, developme
   if(choice!=="direct")archiveCareerSeason(s,p);
   const year = s.calendar.seasonYear + 1, oldDate = s.date;
   const teams: Team[] = Array.from({ length:40 },(_,id) => ({ id,name:proTeamName(id),shortName:proTeamName(id),wins:0,losses:0,draws:0 }));
-  s.teams = teams; s.players = teams.filter(t=>t.id<20).flatMap(t => proRosterPositions.map((_,i) => npc(`${s.seed}:pro:${year}:${t.id}:${i}`,t.id,i,"pro",t.id<10)));
+  s.teams = teams; s.players = teams.filter(t=>isGameTeam(t.id)).flatMap(t => proRosterPositions.map((_,i) => npc(`${s.seed}:pro:${year}:${t.id}:${i}`,t.id,i,"pro",isFirstTeam(t.id))));
   const developmentalRookies=rookieDevelopmentalIds(s.seed,year,rookies.filter(row=>row.player!.id!==p.id).map(row=>row.player!.id));
   for (const row of rookies) {
-    const rookie = row.player!,developmental=developmentalRookies.has(rookie.id);rookie.teamId = draftClubs.indexOf(row.pick.club) + (developmental?30:20);rookie.proContract={status:developmental?"developmental":"regular",joinedDate:`${year}-02-01`};
+    const rookie = row.player!,developmental=developmentalRookies.has(rookie.id);rookie.teamId = (developmental?developmentalTeamOf:thirdTeamOf)(draftClubs.indexOf(row.pick.club));rookie.proContract={status:developmental?"developmental":"regular",joinedDate:`${year}-02-01`};
     if(rookie.id!==p.id)offSeason(rookie,oldDate,`${year}-02-01`); rookie.age = 19 + info.collegeYears; rookie.grade = 0; rookie.careerMode = "pro"; rookie.seasonByLevel = { first:emptyRecord(),second:emptyRecord() };
     s.players.push(rookie);
   }
-  p.teamId = club + 20; if (!s.players.some(other => other.id === p.id)) s.players.push(p);
+  p.teamId = thirdTeamOf(club); if (!s.players.some(other => other.id === p.id)) s.players.push(p);
   info.pro = { club,rookieYear:year,level:"third",nextReviewDate:`${year}-03-15`,entry,firstTeamWeeks:0,secondTeamWeeks:0,transactions:[] };
   resetWorld(s,p,year,true);
   const developmentalEntry=entry==="developmental"||choice==="direct"&&roleScore(p)<params["pro.second_mean"];
   p.proContract={status:developmentalEntry?"developmental":"regular",joinedDate:s.date};
-  if(developmentalEntry){p.teamId=club+30;info.pro.level="developmental";}
+  if(developmentalEntry){p.teamId=developmentalTeamOf(club);info.pro.level="developmental";}
   ensureProWorld(s);
   syncJerseyNumbers(s);
   capturePlayerEvaluations(s,"entry");
@@ -201,7 +202,7 @@ export function reviewDevelopmentContract(s: GameState) {
     const warContext=createProWarContext(s);
     let notified=false;
     for(const q of candidates){if(!q.proContract||!developmentProgress(q,s.calendar.seasonYear,warContext).qualified)continue;
-      q.proContract.status="regular";q.proContract.convertedDate=s.date;if(q.teamId>=30)setProSquad(s,q,"third");if(q.id===s.playerId){if(s.postSchool?.pro)s.postSchool.pro.level=q.teamId<10?"first":q.teamId<20?"second":"third";if(s.proWorld.goal==="정식 선수 전환")s.proWorld.goal="1군 승격";}const contract=q.professional?.contract;if(contract){contract.segments.push({from:s.date,salary:BASE_SALARY});contract.salary=Math.max(contract.salary,BASE_SALARY);}
+      q.proContract.status="regular";q.proContract.convertedDate=s.date;if(isDevelopmentalTeam(q.teamId))setProSquad(s,q,"third");if(q.id===s.playerId){if(s.postSchool?.pro)s.postSchool.pro.level=isFirstTeam(q.teamId)?"first":isSecondTeam(q.teamId)?"second":"third";if(s.proWorld.goal==="정식 선수 전환")s.proWorld.goal="1군 승격";}const contract=q.professional?.contract;if(contract){contract.segments.push({from:s.date,salary:BASE_SALARY});contract.salary=Math.max(contract.salary,BASE_SALARY);}
       if(q.id===p.id){proNotice(s,`registered:${s.calendar.seasonYear}:${q.id}`,"정식 선수 전환!","정식 전환 요건을 충족하여 정식 선수로 전환되었습니다.","registered");notified=true;}
       proNews(s,`${q.name} · 2군 성과로 정식 선수 전환`,`${s.calendar.seasonYear}:registered:${q.id}`);
     }return notified;
@@ -216,7 +217,7 @@ export function reviewProRoster(s: GameState) {
   const info = s.postSchool?.pro;
   if (s.careerMode !== "pro" || !info || s.date < info.nextReviewDate) return false;
   info.nextReviewDate = addDays(s.date,14);
-  const p = getPlayer(s), first = info.club, second = info.club + 10;
+  const p = getPlayer(s), first = info.club, second = secondTeamOf(info.club);
   if (p.proContract?.status === "developmental") return false;
   const score = (other: Player) => roleScore(other,p.primaryRole) + clamp(other.recentZ,-2,2) * 2 - other.fatigue * .05;
   const eligible = (other: Player) => currentProPosition(other,p.position) && other.id !== p.id;

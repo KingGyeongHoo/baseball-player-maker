@@ -4,6 +4,7 @@ import {retirementEligibility,retirementHonorRules} from './retirement-honors';
 import {meetsCareerRegistration} from './pro-career-evaluation';
 import {clubName,proNews,proNotice} from "./pro-world";
 import type {GameState,Player} from "./types";
+import {teamClub} from "./team-ids";
 
 // 리그 화면의 "그해 은퇴 선수" 명단용으로 은퇴 시점의 요약을 그 시즌 보관 기록에 남긴다(소속 해제 전에 호출)
 export const recordSeasonRetiree=(s:GameState,p:Player,reason:string)=>{
@@ -14,7 +15,7 @@ export const recordSeasonRetiree=(s:GameState,p:Player,reason:string)=>{
   const lastYear=Math.max(w.year-pro.unattachedYears,...pro.service.map(row=>row.to));
   // 방출 후 무소속으로 은퇴했어도 마지막으로 몸담은 구단을 남긴다
   const lastClub=[...pro.service].sort((x,y)=>x.to-y.to||x.from-y.from).at(-1)?.club;
-  retirees.push({playerId:p.id,name:p.name,age:p.age??19,position:p.position,club:p.teamId>=0?p.teamId%10:lastClub??-1,proYears:Math.max(1,lastYear-pro.rookieYear+1),reason});
+  retirees.push({playerId:p.id,name:p.name,age:p.age??19,position:p.position,club:p.teamId>=0?teamClub(p.teamId):lastClub??-1,proYears:Math.max(1,lastYear-pro.rookieYear+1),reason});
 };
 
 export function veteranRetirementReason(p:Player,year:number){
@@ -49,7 +50,7 @@ export function veteranRetirementReason(p:Player,year:number){
 export function archiveProfessionalSeason(s:GameState,p:Player){
   const year=s.calendar.seasonYear;if(p.career.some(r=>r.year===year))return;
   p.career.push({year,grade:p.grade,careerMode:"pro",age:p.age,records:structuredClone(p.seasonStats),stats:{...p.stats},schoolId:p.teamId,
-    schoolName:p.teamId<0?"무소속":clubName(s,p.teamId%10),byLevel:structuredClone(p.seasonByLevel!),postseason:structuredClone(p.seasonPostseason??emptyRecord()),farmPostseason:structuredClone(p.seasonFarmPostseason??emptyRecord()),spring:structuredClone(p.seasonSpring??emptyRecord()),byClub:structuredClone(p.seasonByClub??{})});
+    schoolName:p.teamId<0?"무소속":clubName(s,teamClub(p.teamId)),byLevel:structuredClone(p.seasonByLevel!),postseason:structuredClone(p.seasonPostseason??emptyRecord()),farmPostseason:structuredClone(p.seasonFarmPostseason??emptyRecord()),spring:structuredClone(p.seasonSpring??emptyRecord()),byClub:structuredClone(p.seasonByClub??{})});
 }
 
 export function registerRetiredNumber(s:GameState,p:Player,eligibility=retirementEligibility(s,p)){
@@ -78,7 +79,7 @@ export function retireProfessional(s:GameState,reason="시즌 결산에서 은�
   archiveProfessionalSeason(s,p);const contract=pro.contract,forfeited=contract?Math.max(0,contract.endYear-w.year)*contract.salary:0;
   const eligibility=registerRetirementFarewell(s,p),honor=registerRetiredNumber(s,p,eligibility);
   recordSeasonRetiree(s,p,reason);
-  if(p.teamId>=0)pro.movements.push({date:s.date,from:p.teamId%10,to:null,kind:"은퇴",reason});
+  if(p.teamId>=0)pro.movements.push({date:s.date,from:teamClub(p.teamId),to:null,kind:"은퇴",reason});
   pro.employment="retired";pro.contract=null;p.teamId=-1;w.stage="retired";s.phase="ended";
   if(p.injuryRetirement)p.injuryRetirement.handled=true;
   if(w.market){w.market.offers=[];w.market.settled=true;}

@@ -1,4 +1,5 @@
 import {recordRates} from "./player-records";
+import {clubTeam,teamClub} from "./sim/team-ids";
 import {pitchingRole} from "./sim/engine";
 import {careerLeagueTable} from "./sim/pro-calendar";
 import type {GameState,Player,ProLevel,RecordLine} from "./sim/types";
@@ -51,7 +52,7 @@ export function requiredLeaderSample(player:Player,field:LeaderField,games:numbe
 
 export function leaderQualification(state:GameState,player:Player,competition:string,field:LeaderField){
   const level=competition==='pro-first'?'first':'second';
-  const table=careerLeagueTable(state.calendar,competition),team=player.teamId>=0?player.teamId%10+(level==='second'?10:0):undefined;
+  const table=careerLeagueTable(state.calendar,competition),team=player.teamId>=0?clubTeam(teamClub(player.teamId),level==='second'?1:0):undefined;
   const row=table.find(row=>row.teamId===team),games=row?row.played:Math.max(0,...table.map(row=>row.played));
   const record=player.seasonByLevel?.[level],current=field==='batting'?(record?.batting.PA??0):(record?.pitching.outs??0);
   const required=requiredLeaderSample(player,field,games,true,level);
@@ -66,7 +67,7 @@ export function leagueLeaders(state:GameState,competition:string,field:LeaderFie
   const participants=new Set(state.calendar.competitions.find(c=>c.id===competition)?.participantTeamIds??[]);
   const candidates=state.players.filter(p=>p.professional?.employment!=="retired").map(player=>{
     const records=pro?player.seasonByLevel?.[level]:participants.has(player.teamId)?player.seasonStats:undefined;
-    const teamId=pro?((player.teamId%10+10)%10)+(level==="second"?10:0):player.teamId;
+    const teamId=pro?clubTeam(teamClub(player.teamId),level==="second"?1:0):player.teamId;
     const teamGames=(player.teamId>=0?games.get(teamId):undefined)??maxGames;
     return {player,records,requiredSample:requiredLeaderSample(player,field,teamGames,pro,level)};
   });

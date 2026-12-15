@@ -10,9 +10,10 @@ export {awardValueText} from './individual-awards-table';
 import {seriesMvpNames} from '../../lib/sim/pro-series-awards';
 import {farmSeriesMvpNames} from '../../lib/sim/pro-series-awards';
 import {getPlayer} from '../../lib/sim/engine';
+import {isLowerTeam} from '../../lib/sim/team-ids';
 
 export function PostseasonAwards({state,year,onRecords,initialLevel}:{state:GameState;year:number;onRecords:(id:string)=>void;initialLevel?:ProLevel}){
-  const [level,setLevel]=useState<ProLevel>(initialLevel??(getPlayer(state).teamId>=10?'second':'first'));
+  const [level,setLevel]=useState<ProLevel>(initialLevel??(isLowerTeam(getPlayer(state).teamId)?'second':'first'));
   const archived=state.proWorld?.seasons.find(row=>row.year===year)?.awards.filter(row=>row.category==='seriesMvp')??[];
   const live=state.proWorld?.year===year?[...(state.proWorld.postseason?.series??[]),...(state.proWorld.farmPostseason?.series??[])].flatMap(series=>series.mvp?[series.mvp]:[]):[];
   const stored=state.proWorld?.seasons.find(row=>row.year===year)?.farmPostseason?.series.flatMap(series=>series.mvp?[series.mvp]:[])??[];

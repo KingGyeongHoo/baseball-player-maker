@@ -1,4 +1,5 @@
 import {reservedJerseyNumbers} from './permanent-retired-numbers';
+import {sameClub,teamClub} from "./sim/team-ids";
 import {hash} from "./sim/engine";
 import {startingAssignments} from "./roster-status";
 import type {GameState,Position} from "./sim/types";
@@ -13,12 +14,12 @@ export function syncJerseyNumbers(state:GameState,releaseFreshmen=false) {
   const mode=state.careerMode?"pro":"school",groups=new Map<string,typeof state.players>();
   for(const p of state.players){
     if(releaseFreshmen||mode==="pro")delete p.freshmanReserve;
-    const key=p.teamId<0?p.id:String(mode==="pro"&&state.careerMode==="pro"?p.teamId%10:p.teamId);
+    const key=p.teamId<0?p.id:String(mode==="pro"&&state.careerMode==="pro"?teamClub(p.teamId):p.teamId);
     const group=groups.get(key)??[];group.push(p);groups.set(key,group);
   }
   for(const roster of groups.values()){
     const slots=mode==="school"?startingAssignments(roster):new Map<string,Position>();
-    const club=state.careerMode==="pro"&&roster[0].teamId>=0?roster[0].teamId%10:-1;
+    const club=state.careerMode==="pro"&&roster[0].teamId>=0?teamClub(roster[0].teamId):-1;
     const used=reservedJerseyNumbers(state,club);
     for(const p of roster){
       if(p.jerseyKind!==mode)delete p.jerseyNumber;
@@ -44,9 +45,9 @@ export function choosePlayerJersey(state:GameState,number?:number) {
   if(number!==undefined){
     const school=!state.careerMode,min=school?11:1,max=school?23:99;
     if(!Number.isInteger(number)||number<min||number>max)throw new Error("등번호 범위를 확인해 주세요.");
-    if(state.careerMode==="pro"&&p.teamId>=0&&reservedJerseyNumbers(state,p.teamId%10).has(number))throw new Error("해당 구단의 영구결번은 사용할 수 없습니다.");
+    if(state.careerMode==="pro"&&p.teamId>=0&&reservedJerseyNumbers(state,teamClub(p.teamId)).has(number))throw new Error("해당 구단의 영구결번은 사용할 수 없습니다.");
     p.jerseyNumber=number;p.jerseyKind=school?"school":"pro";
-    for(const other of state.players)if(other.id!==p.id&&other.jerseyNumber===number&&(school?other.teamId===p.teamId:other.teamId>=0&&other.teamId%10===p.teamId%10))delete other.jerseyNumber;
+    for(const other of state.players)if(other.id!==p.id&&other.jerseyNumber===number&&(school?other.teamId===p.teamId:sameClub(other.teamId,p.teamId)))delete other.jerseyNumber;
   }
   return syncJerseyNumbers(state);
 }

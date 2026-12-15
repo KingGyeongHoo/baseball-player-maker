@@ -5,6 +5,7 @@ import {levelWarValue,proWarRules} from './pro-war';
 import {individualTitleFromKind,individualTitleName} from './pro-individual-titles';
 import type {ProfessionalPlayer,ProSeasonAssessment,RetiredNumberAchievement,RetiredNumberAchievementEntry,RetirementHonorProgress} from './pro-types';
 import type {GameState,Player} from './types';
+import {isFirstTeam,isLowerTeam,teamClub} from './team-ids';
 
 export const retirementHonorRules={rookieSeasons:3,rookieWarThreshold:3,registrationRatio:careerRegistrationRatio,ceremonyTotal:10,ceremonyConsecutive:7,tourTotal:13,tourConsecutive:10,debutCeremony:20,debutTour:23,debutTradeGrace:2,numberConsecutive:10,numberAfterTrade:13,numberWar:40,numberScore:50,
   // 은퇴 시 무소속이어도 마지막 소속 구단 기준으로 예우: 은퇴식은 무소속 2시즌, 은퇴 투어는 1시즌까지
@@ -30,15 +31,15 @@ export function regularSeasonDays(s:GameState){
   return season?Math.max(0,Math.round((Date.parse(season.endDate)-Date.parse(season.startDate))/86400000)+1):0;
 }
 export function markHonorInjuryLeave(s:GameState,p:Player,targetTeam:number){
-  if(p.professional&&p.teamId>=0&&p.teamId<10&&targetTeam>=10&&targetTeam%10===p.teamId&&p.injury&&s.date<p.injury.unavailableUntil)p.professional.honorInjuryLeave={club:p.teamId,from:s.date};
+  if(p.professional&&isFirstTeam(p.teamId)&&isLowerTeam(targetTeam)&&teamClub(targetTeam)===p.teamId&&p.injury&&s.date<p.injury.unavailableUntil)p.professional.honorInjuryLeave={club:p.teamId,from:s.date};
 }
 export function recordHonorRegistration(s:GameState,p:Player){
   const pro=p.professional,season=s.calendar.competitions.find(row=>row.id==='pro-first');
   if(!pro||!season||s.date<season.startDate||s.date>season.endDate||pro.employment!=='active'||p.teamId<0)return;
   if(pro.honorUsage?.year!==s.calendar.seasonYear)pro.honorUsage={year:s.calendar.seasonYear,firstDaysByClub:{}};
   const usage=pro.honorUsage!;if(usage.lastDate===s.date)return;usage.lastDate=s.date;
-  if(pro.honorInjuryLeave&&(!p.injury||s.date>=p.injury.unavailableUntil||p.teamId<10||p.teamId%10!==pro.honorInjuryLeave.club))delete pro.honorInjuryLeave;
-  if(p.teamId<10)usage.firstDaysByClub[p.teamId]=(usage.firstDaysByClub[p.teamId]??0)+1;
+  if(pro.honorInjuryLeave&&(!p.injury||s.date>=p.injury.unavailableUntil||isFirstTeam(p.teamId)||teamClub(p.teamId)!==pro.honorInjuryLeave.club))delete pro.honorInjuryLeave;
+  if(isFirstTeam(p.teamId))usage.firstDaysByClub[p.teamId]=(usage.firstDaysByClub[p.teamId]??0)+1;
   else if(pro.honorInjuryLeave){const days=usage.injuryDaysByClub??={};days[pro.honorInjuryLeave.club]=(days[pro.honorInjuryLeave.club]??0)+1;}
 }
 
@@ -52,7 +53,7 @@ function recordedClubWar(p:Player,row:ProSeasonAssessment,club:number){
   const history=p.career.find(record=>record.careerMode==='pro'&&record.year===row.year);
   const registration=Object.entries(row.honorRegistration?.firstDaysByClub??{}).filter(([,days])=>days>0).map(([id])=>Number(id));
   const stints=p.professional!.service.filter(stint=>stint.from<=row.year&&row.year<=stint.to).map(stint=>stint.club);
-  const recordedClub=registration.length===1?registration[0]:history?.schoolId!==undefined&&history.schoolId>=0?history.schoolId%10:undefined;
+  const recordedClub=registration.length===1?registration[0]:history?.schoolId!==undefined&&history.schoolId>=0?teamClub(history.schoolId):undefined;
   const possibleClubs=new Set([...registration,...stints,...(recordedClub===undefined?[]:[recordedClub])]);
   // The season-level WAR in old saves cannot be split after a midseason trade.
   const inSeasonTrade=p.professional!.movements.some(move=>move.from!==null&&move.to!==null&&move.from!==move.to&&move.date.startsWith(`${row.year}-`)&&move.date.slice(5,7)>='03'&&move.date.slice(5,7)<='10');
@@ -184,7 +185,7 @@ function debutClubSeasons(s:GameState,p:Player,pro:ProfessionalPlayer,club:numbe
 }
 
 export function retirementEligibility(s:GameState,p:Player,withProgress=false){
-  const pro=p.professional,activeClub=pro?.employment==='active'&&p.teamId>=0?(pro.contract?.club??p.teamId%10):undefined;
+  const pro=p.professional,activeClub=pro?.employment==='active'&&p.teamId>=0?(pro.contract?.club??teamClub(p.teamId)):undefined;
   // 무소속이면 마지막 소속 구단 기준(무소속 시즌 수 제한). 영구결번은 해당 구단 소속으로 은퇴해야 한다
   const unattached=pro?.employment==='freeAgent'?pro.unattachedYears:0;
   const lastClub=pro?.employment==='freeAgent'&&unattached<=retirementHonorRules.ceremonyUnattached?[...pro.service].sort((a,b)=>a.to-b.to||a.from-b.from).at(-1)?.club:undefined;

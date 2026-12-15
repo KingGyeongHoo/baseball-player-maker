@@ -4,6 +4,7 @@ import {nationalAway} from './national-teams';
 import {canPlayPosition} from './position-eligibility';
 import type {Game,GameState,Player,Position} from './types';
 import {cachedScore} from './score-cache';
+import {inClub,isReserveTeam,isSecondTeam} from './team-ids';
 
 export function springSchedule(year:number):Game[]{
   const ring=Array.from({length:10},(_,i)=>i),games:Game[]=[];
@@ -22,7 +23,7 @@ export function ensureSpringSchedule(s:GameState){
   if(games.length&&!s.calendar.competitions.some(c=>c.id==='pro-spring'))s.calendar.competitions.push({id:'pro-spring',name:'프로 시범경기',kind:'league',startDate:`${year}-03-04`,endDate:`${year}-03-20`,participantTeamIds:Array.from({length:10},(_,i)=>i),entryRule:'팀당 9경기 · 격일 · 모든 군 출전 가능',initialized:true,round:0,roundDates:[],byes:[],championTeamId:null});
   s.calendar.proSpringScheduleVersion=1;return true;
 }
-export function springRoster(s:GameState,club:number){return s.players.filter(p=>p.teamId>=0&&p.teamId%10===club&&p.professional?.employment==='active'&&!nationalAway(s,p));}
+export function springRoster(s:GameState,club:number){return s.players.filter(p=>inClub(p.teamId,club)&&p.professional?.employment==='active'&&!nationalAway(s,p));}
 export function springPriority(s:GameState,p:Player){
   return springPriorities(s,[p]).get(p.id)!;
 }
@@ -30,8 +31,8 @@ export function springPriority(s:GameState,p:Player){
 function springPriorities(s:GameState,players:Player[]){
   const result=new Map<string,number>(),groups=new Map<string,string[]>(),score=cachedScore((q:Player)=>selectionScore(q));
   for(const p of players){
-    if(p.teamId>=10&&p.teamId<20){result.set(p.id,0);continue;}
-    if(p.teamId>=20){result.set(p.id,1);continue;}
+    if(isSecondTeam(p.teamId)){result.set(p.id,0);continue;}
+    if(isReserveTeam(p.teamId)){result.set(p.id,1);continue;}
     const key=`${p.teamId}:${isPitcher(p.primaryRole)}`;
     let ranked=groups.get(key);
     if(!ranked){

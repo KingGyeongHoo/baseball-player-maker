@@ -7,6 +7,7 @@ import {leagueYears,medalTier,postseasonPlaces,retireeHonorText,seasonRetirees,t
 import {retirementHonorRules} from "../../lib/sim/retirement-honors";
 import {IndividualAwardsTable} from "./individual-awards-table";
 import type {GameState} from "../../lib/sim/types";
+import {clubTeam,isFirstTeam,teamClub} from "../../lib/sim/team-ids";
 import PostseasonView from "./postseason-view";
 
 function metricText(value:number,metric:LeaderMetric){
@@ -23,7 +24,7 @@ export default function ProLeague({state,onRecords}:{state:GameState;onRecords:(
   const pro=state.careerMode==="pro",mine=getPlayer(state);
   const regularLevel=mine.seasonByLevel,firstPlayed=!!regularLevel&&(regularLevel.first.batting.PA>0||regularLevel.first.pitching.BF>0);
   const secondPlayed=!!regularLevel&&(regularLevel.second.batting.PA>0||regularLevel.second.pitching.BF>0);
-  const [level,setLevel]=useState(pro?(!firstPlayed&&secondPlayed?"pro-second":mine.teamId>=0&&mine.teamId<10?"pro-first":"pro-second"):"college");
+  const [level,setLevel]=useState(pro?(!firstPlayed&&secondPlayed?"pro-second":isFirstTeam(mine.teamId)?"pro-first":"pro-second"):"college");
   const [field,setField]=useState<LeaderField>(isPitcher(mine.primaryRole)?"pitching":"batting");
   const years=leagueYears(state),[year,setYear]=useState(state.calendar.seasonYear);
   const live=year===state.calendar.seasonYear,archived=live?undefined:state.proWorld?.seasons.find(row=>row.year===year);
@@ -34,7 +35,7 @@ export default function ProLeague({state,onRecords}:{state:GameState;onRecords:(
   const places=useMemo(()=>pro&&id==="pro-first"?postseasonPlaces(state,year):{},[pro,id,state,year]);
   // 그 해 내 선수의 소속팀(지난 시즌은 연도별 기록의 소속으로 판단)
   const myTeamId=live?mine.teamId:mine.career.find(row=>row.year===year&&row.careerMode==="pro")?.schoolId??-1;
-  const myRowTeam=pro&&myTeamId>=0?myTeamId%10+(second?10:0):myTeamId;
+  const myRowTeam=pro&&myTeamId>=0?clubTeam(teamClub(myTeamId),second?1:0):myTeamId;
   const boards=useMemo(()=>{
     if(live){
       const all=leagueLeaders(state,id,field,proRankingMetricIds[field]);
@@ -52,7 +53,7 @@ export default function ProLeague({state,onRecords}:{state:GameState;onRecords:(
   // 은퇴식 최소 기준(통산 10시즌) 이상, 은퇴 예우를 받은 선수, 내 선수만 보여준다. 시즌 수를 모르는 예전 뉴스 복원분은 남긴다
   const retirees=allRetirees.filter(row=>row.playerId===mine.id||!!retireeHonorText(state,row.playerId)||(row.proYears??retirementHonorRules.ceremonyTotal)>=retirementHonorRules.ceremonyTotal)
     .toSorted((a,b)=>(b.proYears??0)-(a.proYears??0)||a.name.localeCompare(b.name,"ko"));
-  const teamLabel=(club:number)=>state.teams[pro&&club>=0?club%10+(second?10:0):club]?.shortName?.replace(/ [12]군$/," ").trim()??"무소속";
+  const teamLabel=(club:number)=>state.teams[pro&&club>=0?clubTeam(teamClub(club),second?1:0):club]?.shortName?.replace(/ [12]군$/," ").trim()??"무소속";
   return <div className="pro-league">
     <div className="section-intro"><div><span className="eyebrow">LEAGUE LEADERS</span><h1>{year} 리그</h1><p>{live?"팀 순위와 개인 기록 TOP 10":`${year} 시즌 최종 정규시즌 순위와 개인 순위`}</p></div>
       {years.length>1&&<label className="league-year-select">시즌 <select value={year} onChange={event=>setYear(Number(event.target.value))}>{years.map(y=><option key={y} value={y}>{y}{y===state.calendar.seasonYear?" (현재)":""}</option>)}</select></label>}

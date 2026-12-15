@@ -5,6 +5,7 @@ import {individualAwards} from './pro-individual-awards';
 import {createProWarContext,levelWarValue,proWarAssessment,type ProWarContext} from './pro-war';
 import {clubAwardNames} from './pro-career-evaluation';
 import {injuryRiskAssessment} from './injury-system';
+import {hasFirstTeam,inClub,regularClubCount,teamClub} from "./team-ids";
 
 export function performanceValue(p:Player,records:RecordLine,farm=false) {
   const r=records,pit=r.pitching,b=r.batting;
@@ -55,7 +56,7 @@ export const goldGlovePositions=["P","C","1B","2B","3B","SS","LF","CF","RF","DH"
 export const goldGloveOutfield:readonly string[]=["LF","CF","RF"];
 // Full-season first-team qualification is 446 PA; two thirds requires 298 DH PA.
 export const goldGloveDhMinimumPA=Math.ceil(Math.floor(144*3.1)*2/3);
-const awardClub=(p:Player)=>p.teamId<0?p.professional!.contract?.club??p.professional!.firstClub:p.teamId%10;
+const awardClub=(p:Player)=>p.teamId<0?p.professional!.contract?.club??p.professional!.firstClub:teamClub(p.teamId);
 export function goldGloveAwards(s:GameState):ProAward[]{
   const players=s.players.filter(p=>p.professional&&p.seasonByLevel),league=emptyRecord();
   for(const p of players)mergeRecord(league,p.seasonByLevel!.first);
@@ -130,7 +131,7 @@ export function seasonMvpAward(s:GameState,level:ProLevel,titles=individualAward
 }
 export function regularAwards(s:GameState,titles:ProIndividualAward[]=individualAwards(s),context:ProWarContext=createProWarContext(s)):ProAward[] {
   const year=s.calendar.seasonYear,players=s.players.filter(p=>p.professional&&p.seasonByLevel),awards:ProAward[]=[];
-  const add=(kind:string,p:Player,value:number)=>awards.push({year,kind,playerId:p.id,playerName:p.name,club:p.teamId<0?p.professional!.contract?.club??p.professional!.firstClub:p.teamId%10,value});
+  const add=(kind:string,p:Player,value:number)=>awards.push({year,kind,playerId:p.id,playerName:p.name,club:p.teamId<0?p.professional!.contract?.club??p.professional!.firstClub:teamClub(p.teamId),value});
   for(const title of titles.filter(row=>row.level==='first'))for(const winner of title.winners){
     const p=players.find(p=>p.id===winner.playerId);if(p)add(title.label,p,title.value);
   }
@@ -144,7 +145,7 @@ export function regularAwards(s:GameState,titles:ProIndividualAward[]=individual
     const relief=position==='RP'||position==='CP';
     const firstRecords=splits.length?splits.map(([club,row])=>[Number(club),row.first] as const):playedForMultipleClubs?[]:[[awardClub(p),p.seasonByLevel!.first] as const];
     for(const [club,first] of firstRecords){
-      if(club<0||club>=10||!first||first.batting.PA<50&&first.pitching.outs<30)continue;
+      if(!hasFirstTeam(club)||!first||first.batting.PA<50&&first.pitching.outs<30)continue;
       const war=proWarAssessment({...p,seasonByLevel:{first,second:emptyRecord()}},context).first;
       const value=levelWarValue(war,relief),previous=firstTeamAwards.get(club);
       if(!previous||value>previous.value||value===previous.value&&p.id.localeCompare(previous.playerId)<0){
@@ -152,9 +153,9 @@ export function regularAwards(s:GameState,titles:ProIndividualAward[]=individual
       }
     }
   }
-  for(let club=0;club<10;club++){
+  for(let club=0;club<regularClubCount;club++){
     const first=firstTeamAwards.get(club);if(first)awards.push(first);
-    const farm=players.filter(p=>p.teamId>=0&&p.teamId%10===club&&(p.seasonByLevel!.second.batting.PA>=50||p.seasonByLevel!.second.pitching.outs>=30)).sort((a,b)=>performanceValue(b,b.seasonByLevel!.second,true)-performanceValue(a,a.seasonByLevel!.second,true)||ovr(b)-ovr(a)||a.id.localeCompare(b.id));
+    const farm=players.filter(p=>inClub(p.teamId,club)&&(p.seasonByLevel!.second.batting.PA>=50||p.seasonByLevel!.second.pitching.outs>=30)).sort((a,b)=>performanceValue(b,b.seasonByLevel!.second,true)-performanceValue(a,a.seasonByLevel!.second,true)||ovr(b)-ovr(a)||a.id.localeCompare(b.id));
     if(farm[0])add(clubAwardNames.second,farm[0],performanceValue(farm[0],farm[0].seasonByLevel!.second,true));
   }
   return [...awards,...goldGloveAwards(s)];

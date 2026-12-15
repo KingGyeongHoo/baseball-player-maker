@@ -1,4 +1,5 @@
 import type {GameState,Player} from './sim/types';
+import {inClub,teamClub,teamLevel} from './sim/team-ids';
 
 type Notice=NonNullable<GameState['careerNotice']>;
 type RegistrationPlayer={playerId:string;name:string;position:Player['position']};
@@ -22,15 +23,15 @@ export function registrationNoticeMessage(state:GameState,notice:Notice){
 
 export function registrationNoticePlayers(state:GameState,notice:Notice){
   if(notice.registrationChanges)return notice.registrationChanges;
-  const mine=state.players.find(p=>p.id===state.playerId),club=state.postSchool?.pro?.club??(mine&&mine.teamId>=0?mine.teamId%10:undefined);
+  const mine=state.players.find(p=>p.id===state.playerId),club=state.postSchool?.pro?.club??(mine&&mine.teamId>=0?teamClub(mine.teamId):undefined);
   const mineDirection=notice.kind==='promoted'?'promoted':'removed',used=new Set<string>();
   const boundary=notice.code?.startsWith('reserve:')?1:0;
   const level={first:0,second:1,third:2,developmental:3};
   const exchange=state.postSchool?.pro?.transactions.findLast(row=>row.date===notice.date&&
     (notice.kind==='promoted'?level[row.from]>boundary&&level[row.to]<=boundary:level[row.from]<=boundary&&level[row.to]>boundary))?.exchangedPlayerId;
   const resolve=(name:string,direction:'promoted'|'removed')=>{
-    const candidates=state.players.filter(p=>p.name===name&&!used.has(p.id)&&p.id!==state.playerId&&p.teamId>=0&&p.teamId%10===club);
-    const matching=candidates.filter(p=>(Math.floor(p.teamId/10)<=boundary)===(direction==='promoted'));
+    const candidates=state.players.filter(p=>p.name===name&&!used.has(p.id)&&p.id!==state.playerId&&p.teamId>=0&&teamClub(p.teamId)===club);
+    const matching=candidates.filter(p=>(teamLevel(p.teamId)<=boundary)===(direction==='promoted'));
     // An old text-only notice cannot always distinguish namesakes. Never guess an ID.
     const player=direction===mineDirection&&mine?.name===name&&!used.has(mine.id)?mine
       :direction!==mineDirection&&candidates.find(p=>p.id===exchange)
@@ -49,14 +50,14 @@ export function registrationNoticePlayers(state:GameState,notice:Notice){
 export function summarizeRegistrationNotices(state:GameState,before:Map<string,number>,priorNotices:Set<string>){
   const mine=state.players.find(p=>p.id===state.playerId),from=before.get(state.playerId);
   if(!mine||from===undefined||from<0||mine.teamId<0)return;
-  const club=mine.teamId%10;
+  const club=teamClub(mine.teamId);
   for(const notice of [state.careerNotice,...(state.noticeQueue??[])]){
     if(!notice||priorNotices.has(notice.id)||!['promoted','demoted'].includes(notice.kind))continue;
     const boundary=notice.code?.startsWith('reserve:')?1:0,calledUp:Player[]=[],removed:Player[]=[];
     for(const player of state.players){
       const old=before.get(player.id);
-      if(old===undefined||old<0||old%10!==club||player.teamId<0||player.teamId%10!==club)continue;
-      const wasUpper=Math.floor(old/10)<=boundary,isUpper=Math.floor(player.teamId/10)<=boundary;
+      if(old===undefined||!inClub(old,club)||!inClub(player.teamId,club))continue;
+      const wasUpper=teamLevel(old)<=boundary,isUpper=teamLevel(player.teamId)<=boundary;
       if(!wasUpper&&isUpper)calledUp.push(player);
       if(wasUpper&&!isUpper)removed.push(player);
     }

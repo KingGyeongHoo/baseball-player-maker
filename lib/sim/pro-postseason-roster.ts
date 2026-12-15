@@ -3,6 +3,7 @@ import {firstTeamCapacity,firstTeamSlotPosition,firstTeamSlots,postseasonTeamCap
 import {canPromoteToFirst,normalizeFirstTeamRoster,setProSquad} from './pro-squads';
 import {canAssignProSquad,guaranteedProStarter} from './pro-positions';
 import type {GameState,Player} from './types';
+import {secondTeamOf} from './team-ids';
 
 export function needsPostseasonRosterUpgrade(s:GameState){
   return s.careerMode==='pro'&&s.proWorld?.stage==='postseason'&&!s.proWorld.seasonClosed
@@ -16,7 +17,7 @@ export function expandPostseasonRosters(s:GameState){
   const world=s.proWorld!,post=world.postseason!,calledUp:string[]=[];
   const healthy=(p:Player)=>!p.injury||s.date>=p.injury.unavailableUntil;
   for(const club of post.seeds){
-    const candidates=s.players.filter(p=>(p.teamId===club||p.teamId===club+10&&healthy(p)&&canPromoteToFirst(s,p))
+    const candidates=s.players.filter(p=>(p.teamId===club||p.teamId===secondTeamOf(club)&&healthy(p)&&canPromoteToFirst(s,p))
       &&p.professional?.employment==='active'&&p.proContract?.status!=='developmental');
     const ranked=candidates.sort((a,b)=>Number(b.teamId===club&&guaranteedProStarter(b,b.position,s.date))-Number(a.teamId===club&&guaranteedProStarter(a,a.position,s.date))||Number(healthy(b))-Number(healthy(a))
       ||selectionScore(b)-selectionScore(a)||Number(b.teamId===club)-Number(a.teamId===club)||a.id.localeCompare(b.id));

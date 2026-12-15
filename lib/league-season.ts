@@ -1,4 +1,5 @@
 import type {GameState} from "./sim/types";
+import {teamClub} from "./sim/team-ids";
 import type {ArchivedLeaderBoard,ProPostseason,ProSeasonArchive,SeasonRetiree} from "./sim/pro-types";
 import {leagueLeaders,proRankingMetricIds} from "./league-leaders";
 import {clubName} from "./sim/pro-world";
@@ -48,7 +49,7 @@ export const snapshotLeaders=(state:GameState):ArchivedLeaderBoard[]=>
   (["first","second"] as const).flatMap(level=>(["batting","pitching"] as const).flatMap(field=>
     leagueLeaders(state,level==="first"?"pro-first":"pro-second",field,proRankingMetricIds[field]).map(({metric,rows})=>({
       level,field,metric:metric.id,
-      rows:rows.map(({player,value})=>({playerId:player.id,playerName:player.name,club:player.teamId>=0?player.teamId%10:player.professional?.contract?.club??-1,value})),
+      rows:rows.map(({player,value})=>({playerId:player.id,playerName:player.name,club:player.teamId>=0?teamClub(player.teamId):player.professional?.contract?.club??-1,value})),
     }))));
 
 // 리그 화면에 표시할 그해 은퇴 선수. 요약이 없는 예전 세이브는 은퇴 뉴스(최근 300건)에서 이름·사유만 복원한다

@@ -23,6 +23,7 @@ import type { DraftPick, GameState, Player } from "../../lib/sim/types";
 import { dashboardRecordValues } from "./dashboard-records";
 import DraftRoundBadge from "./draft-round-badge";
 import { proSquad } from "../../lib/sim/pro-squads";
+import { isDevelopmentalTeam, isGameTeam, isReserveTeam, teamClub } from "../../lib/sim/team-ids";
 import {positionRivals} from '../../lib/sim/pro-positions';
 import {proRegistrationStatus} from '../../lib/sim/pro-registration-status';
 import Tooltip from "./tooltip";
@@ -84,10 +85,10 @@ export function RosterTable({
     metrics = rosterMetrics[field];
   // Position-only tables (including position competition) need the same full
   // team assignment as the table with usage badges, not a filtered rival list.
-  const usage=useMemo(()=>assignments??rosterUsageLabels(state,state.players.filter(p=>p.teamId>=0&&(!pro||p.teamId<20)&&p.professional?.employment!=='retired')),[assignments,state,pro]);
+  const usage=useMemo(()=>assignments??rosterUsageLabels(state,state.players.filter(p=>p.teamId>=0&&(!pro||isGameTeam(p.teamId))&&p.professional?.employment!=='retired')),[assignments,state,pro]);
   function usageBadge(p:Player){
     if(!assignments)return null;
-    const status=p.teamId<0?'무소속':pro&&p.teamId>=30?'육성':pro&&p.teamId>=20?'잔류':undefined;
+    const status=p.teamId<0?'무소속':pro&&isDevelopmentalTeam(p.teamId)?'육성':pro&&isReserveTeam(p.teamId)?'잔류':undefined;
     const label=status??assignments.get(p.id)?.[field];
     if(!label||status==='육성'&&hideAffiliation&&p.proContract?.status==='developmental')return null;
     return <small className={`roster-badge ${status?'reserve':'starter'}`}>{label}</small>;
@@ -214,7 +215,7 @@ export function PositionCompetition({state,player,onSelect}:{
   const groups=[
     {label:'1군',players:rivals.filter(p=>proSquad(p.teamId)==='first')},
     {label:'2군',players:rivals.filter(p=>proSquad(p.teamId)==='second')},
-    {label:'잔류군',players:rivals.filter(p=>p.teamId>=20&&p.teamId<40)},
+    {label:'잔류군',players:rivals.filter(p=>isReserveTeam(p.teamId))},
   ];
   return <section className="panel position-competition">
     <div className="panel-heading"><h2>나의 포지션 경쟁</h2></div>
@@ -249,14 +250,14 @@ function PlayerRoster({
   const assignments = useMemo(
     () =>
       rosterUsageLabels(state,
-        state.players.filter((p) => p.teamId >= 0 && (!pro || p.teamId < 20)),
+        state.players.filter((p) => p.teamId >= 0 && (!pro || isGameTeam(p.teamId))),
       ),
     [state, pro],
   );
   const rows = useMemo(() => {
     const club =
       state.postSchool?.pro?.club ??
-      (mine.teamId >= 0 ? mine.teamId % 10 : undefined);
+      (mine.teamId >= 0 ? teamClub(mine.teamId) : undefined);
     return state.players
       .filter(
         (p) =>
@@ -265,7 +266,7 @@ function PlayerRoster({
           (!pro || rosterLevelMember(p, level)) &&
           (scope === "all" ||
             (pro
-              ? p.teamId >= 0 && p.teamId % 10 === club
+              ? p.teamId >= 0 && teamClub(p.teamId) === club
               : p.teamId === mine.teamId)) &&
           (p.name.includes(query) ||
             (state.teams[p.teamId]?.name ?? "무소속").includes(query)),

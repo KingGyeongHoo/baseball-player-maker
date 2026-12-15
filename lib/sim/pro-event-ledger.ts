@@ -1,6 +1,7 @@
 import {addDays,getPlayer,params} from "./engine";
 import type {CareerEvent,GameState} from "./types";
 import type {ProEventChannel,ProEventRecord,ProEventState} from "./pro-event-types";
+import {isFirstTeam} from "./team-ids";
 
 const aliases:Record<string,string[]>={D01:["PE01","PE02","PE05","PE06","PE07"],D02:["PE04","PE08"],D03:["PE03","PE17"],D04:["PE19","PE30"],PRO02:["PE09","PE10","PE11"],PRO04:["PE12"],PRO06:["PE13"],PRO07:["PE17"],PRO08:["PE29"],PRO15:["PE29"],PRO09:["PE18"],PRO11:["PE25","PE26"]};
 export const proEventsEnabled=(s:GameState)=>s.careerMode==="pro"&&params["pro_events.enabled"]!==0;
@@ -8,7 +9,7 @@ export function ensureProEvents(s:GameState):ProEventState {
   if(s.proEvents)return s.proEvents;
   const p=getPlayer(s),history:ProEventRecord[]=[];
   for(const event of s.careerEventHistory??[]){const equivalent=aliases[event.definitionId],general=!!equivalent||event.definitionId==="S03";
-    history.push({id:event.id,catalogId:event.definitionId,date:event.date,season:Number(event.date.slice(0,4)),channel:general?"general":"external",teamId:p.teamId,level:p.teamId<10?"first":"second",budget:general&&Object.values(event.stats).some(n=>(n??0)>0)});
+    history.push({id:event.id,catalogId:event.definitionId,date:event.date,season:Number(event.date.slice(0,4)),channel:general?"general":"external",teamId:p.teamId,level:p.teamId<0||isFirstTeam(p.teamId)?"first":"second",budget:general&&Object.values(event.stats).some(n=>(n??0)>0)});
   }
   return s.proEvents={version:1,introducedAt:s.date,history,attemptedGames:[],cancellations:[],national:{}};
 }
@@ -28,7 +29,7 @@ export function cancelProReservation(s:GameState,reason:string){const ledger=ens
 export function recordProChoice(s:GameState,event:CareerEvent,grew?:boolean){
   if(s.careerMode!=="pro")return;const ledger=ensureProEvents(s);if(ledger.history.some(row=>row.id===event.id))return;
   const p=getPlayer(s),context=event.proEvent,general=!context&&(!!aliases[event.definitionId]||event.definitionId==="S03");
-  ledger.history.push({id:event.id,catalogId:context?.catalogId??event.definitionId,date:event.date,season:context?.year??s.calendar.seasonYear,channel:context?.channel??(general?"general":"external"),teamId:context?.teamId??p.teamId,level:context?.level??(p.teamId<10?"first":"second"),budget:context?context.channel==="general"||context.channel==="game":general&&(grew??true),...(context?.injuryKey?{injuryKey:context.injuryKey}:{}),...(context?.seriesId?{seriesId:context.seriesId}:{}),...(context?.chainId?{chainId:context.chainId}:{})});
+  ledger.history.push({id:event.id,catalogId:context?.catalogId??event.definitionId,date:event.date,season:context?.year??s.calendar.seasonYear,channel:context?.channel??(general?"general":"external"),teamId:context?.teamId??p.teamId,level:context?.level??(p.teamId<0||isFirstTeam(p.teamId)?"first":"second"),budget:context?context.channel==="general"||context.channel==="game":general&&(grew??true),...(context?.injuryKey?{injuryKey:context.injuryKey}:{}),...(context?.seriesId?{seriesId:context.seriesId}:{}),...(context?.chainId?{chainId:context.chainId}:{})});
   if(ledger.reservation?.date===event.date)cancelProReservation(s,"같은 날 다른 선택 사건이 발생했습니다.");
 }
 export function tickProEvents(s:GameState){

@@ -41,6 +41,7 @@ import {actOnProCareer,canEnterNextProCamp,needsContractUpgrade,needsPostseasonU
 import {needsProScheduleUpgrade} from "../../lib/sim/pro-schedule";
 import {needsAllstarScheduleUpgrade} from "../../lib/sim/pro-allstar-calendar";
 import {needsProSquadUpgrade,squadLabel} from "../../lib/sim/pro-squads";
+import { isLowerTeam } from "../../lib/sim/team-ids";
 import { DraftRoundTable } from "./draft-board";
 import {nationalOffseasonActionLabel} from '../../lib/sim/national-tournament';
 import {needsNationalInvitationUpgrade} from '../../lib/sim/national-teams';
@@ -65,7 +66,7 @@ function Dialog({ title, children, onClose }: { title:string;children:ReactNode;
   return <dialog className="modal" ref={ref} onCancel={onClose} aria-label={title}><div className="modal-header"><h2>{title}</h2><button className="secondary" onClick={onClose}>닫기</button></div><div className="guide-content">{children}</div></dialog>;
 }
 export function ProSeasonStats({ player,state }: {player:Player;state:GameState}) {
-  const id=player.teamId<10?"pro-first":"pro-second",label=id==="pro-first"?"1군":"2군";
+  const id=isLowerTeam(player.teamId)?"pro-second":"pro-first",label=id==="pro-first"?"1군":"2군";
   return <DashboardRecords field={player.twoWay?undefined:isPitcher(player.primaryRole)?"pitching":"batting"} qualification={state.careerMode==="pro"&&player.teamId>=0?[{label,batting:leaderQualification(state,player,id,"batting"),pitching:leaderQualification(state,player,id,"pitching")}]:undefined} records={player.seasonStats} levels={player.seasonByLevel?[{label:"1군",records:player.seasonByLevel.first},{label:"2군",records:player.seasonByLevel.second}]:undefined}/>;
 }
 export default function ProLife({state,onChange,onReset}:{state:GameState;onChange:(s:GameState)=>void;onReset:()=>void}) {

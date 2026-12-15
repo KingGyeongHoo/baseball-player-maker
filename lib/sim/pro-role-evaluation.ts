@@ -7,6 +7,7 @@ import {ensureProEvents,proDayFree} from "./pro-event-ledger";
 import type {GameState,Player,Position} from "./types";
 
 import {assertPositionEligible,canPlayPosition} from './position-eligibility';
+import {teamClub,isProTeam,inClub,isFirstTeam} from "./team-ids";
 export const pitchingRoleProposalRules={minimumAdvantage:2};
 const pitchingPositions=["SP","RP","CP"] as const;
 export function proPitchingRoleTarget(p:Player):Position|undefined{
@@ -45,7 +46,7 @@ export function enforceProStarterStamina(s:GameState){
       if(p.professional.twoWayReview)p.professional.twoWayReview.positions.pitchingPosition=target;
     }else applyProRole(p,target);
     const reason=`스태미나 50 미만 · 선발투수 → ${positions[target]}`;
-    p.professional.movements.push({date:s.date,from:p.teamId%10,to:p.teamId%10,kind:'투수 보직 전환',reason});
+    p.professional.movements.push({date:s.date,from:teamClub(p.teamId),to:teamClub(p.teamId),kind:'투수 보직 전환',reason});
     proNews(s,`${p.name} · ${reason}`);
     if(p.id===s.playerId)proNotice(s,`starter-stamina:${s.date}`,'투수 보직 조정',`${reason}. 프로 선발은 스태미나 50 이상부터 가능합니다. 능력치와 기록은 유지됩니다.`);
   }
@@ -53,7 +54,7 @@ export function enforceProStarterStamina(s:GameState){
 
 export function reviewNpcPitchingRoles(s:GameState,club:number){
   if(s.careerMode!=='pro'||!s.proWorld||s.proWorld.seasonClosed||!['camp','regular'].includes(s.proWorld.stage)||s.matchProgress)return;
-  const roster=s.players.filter(p=>p.teamId>=0&&p.teamId<40&&p.teamId%10===club&&p.professional?.employment==='active');
+  const roster=s.players.filter(p=>isProTeam(p.teamId)&&inClub(p.teamId,club)&&p.professional?.employment==='active');
   const yearPrefix=`${s.calendar.seasonYear}-`;
   const candidates=roster.flatMap(p=>{
     const pro=p.professional!;
@@ -68,7 +69,7 @@ export function reviewNpcPitchingRoles(s:GameState,club:number){
     // conversions in the next club review after reinforcements or other moves.
     const team=proGameTeam(p),peers=roster.filter(q=>proGameTeam(q)===team);
     if(p.position==='SP'&&peers.filter(q=>(q.twoWay?.pitchingPosition??q.position)==='SP').length<=5)continue;
-    if(target==='SP'&&peers.filter(q=>['RP','CP'].includes(q.twoWay?.pitchingPosition??q.position)).length<=(team<10?7:4))continue;
+    if(target==='SP'&&peers.filter(q=>['RP','CP'].includes(q.twoWay?.pitchingPosition??q.position)).length<=(isFirstTeam(team)?7:4))continue;
     const previous=p.position;
     applyProRole(p,target);
     const reason=`능력치 적성 평가 · ${positions[previous]} → ${positions[target]}`;
@@ -91,14 +92,14 @@ export function beginProRoleTrial(s:GameState,position:Position,sourceId:string,
   if(pro.employment!=="active"||p.twoWay||pro.roleTrial||p.roleOffer||pro.requestAfter&&s.date<pro.requestAfter)throw new Error("현재 보직 평가 또는 요청 대기가 끝난 뒤 다시 검토할 수 있습니다.");
   const aptitudeIssue=proRoleAptitudeIssue(p,position);
   if(aptitudeIssue)throw new Error(aptitudeIssue);
-  pro.requestAfter=addDays(s.date,28);pro.roleTrial={version:1,...(autoTransition?{autoTransition:true as const}:{}),position,until:addDays(s.date,14),started:s.date,sourceId,club:p.teamId%10,originalPosition:p.position,originalRole:p.primaryRole,trainingDates:[]};
+  pro.requestAfter=addDays(s.date,28);pro.roleTrial={version:1,...(autoTransition?{autoTransition:true as const}:{}),position,until:addDays(s.date,14),started:s.date,sourceId,club:teamClub(p.teamId),originalPosition:p.position,originalRole:p.primaryRole,trainingDates:[]};
   return pro.roleTrial;
 }
 export function recordProRoleTraining(s:GameState,p:Player){const trial=p.professional?.roleTrial;if(trial?.version===1&&s.date<trial.until&&!trial.trainingDates!.includes(s.date))trial.trainingDates!.push(s.date);}
 export function reviewProRoleTrial(s:GameState,defer=false){
   const p=getPlayer(s),trial=p.professional?.roleTrial;if(trial?.version!==1||s.date<trial.until||s.careerEvent||s.careerNotice)return false;
   if(!canPlayPosition(p,trial.position)){delete p.professional!.roleTrial;return false;}
-  if(!trial.decision){const enough=(trial.trainingDates?.length??0)>=5,aptitudeIssue=proRoleAptitudeIssue(p,trial.position),healthy=available(p,s.date),sameClub=p.teamId>=0&&p.teamId%10===trial.club;
+  if(!trial.decision){const enough=(trial.trainingDates?.length??0)>=5,aptitudeIssue=proRoleAptitudeIssue(p,trial.position),healthy=available(p,s.date),sameClub=p.teamId>=0&&teamClub(p.teamId)===trial.club;
     const qualified=enough&&!aptitudeIssue&&healthy&&sameClub&&!p.twoWay;
     trial.decision={date:s.date,qualified,reason:!sameClub?"평가 도중 소속 구단이 바뀌었습니다.":!enough?"정상 훈련일 5일의 근거가 부족합니다.":!healthy?"평가 종료 시 활동 가능한 상태가 아닙니다.":aptitudeIssue??(p.twoWay?"겸업 역할은 별도 감독 심사로 결정합니다.":"정상 훈련과 역할 적성을 확인했습니다.")};
   }

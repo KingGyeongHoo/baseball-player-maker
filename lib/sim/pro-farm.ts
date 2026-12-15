@@ -9,6 +9,7 @@ import { syncJerseyNumbers } from "../jersey-numbers";
 import type { GameState, Player, Position } from "./types";
 import {injuryRiskAssessment} from './injury-system';
 import {cachedScore} from './score-cache';
+import {inClub,isLowerTeam,isReserveTeam,isSecondTeam,isThirdTeam,regularClubCount,secondTeamOf,thirdTeamOf} from './team-ids';
 
 // A real five-man rotation and a usable bullpen must exist in BOTH leagues.
 // A 29-man first team alone does not make the farm schedule playable.
@@ -17,18 +18,18 @@ const slots = Object.entries(farmMinimum).flatMap(([pos, n]) => Array<Position>(
 
 // Fill registered second-team vacancies before relying on borrowed farm players.
 // This emergency rule overrides registration cooldowns and first-team promises.
-export function fillSecondTeamVacancies(s:GameState,clubs=Array.from({length:10},(_,i)=>i)){
+export function fillSecondTeamVacancies(s:GameState,clubs=Array.from({length:regularClubCount},(_,i)=>i)){
   if(!s.proWorld||!['camp','regular'].includes(s.proWorld.stage)||s.matchProgress)return false;
   let changed=false;
   const positions=Object.keys(farmMinimum) as Position[];
   for(const club of clubs){
-    const members=s.players.filter(p=>p.teamId>=0&&p.teamId<40&&p.teamId%10===club&&p.professional?.employment==='active');
-    const second=()=>members.filter(p=>p.teamId===club+10);
-    for(const p of members){const pos=p.professional!.farmVacancyPosition;if(pos&&(p.teamId!==club+10||second().some(q=>q.id!==p.id&&currentProPosition(q,pos))))delete p.professional!.farmVacancyPosition;}
+    const members=s.players.filter(p=>inClub(p.teamId,club)&&p.professional?.employment==='active');
+    const second=()=>members.filter(p=>p.teamId===secondTeamOf(club));
+    for(const p of members){const pos=p.professional!.farmVacancyPosition;if(pos&&(p.teamId!==secondTeamOf(club)||second().some(q=>q.id!==p.id&&currentProPosition(q,pos))))delete p.professional!.farmVacancyPosition;}
     for(const pos of positions){
       if(second().some(p=>currentProPosition(p,pos)))continue;
       const first=members.filter(p=>p.teamId===club&&currentProPosition(p,pos));
-      const candidates=first.length>=3?first:members.filter(p=>p.teamId>=20&&currentProPosition(p,pos));
+      const candidates=first.length>=3?first:members.filter(p=>isReserveTeam(p.teamId)&&currentProPosition(p,pos));
       const score=cachedScore((p:Player)=>selectionScore(p,roleFor(pos),pos));
       candidates.sort((a,b)=>(first.length>=3?score(a)-score(b):score(b)-score(a))||a.id.localeCompare(b.id));
       const move=candidates[0];if(!move)continue;
@@ -62,18 +63,18 @@ export function fillSecondTeamVacancies(s:GameState,clubs=Array.from({length:10}
   return changed;
 }
 
-export function ensurePlayableFarmRosters(s: GameState, clubs = Array.from({length:10}, (_, i) => i)) {
+export function ensurePlayableFarmRosters(s: GameState, clubs = Array.from({length:regularClubCount}, (_, i) => i)) {
   if (!s.proWorld || !["camp", "regular"].includes(s.proWorld.stage) || s.matchProgress) return false;
   let changed = fillSecondTeamVacancies(s,clubs), added = false;
   for (const club of clubs) {
-    const lower = () => s.players.filter(p => p.teamId >= 10 && p.teamId < 30 && p.teamId % 10 === club && p.professional?.employment === "active");
+    const lower = () => s.players.filter(p => (isSecondTeam(p.teamId) || isThirdTeam(p.teamId)) && inClub(p.teamId, club) && p.professional?.employment === "active");
     const selected = new Set<string>();
     const healthy = (p: Player) => available(p, s.date);
     const current=lower();
     if(Object.entries(farmMinimum).every(([pos,n])=>current.filter(p=>healthy(p)&&currentProPosition(p,pos as Position)&&(pos!=='SP'||proStarterEligible(p))).length>=n))continue;
     const ordered = (position: Position) => lower().filter(p=>healthy(p)&&(position!=='SP'||proStarterEligible(p))).sort((a, b) =>
       Number(guaranteedProStarter(b,position,s.date))-Number(guaranteedProStarter(a,position,s.date))
-      || Number(b.teamId === club+10)-Number(a.teamId === club+10) || roleScore(b,roleFor(position),position)-roleScore(a,roleFor(position),position) || a.id.localeCompare(b.id));
+      || Number(b.teamId === secondTeamOf(club))-Number(a.teamId === secondTeamOf(club)) || roleScore(b,roleFor(position),position)-roleScore(a,roleFor(position),position) || a.id.localeCompare(b.id));
     for (const position of slots) {
       let p = ordered(position).find(p => !selected.has(p.id) && currentProPosition(p, position));
       if (!p && ["SP","RP","CP"].includes(position)) {
@@ -90,11 +91,11 @@ export function ensurePlayableFarmRosters(s: GameState, clubs = Array.from({leng
       }
       if (!p) {
         if (!canAfford(s,club,BASE_SALARY,s.proWorld.year,1)) continue;
-        const members=s.players.filter(q=>q.teamId>=0&&q.teamId%10===club&&q.professional?.employment==="active");
-        if (members.length>=74 || members.filter(q=>q.teamId>=10).length>=45) {
+        const members=s.players.filter(q=>inClub(q.teamId,club)&&q.professional?.employment==="active");
+        if (members.length>=74 || members.filter(q=>isLowerTeam(q.teamId)).length>=45) {
           const excess=lower().filter(q=>q.id!==s.playerId&&!selected.has(q.id)&&!guaranteedProStarter(q,q.position,s.date)
             && lower().filter(r=>r.position===q.position).length>farmMinimum[q.position])
-            .sort((a,b)=>Number(b.teamId>=20)-Number(a.teamId>=20)||roleScore(a)-roleScore(b)||a.id.localeCompare(b.id))[0];
+            .sort((a,b)=>Number(isReserveTeam(b.teamId))-Number(isReserveTeam(a.teamId))||roleScore(a)-roleScore(b)||a.id.localeCompare(b.id))[0];
           if (!excess) continue;
           // Existing guaranteed salary remains payable, including future years.
           releasePlayer(s,excess,"2군 필수 포지션·투수진 확보를 위한 잉여 인원 조정",s.proWorld.year);
@@ -105,13 +106,13 @@ export function ensurePlayableFarmRosters(s: GameState, clubs = Array.from({leng
         if (!p) {
           let index=0,id:string;
           do {id=`farm-depth:${s.proWorld.year}:${club}:${position}:${index++}`;} while(s.players.some(q=>q.id===id));
-          p=createCareerNPC(`${s.seed}:${id}`,club+20,index,"pro",false,position);p.id=id;
+          p=createCareerNPC(`${s.seed}:${id}`,thirdTeamOf(club),index,"pro",false,position);p.id=id;
           initializeProfessional(s,p,club,"farm-depth");s.players.push(p);added=true;
         } else {
           p.professional!.employment="active";
           p.professional!.service.push({club,from:s.proWorld.year,to:s.proWorld.year});
           p.professional!.movements.push({date:s.date,from:null,to:club,kind:"2군 보강",reason:"필수 포지션·투수진 확보"});
-          p.teamId=club+20;
+          p.teamId=thirdTeamOf(club);
         }
         p.professional!.contract=contractFor(club,s.proWorld.year,BASE_SALARY,1,"released");
         proNews(s,`${p.name} · 2군 ${position} 공백 보강 · 1년 기본 연봉`);changed=true;

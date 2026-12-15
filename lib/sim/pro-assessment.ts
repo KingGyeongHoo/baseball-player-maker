@@ -12,11 +12,12 @@ import {seasonEvaluation} from './pro-season-evaluation';
 import {injurySeasonAdjustment} from './injury-system';
 import {playerCareerEvaluation} from './pro-career-evaluation';
 import {seasonRankGrade} from './pro-season-ranking';
+import {type TeamLevelIndex,teamClub,teamLevel,isReserveTeam,isFirstTeam,isLowerTeam,secondTeamOf} from "./team-ids";
 const squad = (id: number): ProSquad | null =>
   id < 0
     ? null
     : ((["first", "second", "third", "developmental"] as const)[
-        Math.floor(id / 10)
+        teamLevel(id) as TeamLevelIndex
       ] ?? null);
 const average = (rows: ProSeasonAssessment[]) => {
   const values = rows.flatMap((r) => (r.score === null || r.clubGamesShortage ? [] : [r.war?seasonEvaluation(r.war,r.seasonEvaluation?.injury).score:r.score]));
@@ -102,7 +103,7 @@ function clubReviewStart(p:Player){
   const pro=p.professional,stints=pro?.service??[];
   let index=stints.length-1;
   while(index>0&&stints[index-1].club===stints[index].club)index--;
-  const current=stints[index],club=pro?.contract?.club??(p.teamId>=0?p.teamId%10:undefined);
+  const current=stints[index],club=pro?.contract?.club??(p.teamId>=0?teamClub(p.teamId):undefined);
   return index>0&&current?.club===club?current.from:-Infinity;
 }
 export function renewalAssessment(p: Player, year: number) {
@@ -244,10 +245,10 @@ export function recordAssessmentDay(s: GameState, p: Player) {
   if (current.lastDate === s.date) return;
   current.lastDate = s.date;
   current.activeDays++;
-  if (p.teamId >= 20 || p.proContract?.status === "developmental")
+  if (isReserveTeam(p.teamId) || p.proContract?.status === "developmental")
     current.lowerDays++;
   else current.upperDays++;
-  if (p.teamId < 10) current.firstDays = (current.firstDays ?? 0) + 1;
+  if (isFirstTeam(p.teamId)) current.firstDays = (current.firstDays ?? 0) + 1;
 }
 export function recordSeasonAssessment(
   s: GameState,
@@ -294,13 +295,13 @@ export function recordSeasonAssessment(
     (usage
       ? usage.lowerDays > 0 &&
         !promoted &&
-        (usage.lowerDays >= usage.activeDays / 2 || p.teamId >= 20)
-      : p.teamId >= 20);
+        (usage.lowerDays >= usage.activeDays / 2 || isReserveTeam(p.teamId))
+      : isReserveTeam(p.teamId));
   const firstTeam =
     (usage?.firstDays ?? 0) > 0 ||
     (pro.registration.year === s.calendar.seasonYear &&
       pro.registration.days > 0) ||
-    (p.teamId >= 0 && p.teamId < 10) ||
+    isFirstTeam(p.teamId) ||
     (first?.batting.PA ?? 0) > 0 ||
     (first?.pitching.BF ?? 0) > 0;
   const secondOnly =
@@ -377,14 +378,14 @@ export function normalizeUnplayedAssessments(s:GameState,p:Player){
 // Only concluded games count, and the exception needs a substantial schedule
 // with most games forfeited. A normal bench season remains reviewable.
 export function clubGamesShortage(s:GameState,p:Player){
-  const club=p.professional?.contract?.club??(p.teamId>=0?p.teamId%10:undefined);
+  const club=p.professional?.contract?.club??(p.teamId>=0?teamClub(p.teamId):undefined);
   if(club===undefined)return false;
   const usage=p.professional?.assessmentUsage;
   const farmSeason=usage?.year===s.calendar.seasonYear&&usage.activeDays>0
-    ?usage.activeDays-(usage.firstDays??0)>usage.activeDays/2:p.teamId>=10;
+    ?usage.activeDays-(usage.firstDays??0)>usage.activeDays/2:isLowerTeam(p.teamId);
   if(!farmSeason)return false;
   const farm=s.calendar.events.filter(g=>g.competitionId==="pro-second"&&g.date.startsWith(`${s.calendar.seasonYear}-`)
-    &&[g.homeTeamId,g.awayTeamId].includes(club+10)&&["completed","forfeit"].includes(g.status));
+    &&[g.homeTeamId,g.awayTeamId].includes(secondTeamOf(club))&&["completed","forfeit"].includes(g.status));
   const completed=farm.filter(g=>g.status==="completed").length;
   const first=p.seasonByLevel?.first;
   const firstGames=Math.max(first?.games?.batting??0,first?.games?.pitching??0);

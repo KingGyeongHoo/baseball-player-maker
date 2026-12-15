@@ -5,6 +5,7 @@ import {proSquad} from "./pro-squads";
 import {rosterGrade} from "../roster-grades";
 import {releasePlayer} from "./pro-market";
 import type {GameState} from "./types";
+import {isLowerTeam,teamClub,inClub,isReserveTeam} from "./team-ids";
 
 // Explicit, opt-in repair for an exported career. It never reruns old games,
 // invents performance, refunds earned pay or changes the source state.
@@ -16,13 +17,13 @@ export function repairFarmShortageRetirement(input:GameState):GameState{
     throw new Error("구단 경기 부족으로 인한 마지막 신고 재도전 방출을 확인할 수 없습니다.");
   const club=refused.club,season=p.career.find(r=>r.year===year&&r.careerMode==="pro");
   const salary=pro.salaries.filter(r=>r.year===year&&r.club===club).at(-1)?.salary??row.salary;
-  if(!salary||!season||season.schoolId===undefined||season.schoolId<10||season.schoolId%10!==club)
+  if(!salary||!season||season.schoolId===undefined||!isLowerTeam(season.schoolId)||teamClub(season.schoolId)!==club)
     throw new Error("당시 소속·연봉 원본 기록이 없어 복구하지 않았습니다.");
   p.teamId=season.schoolId;pro.contract=contractFor(club,year,salary,1,"released");pro.employment="active";
   if(!clubGamesShortage(s,p))throw new Error("실제 몰수 일정으로 확인되는 구단 경기 부족 시즌이 아닙니다.");
-  const members=()=>s.players.filter(q=>q.teamId>=0&&q.teamId%10===club&&q.professional?.employment==="active");
-  while(members().length>75||members().filter(q=>q.teamId>=10).length>45){
-    const excess=members().filter(q=>q.id!==p.id&&q.teamId>=20&&q.professional!.contract&&q.professional!.contract!.endYear<=year)
+  const members=()=>s.players.filter(q=>inClub(q.teamId,club)&&q.professional?.employment==="active");
+  while(members().length>75||members().filter(q=>isLowerTeam(q.teamId)).length>45){
+    const excess=members().filter(q=>q.id!==p.id&&isReserveTeam(q.teamId)&&q.professional!.contract&&q.professional!.contract!.endYear<=year)
       .sort((a,b)=>roleScore(a)-roleScore(b)||a.id.localeCompare(b.id))[0];
     if(!excess)throw new Error("복구 선수의 자리를 확보할 만료 계약이 없습니다. 원본은 변경하지 않았습니다.");
     releasePlayer(s,excess,"복구 선수 재등록을 위한 하위 군 만료 계약 정리",year+1);

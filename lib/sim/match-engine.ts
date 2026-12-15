@@ -24,6 +24,7 @@ import {farmPlayoffRoster,isFarmPostseason} from './pro-farm-postseason';
 import {stolenBaseAttempt} from './base-stealing';
 import {openFinalGameEvent} from './final-game-event';
 import {teamPostseasonCondition,withPostseasonCondition} from './postseason-condition';
+import {isFirstTeam,teamClub} from './team-ids';
 
 // Every cursor and runner is serializable: returning at a choice never replays
 // an inning, consumes a match draw early, or commits a partial game twice.
@@ -89,7 +90,7 @@ export function simulateGame(s: GameState, game: Game, rosters: Player[][]): boo
   const bullpenPlans=m.sides.map((side,index)=>proBullpenPlan(rosters[index].filter(p=>isPitcher(pitchingRole(p))).map(p=>{
     const original=pregame.get(p.id);return original?{...p,fatigue:original.fatigue,lastPitched:original.lastPitched}:p;
   }),s.seed,game.date,index,recentTeamGames[index],new Set(side.pitchers),new Set(game.evaluationPlayers??[]),
-    pro?(gameTeams[index]<10?s.proWorld?.clubs[gameTeams[index]]?.closerId??null:null):undefined));
+    pro?(isFirstTeam(gameTeams[index])?s.proWorld?.clubs[gameTeams[index]]?.closerId??null:null):undefined));
   // 선발 순번별 교체 기준(에이스는 길게, 5선발은 짧게)
   const starterLeash=m.sides.map(side=>proRotationLeash(pro?proRotationSlot(side.pitchers.map(player),side.starter,game.date):1));
   const line = (p: Player) => game.boxScore[p.id] ??= emptyRecord();
@@ -300,13 +301,13 @@ export function simulateGame(s: GameState, game: Game, rosters: Player[][]): boo
     if(s.careerMode==="pro") {
       p.seasonByLevel ??= {first:emptyRecord(),second:emptyRecord()};
       if(farmPostseason){p.seasonFarmPostseason??=emptyRecord();mergeRecord(p.seasonFarmPostseason,record);}else if(postseason){p.seasonPostseason??=emptyRecord();mergeRecord(p.seasonPostseason,record);}else mergeRecord(p.seasonByLevel[game.competitionId==="pro-first"?"first":"second"],record);
-      const club=String(p.teamId%10);p.seasonByClub??={};p.seasonByClub[club]??={first:emptyRecord(),second:emptyRecord(),postseason:emptyRecord()};const clubRecords=p.seasonByClub[club];if(farmPostseason)clubRecords.farmPostseason??=emptyRecord();mergeRecord(clubRecords[farmPostseason?'farmPostseason':postseason?"postseason":game.competitionId==="pro-first"?"first":"second"]!,record);
+      const club=String(teamClub(p.teamId));p.seasonByClub??={};p.seasonByClub[club]??={first:emptyRecord(),second:emptyRecord(),postseason:emptyRecord()};const clubRecords=p.seasonByClub[club];if(farmPostseason)clubRecords.farmPostseason??=emptyRecord();mergeRecord(clubRecords[farmPostseason?'farmPostseason':postseason?"postseason":game.competitionId==="pro-first"?"first":"second"]!,record);
       if(p.professional&&(record.batting.PA||record.pitching.BF||record.pitching.outs)){
         p.professional.lastAppearance=game.date;
         if(game.evaluationPlayers?.includes(p.id)){p.professional.lastEvaluation=game.date;delete p.professional.requestedEvaluationUntil;}
         if(game.competitionId==="pro-first"){
           const first=p.professional.firsts,debuts=!first.debut;
-          if(debuts){first.debut=game.date;first.debutClub=p.teamId%10;}
+          if(debuts){first.debut=game.date;first.debutClub=teamClub(p.teamId);}
           if(game.lineup.some(side=>side.slice(0,10).includes(id)))first.start??=game.date;
           if(debuts&&id===s.playerId){
             const b=record.batting,pitch=record.pitching,pitching=isPitcher(p.primaryRole);

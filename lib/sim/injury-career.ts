@@ -2,6 +2,7 @@ import {archiveProfessionalSeason,recordSeasonRetiree,retireProfessional,registe
 import {proNews} from './pro-world';
 import {archiveCareerSeason} from './pro-career';
 import type {GameState} from './types';
+import {teamClub} from './team-ids';
 export function settleInjuryRetirements(s:GameState){
   for(const p of s.players){
     const retirement=p.injuryRetirement;if(!retirement||retirement.handled)continue;
@@ -18,7 +19,7 @@ export function settleInjuryRetirements(s:GameState){
       if(p.id===s.playerId)retireProfessional(s,retirement.reason);
       else {
         archiveProfessionalSeason(s,p);const eligibility=registerRetirementFarewell(s,p);registerRetiredNumber(s,p,eligibility);recordSeasonRetiree(s,p,retirement.reason);
-        p.professional.movements.push({date:s.date,from:p.teamId<0?null:p.teamId%10,to:null,kind:'은퇴',reason:retirement.reason});
+        p.professional.movements.push({date:s.date,from:p.teamId<0?null:teamClub(p.teamId),to:null,kind:'은퇴',reason:retirement.reason});
         p.professional.employment='retired';p.professional.contract=null;p.teamId=-1;
         proNews(s,`${p.name} · 부상으로 은퇴 · ${retirement.reason}`,`injury-retired:${p.id}`);
       }

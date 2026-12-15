@@ -2,6 +2,7 @@ import {addDays,getPlayer} from './engine';
 import {careerLeagueTable} from './pro-calendar';
 import {nextFarmDate} from './pro-farm-schedule';
 import {farmGameRoster,proGameTeam} from './pro-farm-roster';
+import {isLowerTeam} from './team-ids';
 import {proNews,proNotice} from './pro-world';
 import {settleSeriesMvp} from './pro-series-awards';
 import type {GameState,Game} from './types';
@@ -54,7 +55,7 @@ export function reviewFarmPostseason(s:GameState){
     const opening=farmPostseasonOpeningDate(w.year,addDays(s.date,1));
     series(s,'semi-a','semi',[seeds[0],seeds[3]],opening);series(s,'semi-b','semi',[seeds[1],seeds[2]],opening);
     proNews(s,`2군 정규시즌 종료 · 상위 4팀 포스트시즌 ${opening} 개막 · 준결승 3전 2선승 / 결승 5전 3선승`);
-    if(getPlayer(s).teamId>=10){const notice=farmRegularFinishNotice(s);proNotice(s,`farm-postseason:${w.year}`,notice.title,notice.message);}
+    if(isLowerTeam(getPlayer(s).teamId)){const notice=farmRegularFinishNotice(s);proNotice(s,`farm-postseason:${w.year}`,notice.title,notice.message);}
   }
   const post=w.farmPostseason;
   for(const row of post.series){
@@ -72,7 +73,7 @@ export function reviewFarmPostseason(s:GameState){
   }
   const final=post.series.find(r=>r.stage==='final');if(final?.winner!==undefined&&post.champion===undefined){
     post.champion=final.winner;proNews(s,`${s.teams[final.winner]?.name??'2군'} · 2군 포스트시즌 우승`);
-    if(getPlayer(s).teamId>=10&&post.seeds.includes(proGameTeam(getPlayer(s))))proNotice(s,`farm-finish:${w.year}`,'2군 포스트시즌 종료',`${s.teams[final.winner]?.name??'2군'}이 우승했습니다. 2군 포스트시즌 기록은 정규시즌과 별도로 보관합니다.`);
+    if(isLowerTeam(getPlayer(s).teamId)&&post.seeds.includes(proGameTeam(getPlayer(s))))proNotice(s,`farm-finish:${w.year}`,'2군 포스트시즌 종료',`${s.teams[final.winner]?.name??'2군'}이 우승했습니다. 2군 포스트시즌 기록은 정규시즌과 별도로 보관합니다.`);
   }
 }
 export function farmPlayoffRoster(s:GameState,game:Game){

@@ -1,4 +1,5 @@
 import {careerHonors,lifetimeRecords,isNationalSelection,nationalHonorTitles,type CareerHonor} from "./career-summary";
+import {teamClub} from "./sim/team-ids";
 import {getPlayer} from "./sim/engine";
 import {clubName} from "./sim/pro-world";
 import {allstarDates} from "./sim/pro-allstar-calendar";
@@ -29,7 +30,7 @@ export function careerHonorCollections(state:GameState,untilDate=state.date){
     const movement=season.endDate?movements.findLast(row=>row.date<=season.endDate!):undefined;
     const archived=player.career.find(row=>row.careerMode==='pro'&&row.year===season.year);
     const clubs=new Set(pro.service.filter(row=>row.from<=season.year&&row.to>=season.year).map(row=>row.club));
-    const club=movement?movement.to:archived?.schoolId!==undefined?(archived.schoolId<0?null:archived.schoolId%10):clubs.size===1?[...clubs][0]:undefined;
+    const club=movement?movement.to:archived?.schoolId!==undefined?(archived.schoolId<0?null:teamClub(archived.schoolId)):clubs.size===1?[...clubs][0]:undefined;
     if(club===season.champion)championships.push({year:season.year,title:'한국시리즈 우승',detail:clubName(state,club)});
   }
   return {honors,visible,allstars,youthNationals,nationals,mvps,

@@ -35,6 +35,7 @@ import {allstarGameOn,finishAllstarDay,playAllstarDay,prepareAllstarDay} from ".
 import {ensureSpringSchedule} from './pro-spring';
 import {tryScheduledNational} from "./national-teams";
 import {tryWbcInvitation} from "./pro-wbc";
+import {isFirstTeam,isSecondTeam,teamClub} from "./team-ids";
 
 export function refreshWeekReport(s: GameState) {
   const progress = s.weekProgress;
@@ -115,7 +116,7 @@ export function advanceWeekInPlace(s: GameState, policy: Policy, stance: Stance)
       prepareCompetitions(s.calendar, date, s.seed);
       const games = s.calendar.events.filter(g => g.date === date && g.status === "scheduled");
       const playingTeams = new Set(games.flatMap(g => [g.homeTeamId, g.awayTeamId]));
-      for (const p of s.players) if (p.id !== s.playerId) npcPolicy(p, date, playingTeams.has(s.careerMode==="pro"?proGameTeam(p):p.teamId)||games.some(g=>g.exhibition==='spring'&&p.teamId>=0&&[g.homeTeamId,g.awayTeamId].includes(p.teamId%10)));
+      for (const p of s.players) if (p.id !== s.playerId) npcPolicy(p, date, playingTeams.has(s.careerMode==="pro"?proGameTeam(p):p.teamId)||games.some(g=>g.exhibition==='spring'&&p.teamId>=0&&[g.homeTeamId,g.awayTeamId].includes(teamClub(p.teamId))));
       progress.day = { phase: "beforeGames", fatigue: { date, start: player.fatigue, training: 0, game: 0, recovered: 0, peak: player.fatigue, end: player.fatigue, events: 0 },
         recovery: [], active: [], appearances: [], gameIds: games.map(g => g.id), gameIndex: 0, playerIndex: 0 };
       if (joinPendingTransfer(s)) {
@@ -178,7 +179,7 @@ export function advanceWeekInPlace(s: GameState, policy: Policy, stance: Stance)
         const home = s.teams[game.homeTeamId], away = s.teams[game.awayTeamId];
         const outcome = game.status === "forfeit" ? game.forfeitTeamId === home.id ? -1 : 1 : Math.sign(game.score[0] - game.score[1]);
         if(!game.exhibition&&!game.competitionId.startsWith("pro-farm-playoffs-")&&!game.competitionId.startsWith("pro-playoffs-")&&!game.tiebreaker){if (outcome > 0) { home.wins++; away.losses++; } else if (outcome < 0) { home.losses++; away.wins++; } else { home.draws++; away.draws++; }}
-        if ([game.homeTeamId, game.awayTeamId].includes(game.exhibition==='spring'?player.teamId%10:proGameTeam(player))) report.games.push(game.id);
+        if ([game.homeTeamId, game.awayTeamId].includes(game.exhibition==='spring'?teamClub(player.teamId):proGameTeam(player))) report.games.push(game.id);
         day.gameIndex++;
       }
       finishCompetitionDay(s.calendar, date);
@@ -243,7 +244,7 @@ export function advanceWeekInPlace(s: GameState, policy: Policy, stance: Stance)
     settleInjuryRetirements(s);
     if(player.injuryRetirement?.handled){s.phase='ended';break;}
     if (s.careerMode === "pro" && s.postSchool?.pro) {
-      if(player.teamId>=0&&player.teamId<10)s.postSchool.pro.firstTeamWeeks+=1/7;else if(player.teamId>=10&&player.teamId<20)s.postSchool.pro.secondTeamWeeks+=1/7;
+      if(isFirstTeam(player.teamId))s.postSchool.pro.firstTeamWeeks+=1/7;else if(isSecondTeam(player.teamId))s.postSchool.pro.secondTeamWeeks+=1/7;
       recordProfessionalDay(s);recordProTwoWayDay(s);
     }
     recordEvaluationDay(s);capturePlayerEvaluations(s);

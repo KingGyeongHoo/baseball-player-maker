@@ -1,4 +1,5 @@
 import {proGameTeam,farmGameRoster} from "./pro-farm-roster";
+import {isFirstTeam,isLowerTeam,sameClub} from "./team-ids";
 import {proSquad} from "./pro-squads";
 import {addDays,available,getPlayer,isPitcher,ovr,params,random,roleFor,roleScore,ticketsUsed} from "./engine";
 import {professionalLineup} from "./pro-world";
@@ -27,7 +28,7 @@ export function proGeneralCandidates(s:GameState,date=s.date){
   const training=healthy&&s.calendar.trainingDays.includes(date)&&ticketsUsed(p.trainingPolicy)>0;
   const pitching=isPitcher(p.primaryRole),batting=(!pitching||!!p.twoWay)&&["contact","power","speed","defense"].some(key=>p.trainingPolicy.tickets[key as "contact"]>0),throwing=(pitching||!!p.twoWay)&&["velocity","control","movement"].some(key=>p.trainingPolicy.tickets[key as "velocity"]>0);
   const evidence=recentProEvidence(s,p,date),stats=evidence.records,ownGames=s.calendar.events.filter(g=>g.date===date&&[g.homeTeamId,g.awayTeamId].includes(proGameTeam(p)));
-  const teammate=s.players.filter(q=>q.id!==p.id&&active(q)&&q.teamId%10===p.teamId%10).sort((a,b)=>a.id.localeCompare(b.id))[0];
+  const teammate=s.players.filter(q=>q.id!==p.id&&active(q)&&sameClub(q.teamId,p.teamId)).sort((a,b)=>a.id.localeCompare(b.id))[0];
   const recent=ledger.history.filter(row=>row.channel==="general").slice(-3);
   const add=(id:string,extra:Partial<ProEventContext>={})=>{if(recent.some(row=>equivalentProId(row,id))||!proIdFree(s,id,"general",date)||onceIds.has(id)&&!once(s,id))return;const definition=proFocuses().get(id),focus=definition?.pitchingFocus||definition?.battingFocus?undefined:definition?.focus;for(const field of eventFieldsFor(p,focus,extra.field??definition?.rule?.field))pool.push({id,context:context(s,id,date,{...extra,field})});};
   if(injured){const injuryKey=`${p.id}:${p.injury!.startDate}`;if(p.injury!.unavailableUntil<=addDays(date,7)&&!ledger.history.some(row=>row.injuryKey===injuryKey))add("PE18",{injuryKey});return pool;}
@@ -41,7 +42,7 @@ export function proGeneralCandidates(s:GameState,date=s.date){
   }
   if(training){
     if(batting)add("PE01",{field:"batting"});if(throwing)add("PE02",{field:"pitching"});
-    const season=p.seasonByLevel?.[p.teamId<10?"first":"second"];
+    const season=p.seasonByLevel?.[isFirstTeam(p.teamId)?"first":"second"];
     for(const field of eventFieldsFor(p))if(field==='pitching'?(season?.pitching.BF??0)>=30:(season?.batting.PA??0)>=20)add("PE03",{field});
     if(batting&&p.fatigue<50)add("PE04",{field:"batting"});if(throwing)add("PE05",{field:"pitching"});
     if(p.trainingPolicy.tickets.defense>0&&p.eligiblePositions.some(pos=>!["SP","RP","CP","DH"].includes(pos)))add("PE06",{field:"batting"});
@@ -53,7 +54,7 @@ export function proGeneralCandidates(s:GameState,date=s.date){
       if(sample&&p.recentZ>=.3&&p.fatigue>=40&&p.fatigue<80)add("PE16",{field});
       if(s.proWorld?.stage==="regular"&&sample&&p.recentZ<=-.3){add("PE17",{field});const index=pool.findIndex(c=>c.id==="PE03"&&c.context.field===field);if(index>=0)pool.splice(index,1);}
     }
-    if((p.age??19)>=33){if(p.fatigue<60)add("PE28");const rookie=s.players.filter(q=>q.id!==p.id&&active(q)&&q.teamId%10===p.teamId%10&&s.calendar.seasonYear-q.professional!.rookieYear<=1&&isPitcher(q.primaryRole)===pitching).sort((a,b)=>a.id.localeCompare(b.id))[0];if(rookie)add("PE30",{partnerId:rookie.id});}
+    if((p.age??19)>=33){if(p.fatigue<60)add("PE28");const rookie=s.players.filter(q=>q.id!==p.id&&active(q)&&sameClub(q.teamId,p.teamId)&&s.calendar.seasonYear-q.professional!.rookieYear<=1&&isPitcher(q.primaryRole)===pitching).sort((a,b)=>a.id.localeCompare(b.id))[0];if(rookie)add("PE30",{partnerId:rookie.id});}
   }
   const requestFree=(!pro.requestAfter||date>=pro.requestAfter)&&!pro.roleTrial&&!p.roleOffer&&(!pro.twoWayReview?.nextProposalDate||!p.twoWay);
   if(healthy&&requestFree&&!p.twoWay){
@@ -63,15 +64,15 @@ export function proGeneralCandidates(s:GameState,date=s.date){
     let veteranRole=false;
     if(!pitchingTarget&&(p.age??19)>=33&&regular&&["camp","regular"].includes(stage??"")){
       const target:Position|undefined=p.position==="SP"?"RP":undefined;
-      const sparse=stage==="regular"?evidence.tracked&&evidence.teamGames>=5&&(pitching?stats.pitching.BF<=10:stats.batting.PA<=8):s.players.some(q=>q.id!==p.id&&active(q)&&q.teamId%10===p.teamId%10&&q.primaryRole===p.primaryRole&&roleScore(q)>roleScore(p));
+      const sparse=stage==="regular"?evidence.tracked&&evidence.teamGames>=5&&(pitching?stats.pitching.BF<=10:stats.batting.PA<=8):s.players.some(q=>q.id!==p.id&&active(q)&&sameClub(q.teamId,p.teamId)&&q.primaryRole===p.primaryRole&&roleScore(q)>roleScore(p));
       if(target&&sparse&&ovr(p,pitching)>=45&&roleScore(p,roleFor(target),target)>=45){veteranRole=true;add("PE29",{target});}
     }
     if(!veteranRole){
       if(stage==="camp"&&!pitching&&ovr(p,false)>=45){const target=proFieldTarget(s,p);if(target)add("PE09",{target});}
-      if(regular&&p.teamId<10&&!pitching&&evidence.tracked&&stats.batting.PA<=8&&evidence.teamGames>=5&&ovr(p,false)>=45)add("PE11",{field:"batting"});
+      if(regular&&isFirstTeam(p.teamId)&&!pitching&&evidence.tracked&&stats.batting.PA<=8&&evidence.teamGames>=5&&ovr(p,false)>=45)add("PE11",{field:"batting"});
     }
   }
-  if(s.proWorld?.stage==='regular'&&ownGames.some(g=>g.competitionId==='pro-second'&&g.status==='scheduled')&&healthy&&p.teamId>=10&&(!pro.requestAfter||date>=pro.requestAfter)&&(!pro.requestedEvaluationUntil||date>pro.requestedEvaluationUntil)&&evidence.tracked&&!stats.batting.PA&&!stats.pitching.BF&&ledger.history.filter(row=>row.season===s.calendar.seasonYear&&equivalentProId(row,"PE12")).length<2)add("PE12");
+  if(s.proWorld?.stage==='regular'&&ownGames.some(g=>g.competitionId==='pro-second'&&g.status==='scheduled')&&healthy&&isLowerTeam(p.teamId)&&(!pro.requestAfter||date>=pro.requestAfter)&&(!pro.requestedEvaluationUntil||date>pro.requestedEvaluationUntil)&&evidence.tracked&&!stats.batting.PA&&!stats.pitching.BF&&ledger.history.filter(row=>row.season===s.calendar.seasonYear&&equivalentProId(row,"PE12")).length<2)add("PE12");
   return pool;
 }
 export function planProEventWeek(s:GameState){
@@ -97,7 +98,7 @@ function majorSeen(s:GameState,id:string,seriesId?:string){const ledger=ensurePr
 function preparationOptions(s:GameState,game:Game,sides:{field:string[];starter:string}[]){
   const p=getPlayer(s),options:{id:string;context:ProEventContext}[]=[];if(!active(p)||!available(p,s.date)||![game.homeTeamId,game.awayTeamId].includes(proGameTeam(p)))return options;
   const side=game.homeTeamId===proGameTeam(p)?0:1,playing=sides[side].field.includes(p.id)||sides[side].starter===p.id;
-  if(p.teamId<10&&p.proContract?.status!=="developmental"&&playing&&!debuted(s)&&!majorSeen(s,"PE13"))options.push({id:"PE13",context:context(s,"PE13",s.date,{channel:"major",gameId:game.id,field:sides[side].starter===p.id?"pitching":"batting"})});
+  if(isFirstTeam(p.teamId)&&p.proContract?.status!=="developmental"&&playing&&!debuted(s)&&!majorSeen(s,"PE13"))options.push({id:"PE13",context:context(s,"PE13",s.date,{channel:"major",gameId:game.id,field:sides[side].starter===p.id?"pitching":"batting"})});
   const series=s.proWorld?.postseason?.series.find(row=>game.competitionId===`pro-playoffs-${row.id}`);
   if(series&&series.rosters[String(p.teamId)]?.includes(p.id)){
     const slot=series.clubs.indexOf(p.teamId),extra={channel:"major" as const,seriesId:series.id,gameId:game.id};
@@ -120,7 +121,7 @@ export function openProMatchEvent(s:GameState,scene:EventScene,batter:Player,pit
   const cursor=s.matchProgress;if(!cursor||!cursor.ready||cursor.gameId!==scene.gameId||cursor.inning!==scene.inning||cursor.battingSide!==scene.battingSide||cursor.pitchers[1-scene.battingSide]!==pitcher.id||cursor.sides[scene.battingSide].order[cursor.battingIndex[scene.battingSide]%9]!==batter.id)return false;
   if(!active(p)||!available(p,s.date))return false;
   if(scene.batting?batter.id!==p.id:pitcher.id!==p.id)return false;
-  if(p.teamId<10&&p.proContract?.status!=="developmental"&&!debuted(s)&&!majorSeen(s,"PE13")&&proDayFree(s)){
+  if(isFirstTeam(p.teamId)&&p.proContract?.status!=="developmental"&&!debuted(s)&&!majorSeen(s,"PE13")&&proDayFree(s)){
     s.careerEvent=createProEvent(s,"PE13",context(s,"PE13",s.date,{channel:"major",gameId:scene.gameId,field:scene.batting?"batting":"pitching"}));s.careerEvent.scene=scene;recordProChoice(s,s.careerEvent);return true;
   }
   if(ledger.attemptedGames.includes(scene.gameId)||!proChannelFree(s,"game"))return false;
