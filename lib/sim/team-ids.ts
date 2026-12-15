@@ -42,3 +42,16 @@ export const developmentalTeamOf=(club:number)=>clubTeam(club,3);
 export const sameClub=(a:number,b:number)=>a>=0&&b>=0&&teamClub(a)===teamClub(b);
 /** 선수 팀 번호가 해당 구단 소속인가 */
 export const inClub=(id:number,club:number)=>id>=0&&teamClub(id)===club;
+
+// 2군 전용 구단. 포항 웨일즈(2군 110·잔류군 210·육성 310), 문경 피닉스(상무, 2군 111만).
+export const POHANG_CLUB=10;
+export const MUNGYEONG_CLUB=11;
+export const farmOnlyClubs=[POHANG_CLUB,MUNGYEONG_CLUB];
+export const isFarmOnlyClub=(club:number)=>club>=regularClubCount;
+/** 2군 리그(12팀) 참가 구단 */
+export const farmLeagueClubs=Array.from({length:regularClubCount+farmOnlyClubs.length},(_,i)=>i);
+export type FarmDivision='north'|'south';
+const northClubs=new Set([0,1,2,3,5,MUNGYEONG_CLUB]);
+/** 2군 지구. 북부: 서울 베어스·서울 트윈스·고양·인천·대전·문경 / 남부: 수원·광주·대구·창원·부산·포항 */
+export const farmDivision=(club:number):FarmDivision=>northClubs.has(club)?'north':'south';
+export const farmDivisionNames:Record<FarmDivision,string>={north:'북부리그',south:'남부리그'};

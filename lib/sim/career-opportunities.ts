@@ -5,6 +5,7 @@ import type { CareerEvent, CareerEventBranch, CareerEventOutcome, GameState, Pla
 
 import {assertPositionEligible,canPlayPosition} from './position-eligibility';
 import {meetsTwoWayRatio} from './two-way-qualification';
+import {teamById} from "./club-names";
 export const opportunityState = (s: GameState) => s.careerOpportunities ??= {
   rng: hash(`${s.seed}:career-opportunities`), qualifiedWeeks: 0, twoWayOfferedGrades: [], transferRollYears: [], transferOffered: false,
 };
@@ -88,7 +89,7 @@ export function applyOpportunityChoice(s: GameState, branch: CareerEventBranch):
     if (!offer) throw new Error("전학 제안 학교를 찾을 수 없습니다.");
     const effectiveDate = `${s.calendar.seasonYear + 1}-01-01`;
     opportunityState(s).pendingTransfer = { offerId: event.id, fromTeamId: p.teamId, toTeamId: offer.teamId, effectiveDate, kind: offer.kind };
-    return { transfer: { from: s.teams[p.teamId].name, to: offer.name, effectiveDate, status: "scheduled" } };
+    return { transfer: { from: teamById(s,p.teamId)!.name, to: offer.name, effectiveDate, status: "scheduled" } };
   }
   return {};
 }
@@ -99,7 +100,7 @@ export function joinPendingTransfer(s: GameState) {
   const ledger = opportunityState(s), transfer = ledger.pendingTransfer;
   if (!transfer || s.date < transfer.effectiveDate) return false;
   const p = getPlayer(s), oldFatigue = p.fatigue, oldReputation = p.reputation ?? reputationScore(p) ?? 0;
-  const from = s.teams[transfer.fromTeamId].name, to = s.teams[transfer.toTeamId].name;
+  const from = teamById(s,transfer.fromTeamId)!.name, to = teamById(s,transfer.toTeamId)!.name;
   for (const season of p.career) { season.schoolId ??= transfer.fromTeamId; season.schoolName ??= from; }
   p.teamId = transfer.toTeamId;
   p.transferAdaptation = { schoolId: p.teamId, weeksRemaining: 2 };

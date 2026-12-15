@@ -6,9 +6,10 @@ export function compareLeagueRecords(a:RecordStanding,b:RecordStanding){
   const ad=a.wins+a.losses,bd=b.wins+b.losses;
   return b.wins*(ad||1)-a.wins*(bd||1)||b.wins-a.wins;
 }
-export function leagueStandings(calendar:Calendar,id:string,group?:number):LeagueStanding[]{
+// group: 학교 리그 조 번호(팀 번호 ÷ 10) 또는 팀 번호 목록(프로 2군 지구)
+export function leagueStandings(calendar:Calendar,id:string,group?:number|number[]):LeagueStanding[]{
   const competition=calendar.competitions.find(c=>c.id===id);
-  const rows=new Map((competition?.participantTeamIds??[]).filter(t=>group===undefined||Math.floor(t/10)===group).map(teamId=>[teamId,{teamId,wins:0,losses:0,draws:0,difference:0,played:0,percentage:0,gamesBehind:0,rank:0,tiePending:false}]));
+  const rows=new Map((competition?.participantTeamIds??[]).filter(t=>group===undefined||(Array.isArray(group)?group.includes(t):Math.floor(t/10)===group)).map(teamId=>[teamId,{teamId,wins:0,losses:0,draws:0,difference:0,played:0,percentage:0,gamesBehind:0,rank:0,tiePending:false}]));
   for(const game of calendar.events){
     if(game.competitionId!==id||game.tiebreaker||!["completed","forfeit"].includes(game.status))continue;
     for(const teamId of [game.homeTeamId,game.awayTeamId]){const row=rows.get(teamId);if(!row)continue;
@@ -24,6 +25,11 @@ export function leagueStandings(calendar:Calendar,id:string,group?:number):Leagu
     row.tiePending=id!=="pro-second"&&table.some(other=>other!==row&&compareLeagueRecords(row,other)===0&&resolved(row.teamId,other.teamId)===0);
     row.rank=id!=="pro-second"&&i&&compareLeagueRecords(table[i-1],row)===0&&!resolved(table[i-1].teamId,row.teamId)?table[i-1].rank:i+1;
   });return table;
+}
+/** 지구별 순위(2군 북부·남부). 지구가 없는 리그는 전체 순위 하나 */
+export function divisionStandings(calendar:Calendar,id:string){
+  const competition=calendar.competitions.find(c=>c.id===id);
+  return competition?.divisions?.length?competition.divisions.map(d=>({id:d.id,name:d.name,standings:leagueStandings(calendar,id,d.teamIds)})):[{id:undefined,name:'',standings:leagueStandings(calendar,id)}];
 }
 const add=(date:string,n:number)=>new Date(Date.parse(date)+n*86400000).toISOString().slice(0,10);
 function schedule(calendar:Calendar,competition:Competition,tie:LeagueTiebreak,date:string){

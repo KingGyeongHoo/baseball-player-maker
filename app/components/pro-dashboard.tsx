@@ -11,12 +11,13 @@ import PostseasonView from "./postseason-view";
 import {farmPostseasonActive} from '../../lib/sim/pro-farm-postseason';
 import {squadLabel} from "../../lib/sim/pro-squads";
 import {allstarDates} from "../../lib/sim/pro-allstar-calendar";
+import {teamById} from "../../lib/sim/club-names";
 
 function ProWeekSchedule({state}:{state:GameState}) {
   const player=getPlayer(state);
   return <div className="week-schedule">{Array.from({length:7},(_,i)=>{
     const date=addDays(state.date,i),game=state.calendar.events.find(g=>g.date===date&&[g.homeTeamId,g.awayTeamId].includes(g.exhibition==='spring'?teamClub(player.teamId):proGameTeam(player))&&!nationalAway(state,player,date));
-    const opponent=game?state.teams[game.homeTeamId===(game.exhibition==='spring'?teamClub(player.teamId):proGameTeam(player))?game.awayTeamId:game.homeTeamId]:undefined;
+    const opponent=game?teamById(state,game.homeTeamId===(game.exhibition==='spring'?teamClub(player.teamId):proGameTeam(player))?game.awayTeamId:game.homeTeamId):undefined;
     const allstar=state.careerMode==="pro"?allstarDates(state.calendar.seasonYear):undefined;
     const selected=player.professional?.allstarHistory?.find(row=>row.year===state.calendar.seasonYear&&!row.withdrawn);
     const allstarLabel=allstar&&(date===allstar.second||date===allstar.first)?`${date===allstar.first?"":"2군 "}올스타${selected&&allstar[selected.level]===date?" · 출전":""}`:allstar&&date>=allstar.restStart&&date<=allstar.restEnd?"올스타 휴식기":null;
@@ -40,7 +41,7 @@ export default function ProDashboard({state,onTab,onTraining,trainingDisabled,re
   const stages={camp:"스프링캠프",regular:"정규 시즌",postseason:"포스트시즌",summary:"시즌 결산",offseason:world?.stove?.closed?"1월 계약 마무리":"스토브리그",retired:"은퇴"};
   return <div className="pro-career-dashboard"><CareerDashboard state={state}
     onTab={tab=>onTab(tab==="games"?"league":tab)} onTraining={onTraining} trainingDisabled={trainingDisabled}
-    profileMeta={<>{state.teams[p.teamId]?.name??"무소속"} · {p.age??19}세{year?` · 프로 ${year}년차`:""}</>}
+    profileMeta={<>{teamById(state,p.teamId)?.name??"무소속"} · {p.age??19}세{year?` · 프로 ${year}년차`:""}</>}
     profileBadge={<span className={`pro-registration-badge ${registration==="1군"?"first":""}`}>{registration}{p.proContract?.status==="developmental"?" · 신고":""}</span>}
     teamActionLabel="선수·로스터 ↗" scheduleActionLabel="리그 순위 ↗" records={records} schedule={<ProWeekSchedule state={state}/>} abilities={<PlayerAbilities player={p} detailsOnly/>}
     summary={<><PostseasonView state={state} initialLevel={isLowerTeam(p.teamId)?"second":"first"}/> {world&&<div className="pro-dashboard-summary" aria-label="프로 목표와 계약 요약">

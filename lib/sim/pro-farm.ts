@@ -9,7 +9,11 @@ import { syncJerseyNumbers } from "../jersey-numbers";
 import type { GameState, Player, Position } from "./types";
 import {injuryRiskAssessment} from './injury-system';
 import {cachedScore} from './score-cache';
-import {inClub,isLowerTeam,isReserveTeam,isSecondTeam,isThirdTeam,regularClubCount,secondTeamOf,thirdTeamOf} from './team-ids';
+import {MUNGYEONG_CLUB,inClub,isLowerTeam,isReserveTeam,isSecondTeam,isThirdTeam,regularClubCount,secondTeamOf,thirdTeamOf,POHANG_CLUB} from './team-ids';
+import {farmLeagueActive} from './farm-clubs';
+
+// 2군 선수단을 스스로 보강하는 구단: 1군 구단 10개 + 포항(리그 확대 후). 문경(상무)은 선발 절차로만 채운다.
+export const farmRosterClubs=(s:GameState)=>[...Array.from({length:regularClubCount},(_,i)=>i),...(farmLeagueActive(s)?[POHANG_CLUB]:[])];
 
 // A real five-man rotation and a usable bullpen must exist in BOTH leagues.
 // A 29-man first team alone does not make the farm schedule playable.
@@ -18,7 +22,8 @@ const slots = Object.entries(farmMinimum).flatMap(([pos, n]) => Array<Position>(
 
 // Fill registered second-team vacancies before relying on borrowed farm players.
 // This emergency rule overrides registration cooldowns and first-team promises.
-export function fillSecondTeamVacancies(s:GameState,clubs=Array.from({length:regularClubCount},(_,i)=>i)){
+export function fillSecondTeamVacancies(s:GameState,clubs=farmRosterClubs(s)){
+  clubs=clubs.filter(club=>club!==MUNGYEONG_CLUB);
   if(!s.proWorld||!['camp','regular'].includes(s.proWorld.stage)||s.matchProgress)return false;
   let changed=false;
   const positions=Object.keys(farmMinimum) as Position[];
@@ -63,8 +68,9 @@ export function fillSecondTeamVacancies(s:GameState,clubs=Array.from({length:reg
   return changed;
 }
 
-export function ensurePlayableFarmRosters(s: GameState, clubs = Array.from({length:regularClubCount}, (_, i) => i)) {
+export function ensurePlayableFarmRosters(s: GameState, clubs = farmRosterClubs(s)) {
   if (!s.proWorld || !["camp", "regular"].includes(s.proWorld.stage) || s.matchProgress) return false;
+  clubs=clubs.filter(club=>club!==MUNGYEONG_CLUB);
   let changed = fillSecondTeamVacancies(s,clubs), added = false;
   for (const club of clubs) {
     const lower = () => s.players.filter(p => (isSecondTeam(p.teamId) || isThirdTeam(p.teamId)) && inClub(p.teamId, club) && p.professional?.employment === "active");

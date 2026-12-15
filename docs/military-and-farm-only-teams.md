@@ -106,3 +106,47 @@
 2. 포항 웨일즈를 만든다.
 3. 병역 제도와 문경 피닉스를 만든다.
 4. 기존 세이브는 다음 시즌 개막 때 두 팀을 추가하는 방식으로 이전하고, 시뮬레이션으로 검증한다.
+
+## 6. 구현 메모 (데이터 구조)
+
+### 팀·구단 번호
+- 포항 웨일즈 club 10: 2군 110, 잔류군 210, 육성 310. 문경 피닉스 club 11: 2군 111만 있다.
+- `lib/sim/team-ids.ts`에 `POHANG_CLUB=10`, `MUNGYEONG_CLUB=11`, `farmOnlyClubs`, `farmLeagueClubs`(0~11), `farmDivision(club)`을 둔다.
+  - 북부: 0 서울 베어스, 1 서울 트윈스, 2 고양 히어로즈, 3 인천 랜더스, 5 대전 이글스, 11 문경 피닉스
+  - 남부: 4 수원 위즈, 6 광주 타이거즈, 7 대구 라이온즈, 8 창원 다이노스, 9 부산 자이언츠, 10 포항 웨일즈
+- `s.teams`는 더 이상 "인덱스 = 팀 번호"가 아니다. 팀은 `teamById(s,id)`로 찾는다. 구단 이름은 `clubLabel(s,club)`로 얻는다(`proClubNames[club]`).
+- `proWorld.clubs`는 1군이 있는 10개 구단만 둔다. 1군 운영, FA 경쟁 입찰, 트레이드, 포스트시즌, 마무리 지정이 이 목록을 쓴다.
+- 포항의 예산과 잔여 연봉 부담은 `proWorld.farmClub`에 따로 둔다. 계약은 전용 함수로 맺는다.
+
+### 병역 상태: `Player.military`
+```ts
+military?: {
+  status: 'pending' | 'serving' | 'done' | 'exempt';
+  kind?: 'sangmu' | 'active';       // 복무 형태
+  cohort?: number;                  // 기수
+  enlist?: string; discharge?: string;
+  club?: number;                    // 원소속 구단
+  level?: ProSquad;                 // 입대 전 등록 군
+  exemptReason?: string;
+  application?: { cohort: number; date: string; choice: 'sangmu' | 'active' | 'defer'; result?: 'accepted' | 'rejected' | 'pending' };
+  history?: { cohort: number; kind: 'sangmu' | 'active'; enlist: string; discharge: string; club: number }[];
+}
+```
+
+**상무 복무자**
+- 복무 중 팀 번호는 111이다. 원소속 구단의 계약은 `contract.club`에 그대로 남는다.
+- 원소속 구단의 정원과 연봉에서는 빠진다.
+
+**현역 복무자**
+- 원소속 구단의 잔류군에 등록하고 `available()`을 false로 둔다. 따라서 경기, 등록 심사, 승격에서 제외된다.
+- 훈련 티켓은 본인 분야 항목과 피지컬을 모두 2로 고정한다. 훈련 부상 위험은 ×1.3이다.
+- 입대한 해와 전역한 해에는 MVP, 골든글러브, 올스타, 타이틀 자격이 없다.
+- 그 두 해의 시즌 평가는 누적 평가와 은퇴 예우 누적 WAR에서 뺀다.
+
+**공통**
+- 전역하면 원소속 구단의 2군으로 복귀한다.
+- 복무 중에는 연봉, FA 일수, 계약 기간이 멈춘다. 전역하면 계약 만료 연도를 복무 기간만큼 뒤로 미룬다.
+
+### 일정
+- 2군 117경기는 37개 3연전 블록(같은 지구 25블록, 다른 지구 12블록)과 다른 지구 단일 경기 6라운드로 짠다.
+- 2군 포스트시즌은 북부 1위와 남부 1위의 단판 결승 한 경기다.

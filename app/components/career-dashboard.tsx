@@ -5,11 +5,13 @@ import { competitionName } from "../../lib/sim/calendar";
 import { addDays, dateLabel, getPlayer, isPitcher, ovr, positionLabel } from "../../lib/sim/engine";
 import { teamStrength } from "../../lib/team-strength";
 import { careerLeagueTable } from "../../lib/sim/pro-calendar";
+import { leagueStandings } from "../../lib/sim/league-standings";
 import { proGameTeam } from "../../lib/sim/pro-farm-roster";
 import type { GameState } from "../../lib/sim/types";
 import { isLowerTeam } from "../../lib/sim/team-ids";
 import PlayerEvaluationButton from "./player-evaluation";
 import {PlayerGrade} from "./player-roster";
+import {teamById} from "../../lib/sim/club-names";
 
 type DashboardTab = "roster" | "records" | "games";
 function Section({ title, eyebrow, className, action, children }: { title: ReactNode; eyebrow: string; className: string; action?: ReactNode; children: ReactNode }) {
@@ -21,10 +23,11 @@ export default function CareerDashboard({ state, onTab, onTraining, records, sch
   profileMeta?: ReactNode; profileBadge?: ReactNode; summary?: ReactNode; teamActionLabel?: string; scheduleActionLabel?: string; trainingDisabled?: boolean;
 }) {
   const player = getPlayer(state);
-  const team = state.teams[player.teamId];
+  const team = teamById(state,player.teamId);
   const isPro = state.careerMode === "pro";
   const power = useMemo(() => !isPro && team ? teamStrength(state.players, player.teamId) : undefined, [state.players, player.teamId, team, isPro]);
-  const standings = useMemo(() => isPro ? careerLeagueTable(state.calendar, isLowerTeam(player.teamId) ? "pro-second" : "pro-first") : [], [state.calendar, player.teamId, isPro]);
+  // 12팀 2군 리그는 지구(북부·남부) 순위를 보여준다
+  const standings = useMemo(() => { if (!isPro) return []; const id = isLowerTeam(player.teamId) ? "pro-second" : "pro-first", division = state.calendar.competitions.find(c => c.id === id)?.divisions?.find(d => d.teamIds.includes(proGameTeam(player))); return division ? leagueStandings(state.calendar, id, division.teamIds) : careerLeagueTable(state.calendar, id); }, [state.calendar, player, isPro]);
   const teamStanding = standings.find(row => row.teamId === proGameTeam(player));
   const weekEnd = addDays(state.date, 6);
   const monthLabel = `${state.date.slice(0, 4)}년 ${Number(state.date.slice(5, 7))}월` + (weekEnd.slice(0, 7) === state.date.slice(0, 7) ? "" : `–${weekEnd.slice(0, 4) !== state.date.slice(0, 4) ? `${weekEnd.slice(0, 4)}년 ` : ""}${Number(weekEnd.slice(5, 7))}월`);
@@ -38,7 +41,7 @@ export default function CareerDashboard({ state, onTab, onTraining, records, sch
         <div className="overview-profile-heading"><span className="overview-label">PLAYER PROFILE</span><PlayerEvaluationButton state={state}/></div>
         <div className="overview-identity"><div><p className="overview-school">{profileMeta ?? <>{team?.name ?? "무소속"} · {player.grade}학년</>}</p><h1>{player.name}{player.jerseyNumber!==undefined&&<small className="overview-jersey">NO. {player.jerseyNumber}</small>}{profileBadge}</h1><div className="overview-position"><span>{positionLabel(player)}</span><small>{handednessLabel(player)}</small></div></div><div className="overview-ovr overview-grade"><span>{state.careerMode==="pro"?"출전 등급":"평판 등급"}</span><PlayerGrade player={player} pro={state.careerMode==="pro"} state={state}/></div></div>
         {player.transferAdaptation && <p className="overview-caption">전학 적응 · 훈련 효율 90% · {player.transferAdaptation.weeksRemaining}훈련 주 남음</p>}
-        {state.careerOpportunities?.pendingTransfer && <p className="overview-caption">{state.teams[state.careerOpportunities.pendingTransfer.toTeamId].name} · {dateLabel(state.careerOpportunities.pendingTransfer.effectiveDate)} 합류 예정</p>}
+        {state.careerOpportunities?.pendingTransfer && <p className="overview-caption">{teamById(state,state.careerOpportunities.pendingTransfer.toTeamId)!.name} · {dateLabel(state.careerOpportunities.pendingTransfer.effectiveDate)} 합류 예정</p>}
       </div>
       <div className="overview-fatigue">
         <h2 className="overview-label">피로</h2><div className="overview-value">{scoreText(player.fatigue)}<small>/ 100</small></div>
@@ -64,7 +67,7 @@ export default function CareerDashboard({ state, onTab, onTraining, records, sch
       </Section>
       <Section title="상세 능력치" eyebrow="PLAYER ATTRIBUTES" className="dashboard-abilities" action={<button className="text-button" disabled={trainingDisabled || state.phase === "ended" || !!state.weekProgress} title={state.weekProgress ? "진행 중인 주를 마친 뒤 훈련 설정을 변경할 수 있습니다." : undefined} onClick={onTraining}>훈련 설정</button>}>{abilities}</Section>
       <Section title={<>이번 주 일정 <span className="schedule-month-label">{monthLabel}</span></>} eyebrow="WEEKLY SCHEDULE" className="dashboard-schedule" action={<button className="text-button" onClick={() => onTab("games")}>{scheduleActionLabel}</button>}>
-        {schedule}<div className="next-match">{nextGame ? <><span className="outline-tag">NEXT</span><span>{dateLabel(nextGame.date).slice(5)} <b>vs {state.teams[nextGame.homeTeamId === player.teamId ? nextGame.awayTeamId : nextGame.homeTeamId].name}</b></span><small className="muted">{competitionName(state.calendar, nextGame.competitionId)}</small></> : <span>{state.careerMode ? "예정된 경기가 없습니다." : "다음 대진은 대회 개막·진출 후 확정됩니다."}</span>}</div>
+        {schedule}<div className="next-match">{nextGame ? <><span className="outline-tag">NEXT</span><span>{dateLabel(nextGame.date).slice(5)} <b>vs {teamById(state,nextGame.homeTeamId === player.teamId ? nextGame.awayTeamId : nextGame.homeTeamId)!.name}</b></span><small className="muted">{competitionName(state.calendar, nextGame.competitionId)}</small></> : <span>{state.careerMode ? "예정된 경기가 없습니다." : "다음 대진은 대회 개막·진출 후 확정됩니다."}</span>}</div>
       </Section>
     </div>
   </div>;

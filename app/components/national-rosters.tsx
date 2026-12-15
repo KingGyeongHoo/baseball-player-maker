@@ -4,6 +4,7 @@ import {positions,emptyRecord} from '../../lib/sim/engine';
 import {recordRates,formatInnings} from '../../lib/player-records';
 import {nationalRules} from '../../lib/sim/national-teams';
 import type {GameState,Position} from '../../lib/sim/types';
+import {teamById} from '../../lib/sim/club-names';
 
 const order:Position[]=['SP','RP','CP','C','1B','2B','3B','SS','LF','CF','RF','DH'];
 const rate=(n:number|null,digits=3)=>n===null?'—':n.toFixed(digits).replace(/^0\./,'.');
@@ -12,7 +13,7 @@ export default function NationalRosters({state,onRecords,initialField='pitching'
   const [selected,setSelected]=useState('latest'),[field,setField]=useState<'pitching'|'batting'>(initialField);
   const [view,setView]=useState<'results'|'roster'>(initialView);
   const entry=rows.find(row=>row.year+'-'+row.kind===selected)??rows[0];
-  const members=entry?.tournament?entry.tournament.countries[0].players.map(p=>({id:p.id,name:p.name,position:p.position,team:entry.roster.find(r=>r.id===p.id)?.team??state.teams[state.players.find(r=>r.id===p.id)?.teamId??-1]?.name??'—',records:p.records,wildcard:entry.roster.find(r=>r.id===p.id)?.wildcard??(['apbc','olympics'].includes(entry.kind)&&p.age>25)})):entry?.roster.map(p=>({...p,records:emptyRecord()}))??[];
+  const members=entry?.tournament?entry.tournament.countries[0].players.map(p=>({id:p.id,name:p.name,position:p.position,team:entry.roster.find(r=>r.id===p.id)?.team??teamById(state,state.players.find(r=>r.id===p.id)?.teamId??-1)?.name??'—',records:p.records,wildcard:entry.roster.find(r=>r.id===p.id)?.wildcard??(['apbc','olympics'].includes(entry.kind)&&p.age>25)})):entry?.roster.map(p=>({...p,records:emptyRecord()}))??[];
   const visible=members.filter(p=>(['SP','RP','CP'].includes(p.position)?'pitching':'batting')===field).sort((a,b)=>order.indexOf(a.position)-order.indexOf(b.position)||a.name.localeCompare(b.name,'ko'));
   const headers=field==='pitching'?['이름','포지션','소속팀','출전경기','이닝','승','패','홀드','세이브','평균자책점']:['이름','포지션','소속팀','출전경기','타수','안타','홈런','타점','타율','OPS'];
   return <section className="panel national-rosters" aria-label="국제대회 순위와 대한민국 대표팀">

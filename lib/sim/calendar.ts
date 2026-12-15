@@ -71,7 +71,7 @@ export function buildCalendar(year: number, teamCount = 100): Calendar {
     events, draftDate, seasonEnd: `${year}-12-31` };
 }
 
-export function leagueTable(calendar: Calendar, competitionId: string, group?: number) {return leagueStandings(calendar,competitionId,group);}
+export function leagueTable(calendar: Calendar, competitionId: string, group?: number|number[]) {return leagueStandings(calendar,competitionId,group);}
 
 function entrants(calendar: Calendar, competition: Competition) {
   if (competition.id === "emart" || competition.id === "phoenix") return calendar.competitions[0].participantTeamIds;

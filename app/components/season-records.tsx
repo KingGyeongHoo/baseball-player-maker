@@ -6,7 +6,8 @@ import { formatInnings, playerSeasons, recordRates, totalRecords, type PlayerSea
 import type { GameState,Player, RecordLine } from "../../lib/sim/types";
 import {playerSeasonWar} from '../../lib/player-season-war';
 import {createProWarContext} from '../../lib/sim/pro-war';
-import {draftClubs,emptyRecord} from "../../lib/sim/engine";
+import {emptyRecord} from "../../lib/sim/engine";
+import {proClubNames} from "../../lib/sim/club-names";
 import {dashboardRecordValues} from "./dashboard-records";
 import {seasonRecordHonors,type SeasonRecordHonors} from "../../lib/career-summary";
 const seasonLabel=(s:PlayerSeason)=>s.careerMode==="pro"?"프로":s.careerMode==="college"?"대학":`고${s.grade}`;
@@ -100,7 +101,7 @@ export default function SeasonRecords({ player, year, school, ended, mine, onMyR
       <div><b>{selectedYear === "all" ? "커리어 통산" : `${selectedYear} 시즌`} 요약</b><span>{visible.length}개 시즌 · {ended ? "최종 기록" : "이번 주까지의 누적 기록"}</span></div>
       <div className="records-selectors"><label>시즌 선택 <select value={selectedYear} onChange={event => setSelectedYear(event.target.value)}>
         <option value="all">모든 시즌</option>{seasons.map(s => <option value={s.year} key={s.year}>{s.year} · {seasonLabel(s)}</option>)}
-      </select></label>{player.careerMode==="pro"&&<label>팀별 선택 <select value={club} onChange={e=>setClub(e.target.value)}><option value="all">모든 팀</option>{[...new Set(seasons.flatMap(s=>Object.keys(s.byClub??{})))].map(id=><option key={id} value={id}>{draftClubs[Number(id)]}</option>)}</select></label>}</div>
+      </select></label>{player.careerMode==="pro"&&<label>팀별 선택 <select value={club} onChange={e=>setClub(e.target.value)}><option value="all">모든 팀</option>{[...new Set(seasons.flatMap(s=>Object.keys(s.byClub??{})))].map(id=><option key={id} value={id}>{proClubNames[Number(id)]}</option>)}</select></label>}</div>
     </div>
     {player.careerMode === "pro" && <div className="segmented pro-level-filter">{[["first","프로"],["second","프로 2군"],["spring","시범경기"],["postseason","포스트시즌"],["farmPostseason","2군 포스트시즌"],["highSchool","고교"],["all","전체 정규 기록"]].map(([id,label])=><button className={level===id?"selected":""} key={id} onClick={()=>setLevel(id)}>{label}</button>)}</div>}<div className="career-record-summary">{summary.map(([label, value]) => <div key={label}><span>{label}</span><b>{value}</b></div>)}</div>
     {showPitching&&<section className="panel">

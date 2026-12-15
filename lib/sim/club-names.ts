@@ -1,9 +1,20 @@
-import type {GameState} from "./types";
-import {isGameTeam,isProTeam,teamClub,teamLevel} from "./team-ids";
+import type {GameState,Team} from "./types";
+import {isFarmOnlyClub,isGameTeam,isProTeam,regularClubCount,teamClub,teamLevel} from "./team-ids";
 
-export const proClubNames=["서울 베어스","서울 트윈스","고양 히어로즈","인천 랜더스","수원 위즈","대전 이글스","광주 타이거즈","대구 라이온즈","창원 다이노스","부산 자이언츠"];
+export const proClubNames=["서울 베어스","서울 트윈스","고양 히어로즈","인천 랜더스","수원 위즈","대전 이글스","광주 타이거즈","대구 라이온즈","창원 다이노스","부산 자이언츠","포항 웨일즈","문경 피닉스"];
+/** 1군이 있는 10개 구단(드래프트·영구결번 등) */
+export const regularClubNames=proClubNames.slice(0,regularClubCount);
 const legacyNames=["서울 파이오니어스","부산 웨이브스","인천 마리너스","대구 레드윙스","광주 타이탄스","대전 스파크스","수원 위저즈","창원 다이노스","청주 이글스","전주 라이온스"];
-export function proTeamName(teamId:number){return `${proClubNames[teamClub(teamId)]} ${["","2군","잔류군(3군)","육성선수"][teamLevel(teamId)]??""}`.trim();}
+export function proTeamName(teamId:number){const club=teamClub(teamId),level=teamLevel(teamId);
+  // 2군 전용 구단은 2군이 곧 구단 대표 팀이므로 "2군"을 붙이지 않는다.
+  return `${proClubNames[club]} ${(isFarmOnlyClub(club)&&level===1?"":["","2군","잔류군(3군)","육성선수"][level])??""}`.trim();}
+/** s.teams는 "인덱스 = 팀 번호"가 아니다(2군 전용 구단 110·111·210·310). 팀은 항상 번호로 찾는다. */
+export function teamById(s:Pick<GameState,"teams">,id:number|null|undefined):Team|undefined{
+  if(id===null||id===undefined||id<0)return undefined;
+  const direct=s.teams[id];return direct?.id===id?direct:s.teams.find(t=>t.id===id);
+}
+/** 구단 이름(군 표시 없음). 무소속·알 수 없는 구단은 fallback */
+export function clubLabel(_s:unknown,club:number|null|undefined,fallback="무소속"){return club===null||club===undefined||club<0?fallback:proClubNames[club]??fallback;}
 export const proLevelPrefix=(level:'first'|'second')=>level==='second'?'2군 ':'';
 export function mainLeagueName(text:string){
   for(const club of proClubNames)text=text.replaceAll(`${club} 1군`,club);

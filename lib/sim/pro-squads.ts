@@ -40,6 +40,7 @@ export function restoreGuaranteedSquads(s:GameState){
   if(s.weekProgress||s.matchProgress)return false;
   let changed=false;
   for(const p of s.players){
+    if(p.military?.status==='serving')continue;
     const promised=guaranteedProSquad(p,s.date),current=proSquad(p.teamId);
     if(!promised||!current||squadLevels.indexOf(current)<=squadLevels.indexOf(promised))continue;
     if(current==='second'&&p.professional?.farmVacancyPosition&&!canPromoteToFirst(s,p))continue;
@@ -65,7 +66,8 @@ export function restoreGuaranteedSquads(s:GameState){
 }
 export function ensureProSquadTeams(s:GameState){
   if(s.careerMode!=="pro")return;
-  while(s.teams.length<40){const id=s.teams.length;s.teams.push({id,name:proTeamName(id),shortName:proTeamName(id),wins:0,losses:0,draws:0});}
+  for(let id=0;id<40;id++)if(!s.teams.some(t=>t.id===id))s.teams.push({id,name:proTeamName(id),shortName:proTeamName(id),wins:0,losses:0,draws:0});
+  s.teams.sort((a,b)=>a.id-b.id);
 }
 export function needsProSquadUpgrade(s:GameState){return s.careerMode==="pro"&&!!s.proWorld&&(s.proWorld.squadsVersion!==2||needsConversionRepair(s))&&!s.weekProgress&&!s.matchProgress;}
 export function reorganizeProSquads(s:GameState){

@@ -1,4 +1,5 @@
 import type {GameState,Player,Position} from './types';
+import {teamById} from './club-names';
 
 export type SchoolAward={year:number;title:string;playerId:string;name:string;school:string;grade:number;position:Position;score:number;bonus:number};
 export type SchoolAwardSeason={year:number;date:string;awards:SchoolAward[]};
@@ -22,7 +23,7 @@ export function settleSchoolAwards(s:GameState){
   const field=position?['SP','RP','CP'].includes(position)?'pitching':'batting':undefined;
   const p=[...pool].sort((a,b)=>schoolAwardScore(b,field)-schoolAwardScore(a,field)||a.id.localeCompare(b.id))[0];
   if(!p)return;
-  const row:SchoolAward={year,title,bonus,playerId:p.id,name:p.name,school:s.teams[p.teamId]?.name??'',grade:p.grade,position:position??p.position,score:schoolAwardScore(p,field)};
+  const row:SchoolAward={year,title,bonus,playerId:p.id,name:p.name,school:teamById(s,p.teamId)?.name??'',grade:p.grade,position:position??p.position,score:schoolAwardScore(p,field)};
   awards.push(row);(p.schoolAwards??=[]).push({...row});
  }
  select(candidates,'고교 MVP',3);

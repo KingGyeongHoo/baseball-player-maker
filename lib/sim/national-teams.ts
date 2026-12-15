@@ -8,6 +8,7 @@ import {ensureProEvents,proDayFree,proEventsEnabled,recordProChoice} from './pro
 import type {CareerEvent,GameState,Player,Position,RecordLine} from './types';
 import type {NationalRosterMember} from './pro-event-types';
 import {isFirstTeam,isSecondTeam,isThirdTeam,teamClub} from './team-ids';
+import {teamById} from './club-names';
 
 export type NationalKind='premier12'|'apbc'|'olympics'|'wbc'|'youth';
 export const nationalRules={
@@ -78,7 +79,7 @@ export function nationalRoster(s:GameState,records:(p:Player)=>RecordLine|undefi
 }
 export function rememberNational(s:GameState,kind:NationalKind,roster:NationalRosterMember[],year=s.calendar.seasonYear){
   const rows=s.nationalTeams??=[],old=rows.find(row=>row.kind===kind&&row.year===year);if(old)return old;
-  const entry:NationalSelection={kind,year,simulationVersion:1,date:s.date,...nationalWindow(kind,year),roster:roster.map(row=>{const p=s.players.find(p=>p.id===row.id)!;return {...row,name:p.name,team:s.teams[p.teamId]?.name??'무소속',...(p.professional&&p.teamId>=0?{club:teamClub(p.teamId)}:{}),field:isPitcher(roleFor(row.position))?'pitching':'batting'};})};rows.push(entry);
+  const entry:NationalSelection={kind,year,simulationVersion:1,date:s.date,...nationalWindow(kind,year),roster:roster.map(row=>{const p=s.players.find(p=>p.id===row.id)!;return {...row,name:p.name,team:teamById(s,p.teamId)?.name??'무소속',...(p.professional&&p.teamId>=0?{club:teamClub(p.teamId)}:{}),field:isPitcher(roleFor(row.position))?'pitching':'batting'};})};rows.push(entry);
   if(kind!=='youth')for(const row of roster){const p=s.players.find(p=>p.id===row.id);if(p?.professional)p.professional.nationalBonus=Math.max(p.professional.nationalBonus??0,nationalRules[kind].bonus);}
   syncCareerHonorBonuses(s);
   return entry;

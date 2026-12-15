@@ -4,13 +4,14 @@ import type { DraftPick, GameState, Player, Role,Position } from "./types";
 import {organizationMinimum} from "./pro-roster";
 import {createScoutingReport} from "./scouting-report";
 import {buildEvaluationContext,createPlayerEvaluation} from "./player-evaluation";
-import {proClubNames} from "./club-names";
+import {regularClubNames} from "./club-names";
 import {injuryRiskAssessment} from './injury-system';
 import {inClub} from "./team-ids";
+import {teamById} from "./club-names";
 
 export const draftBoard = (players: Player[]) => players.filter(p => p.grade === 3&&!p.injuryRetirement)
   .sort((a, b) => overall(b) - overall(a) || roleScore(b) - roleScore(a) || a.id.localeCompare(b.id));
-export const draftClubs = proClubNames;
+export const draftClubs = regularClubNames;
 export function draftClubOrder(s:Pick<GameState,"seed"|"calendar"|"rngStates"|"careerMode">) {
   const order=draftClubs.map((_,index)=>index);
   // Pro rookie classes already map this base order to the previous standings.
@@ -91,7 +92,7 @@ function selectDraft(s: GameState, limit = Infinity,clubContext?:DraftClubContex
     const pick:DraftPick={
       playerId: best.p.id,
       playerName: best.p.name,
-      teamName: s.teams[best.p.teamId].name,
+      teamName: teamById(s,best.p.teamId)!.name,
       club: draftClubs[club],
       overall: picks.length + 1,
       round,

@@ -1,6 +1,7 @@
 import {postseasonRounds,postseasonSeriesResult} from "../../lib/pro-postseason";
 import type {GameState} from "../../lib/sim/types";
 import type {ProSeries} from "../../lib/sim/pro-types";
+import {clubLabel} from "../../lib/sim/club-names";
 
 export default function PostseasonBracket({state}:{state:GameState}){
   const world=state.proWorld,post=world?.postseason;
@@ -12,7 +13,7 @@ export default function PostseasonBracket({state}:{state:GameState}){
     return {id:round.id,label:round.label,format:round.stage==="wildcard"?"2선승 · 4위 1승 선취":round.stage==="final"?"7전 4선승":"5전 3선승",series,
       clubs:series?[...series.clubs]:[post.seeds[round.seed],round.stage==="wildcard"?post.seeds[4]:previous?.winner],waiting:["진출팀 대기",`${priorLabel} 승자`]};
   });
-  const team=(id:number)=>state.teams[id]?.name.replace(/ [12]군$/,"")??`구단 ${id+1}`;
+  const team=(id:number)=>clubLabel(state,id,`구단 ${id+1}`);
   return <section className="panel postseason-bracket" aria-label="포스트시즌 대진표"><div className="panel-heading"><div><span className="eyebrow">ROAD TO THE CHAMPIONSHIP</span><h2>{world.year} 포스트시즌 대진표</h2></div><span className="postseason-badge">{post.champion===undefined?"가을야구":"우승 확정"}</span></div>
     <div className={`postseason-rounds ${legacy?"legacy-bracket":""}`}>{cards.map(card=>{
       const series=card.series,result=series?postseasonSeriesResult(state,series):undefined,next=series&&series.winner===undefined?state.calendar.events.find(g=>g.id===`${world.year}:${series.id}:${series.game-1}`):undefined;

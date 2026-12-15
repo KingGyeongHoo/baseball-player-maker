@@ -22,7 +22,8 @@ import {proSquad,setProSquad} from "./pro-squads";
 import type {ProSquad} from "./types";
 import {refreshSeasonEvaluations} from './pro-season-evaluation';
 import {freezeSeasonRankings,needsSeasonRankings} from './pro-season-ranking';
-import {inClub,secondTeamOf,isLowerTeam,isSecondTeam,isReserveTeam,thirdTeamOf,developmentalTeamOf,teamClub,isFirstTeam,isThirdTeam} from "./team-ids";
+import {inClub,secondTeamOf,isLowerTeam,isSecondTeam,isReserveTeam,thirdTeamOf,developmentalTeamOf,teamClub,isFirstTeam,isThirdTeam,isFarmOnlyClub} from "./team-ids";
+import {carryServingContracts,farmClubFinance,isServingMilitary} from "./farm-clubs";
 
 function registrationPayMultiplier(p:Player,year:number,s?:GameState){
   const pro=p.professional,assessment=pro?.assessments?.find(row=>row.year===year);
@@ -56,7 +57,8 @@ export function clubInterest(s:GameState,p:Player,club:number,year:number){
   return contractValue(p,year,s.date)+(direction==="rebuild"?Math.max(-8,Math.min(8,27-age)):direction==="contend"?(roleScore(p)-60)*.15-Math.max(0,age-36):0);
 }
 export function clubCost(s:GameState,club:number,year:number,exclude:string[]=[]){
-  return (s.proWorld?.clubs[club]?.deadMoney[String(year)]??0)+s.players.filter(p=>!exclude.includes(p.id)&&p.professional?.employment==="active"&&p.professional.contract?.club===club&&p.professional.contract.startYear<=year&&p.professional.contract.endYear>=year)
+  // 상무 복무자는 원소속 구단 계약을 유지하지만 연봉은 멈춘다(정원·연봉 계산 제외)
+  return (farmClubFinance(s,club)?.deadMoney[String(year)]??0)+s.players.filter(p=>!exclude.includes(p.id)&&!isServingMilitary(p)&&p.professional?.employment==="active"&&p.professional.contract?.club===club&&p.professional.contract.startYear<=year&&p.professional.contract.endYear>=year)
     .reduce((sum,p)=>sum+p.professional!.contract!.salary,0);
 }
 function planningReserve(s:GameState,club:number,year:number,exclude:string[]){
@@ -71,7 +73,7 @@ function planningReserve(s:GameState,club:number,year:number,exclude:string[]){
   return Math.max(s.proWorld!.draftedYears.includes(year)?0:13*BASE_SALARY,crew)+player;
 }
 export function canAfford(s:GameState,club:number,salary:number,year:number,years=1,exclude:string[]=[]){
-  const budget=s.proWorld!.clubs[club].budget;
+  const budget=farmClubFinance(s,club)?.budget??0;
   return Array.from({length:years},(_,i)=>year+i).every(y=>clubCost(s,club,y,exclude)+salary+planningReserve(s,club,y,exclude)<=budget+1);
 }
 export function clubRoster(s:GameState,club:number){return s.players.filter(p=>inClub(p.teamId,club)&&p.professional?.employment==="active");}
@@ -137,7 +139,8 @@ export function releasePlayer(s:GameState,p:Player,reason:string,year:number){
   const pro=p.professional;if(!pro||pro.employment!=="active")return;
   const old=pro.contract,club=old?.club??teamClub(p.teamId);
   pro.lastSquad=proSquad(p.teamId)??pro.lastSquad;
-  if(old&&old.endYear>=year)for(let y=year;y<=old.endYear;y++){const debt=s.proWorld!.clubs[club].deadMoney;s.proWorld!.clubs[club].deadMoney[String(y)]=(debt[String(y)]??0)+old.salary;(pro.guarantees??=[]).push({year:y,club,amount:old.salary});}
+  const finance=farmClubFinance(s,club);
+  if(old&&old.endYear>=year&&finance)for(let y=year;y<=old.endYear;y++){const debt=finance.deadMoney;debt[String(y)]=(debt[String(y)]??0)+old.salary;(pro.guarantees??=[]).push({year:y,club,amount:old.salary});}
   pro.movements.push({date:s.date,from:club,to:null,kind:"방출",reason,squad:pro.lastSquad});pro.contract=null;pro.employment="freeAgent";p.teamId=-1;
   const stint=pro.service.at(-1);if(stint)stint.to=s.calendar.seasonYear;
   proNews(s,`${p.name} · ${clubName(s,club)} 계약 종료 · ${reason}`,`${year}:release:${p.id}`);
@@ -277,9 +280,12 @@ export function negotiateOffer(s:GameState,id:string){
   proNotice(s,`negotiation:${id}`,"최종 계약 조건이 도착했습니다","화면의 최종 연봉·계약금·옵션·기간을 확인한 뒤 수락하거나 다른 진로를 선택하세요. 같은 제안의 재협상은 한 번입니다.");
 }
 export function renewNPCs(s:GameState,year:number,stoveRound?:number){
+  carryServingContracts(s,year);
   const list=s.players.filter(p=>p.id!==s.playerId&&p.professional?.employment==="active").sort((a,b)=>contractValue(b,year-1,s.date)-contractValue(a,year-1,s.date)||a.id.localeCompare(b.id));
   const protectedIds=new Set(list.filter(p=>!canRemove(s,p)).map(p=>p.id));list.sort((a,b)=>Number(protectedIds.has(b.id))-Number(protectedIds.has(a.id))||contractValue(b,year-1,s.date)-contractValue(a,year-1,s.date)||a.id.localeCompare(b.id));
   for(const p of list){const pro=p.professional!,contract=pro.contract;if(contract&&contract.endYear>=year)continue;
+    // 상무 복무자는 계약이 멈춰 있고(전역 때 연장), 포항 선수는 renewPohangRoster가 따로 갱신한다.
+    if(isServingMilitary(p)||isFarmOnlyClub(contract?.club??teamClub(p.teamId)))continue;
     if(stoveRound!==undefined&&hash(`${s.seed}:renewal:${year}:${p.id}`)%9>stoveRound)continue;
     const club=contract?.club??teamClub(p.teamId),salary=salaryQuote(p,year-1,s),value=contractValue(p,year-1,s.date);
     if(pro.faEligible&&canRemove(s,p)){
@@ -288,7 +294,7 @@ export function renewNPCs(s:GameState,year:number,stoveRound?:number){
       if(offer){signContract(s,p,offer);continue;}
     }
     if(canRemove(s,p)&&((value<40&&(p.age??19)>25&&!p.injury)||!canAfford(s,club,salary,year,1,[p.id]))){releasePlayer(s,p,"시즌 실적·성장·나이·예산을 반영한 비시즌 평가",year);continue;}
-    const affordable=Math.max(MIN_PRO_SALARY,Math.min(salary,s.proWorld!.clubs[club].budget-clubCost(s,club,year,[p.id])-planningReserve(s,club,year,[p.id])));
+    const affordable=Math.max(MIN_PRO_SALARY,Math.min(salary,(farmClubFinance(s,club)?.budget??0)-clubCost(s,club,year,[p.id])-planningReserve(s,club,year,[p.id])));
     if(canAfford(s,club,affordable,year,1,[p.id])){
       if(pro.faEligible&&p.proContract?.status!=='developmental'){
         const offer=offerFor(s,p,club,year,'fa');
@@ -444,6 +450,7 @@ export function applySeasonExitPolicies(s:GameState){
     if(p.id===s.playerId&&s.proWorld.pendingRetirement)continue;
     if((p.age??19)>=36&&p.professional?.contract?.source!=='fa'&&guaranteedProSquad(p,`${s.proWorld.year+1}-03-01`))continue;
     if(veteranRetirementReason(p,s.proWorld.year))continue;
+    if(isServingMilitary(p)||p.teamId>=0&&isFarmOnlyClub(teamClub(p.teamId)))continue;
     const decision=seasonExit(p,s.proWorld.year);if(!decision)continue;
     const pro=p.professional!,club=pro.contract?.club??teamClub(p.teamId);
     pro.nonRenewal={year:s.proWorld.year,kind:decision.kind,reason:decision.reason,club};

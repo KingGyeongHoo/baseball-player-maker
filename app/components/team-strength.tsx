@@ -3,12 +3,13 @@ import { useMemo, useState } from "react";
 import { teamRankings, teamStrength } from "../../lib/team-strength";
 import { positionName, getPlayer } from "../../lib/sim/engine";
 import type { GameState } from "../../lib/sim/types";
+import {teamById} from "../../lib/sim/club-names";
 
 export function TeamPowerSummary({ state, onOpen }: { state: GameState; onOpen: () => void }) {
   const p = getPlayer(state);
   const team = teamStrength(state.players, p.teamId);
   return <button className="team-power-summary" onClick={onOpen}>
-    <span><small>OUR TEAM</small><b>{state.teams[p.teamId].name} 전력</b></span>
+    <span><small>OUR TEAM</small><b>{teamById(state,p.teamId)!.name} 전력</b></span>
     <strong>{scoreText(team.overall)}<small> / 100</small></strong>
     <span className="team-summary-parts">타격 {scoreText(team.batting)} · 수비 {scoreText(team.defense)} · 투수 {scoreText(team.pitching)}</span>
     <span className="small">팀 전력 보기 →</span>

@@ -1,6 +1,8 @@
 import {useMemo,useState} from "react";
 import {getPlayer,isPitcher,positions} from "../../lib/sim/engine";
 import {careerLeagueTable} from "../../lib/sim/pro-calendar";
+import {divisionStandings} from "../../lib/sim/league-standings";
+import {clubLabel,teamById} from "../../lib/sim/club-names";
 import {formatInnings} from "../../lib/player-records";
 import {leaderMetrics,leagueLeaders,proRankingMetricIds,type LeaderField,type LeaderMetric} from "../../lib/league-leaders";
 import {leagueYears,medalTier,postseasonPlaces,retireeHonorText,seasonRetirees,type MedalTier} from "../../lib/league-season";
@@ -31,6 +33,8 @@ export default function ProLeague({state,onRecords}:{state:GameState;onRecords:(
   const competition=state.calendar.competitions.find(c=>c.id===level)??state.calendar.competitions[0];
   const id=competition?.id??level,second=id==="pro-second";
   const table=useMemo(()=>live?careerLeagueTable(state.calendar,id):(second?archived?.farmStandings:archived?.standings)??[],[live,state.calendar,id,second,archived]);
+  // 12팀 2군 리그는 북부·남부 지구별 순위표를 따로 보여준다
+  const divisions=useMemo(()=>!second?undefined:live?(competition?.divisions?.length?divisionStandings(state.calendar,id).map(d=>({name:d.name,rows:d.standings})):undefined):archived?.farmDivisions?.map(d=>({name:d.name,rows:d.standings})),[second,live,competition,state.calendar,id,archived]);
   // 메달은 1군(한국시리즈) 기준만 표시한다
   const places=useMemo(()=>pro&&id==="pro-first"?postseasonPlaces(state,year):{},[pro,id,state,year]);
   // 그 해 내 선수의 소속팀(지난 시즌은 연도별 기록의 소속으로 판단)
@@ -39,7 +43,7 @@ export default function ProLeague({state,onRecords}:{state:GameState;onRecords:(
   const boards=useMemo(()=>{
     if(live){
       const all=leagueLeaders(state,id,field,proRankingMetricIds[field]);
-      return proRankingMetricIds[field].flatMap(metricId=>all.filter(board=>board.metric.id===metricId)).map(({metric,rows})=>({metric,rows:rows.map(({player,value}):BoardRow=>({playerId:player.id,playerName:player.name,club:player.teamId,value}))}));
+      return proRankingMetricIds[field].flatMap(metricId=>all.filter(board=>board.metric.id===metricId)).map(({metric,rows})=>({metric,rows:rows.map(({player,value}):BoardRow=>({playerId:player.id,playerName:player.name,club:pro?(player.teamId<0?-1:teamClub(player.teamId)):player.teamId,value}))}));
     }
     const saved=archived?.leaders?.filter(board=>board.level===(second?"second":"first")&&board.field===field);
     if(!saved?.length)return undefined;
@@ -53,15 +57,17 @@ export default function ProLeague({state,onRecords}:{state:GameState;onRecords:(
   // 은퇴식 최소 기준(통산 10시즌) 이상, 은퇴 예우를 받은 선수, 내 선수만 보여준다. 시즌 수를 모르는 예전 뉴스 복원분은 남긴다
   const retirees=allRetirees.filter(row=>row.playerId===mine.id||!!retireeHonorText(state,row.playerId)||(row.proYears??retirementHonorRules.ceremonyTotal)>=retirementHonorRules.ceremonyTotal)
     .toSorted((a,b)=>(b.proYears??0)-(a.proYears??0)||a.name.localeCompare(b.name,"ko"));
-  const teamLabel=(club:number)=>state.teams[pro&&club>=0?clubTeam(teamClub(club),second?1:0):club]?.shortName?.replace(/ [12]군$/," ").trim()??"무소속";
+  // 프로 순위의 소속은 구단 번호(0~11)다. 학교 리그는 팀 번호
+  const teamLabel=(club:number)=>pro?clubLabel(state,club):teamById(state,club)?.shortName??"무소속";
   return <div className="pro-league">
     <div className="section-intro"><div><span className="eyebrow">LEAGUE LEADERS</span><h1>{year} 리그</h1><p>{live?"팀 순위와 개인 기록 TOP 10":`${year} 시즌 최종 정규시즌 순위와 개인 순위`}</p></div>
       {years.length>1&&<label className="league-year-select">시즌 <select value={year} onChange={event=>setYear(Number(event.target.value))}>{years.map(y=><option key={y} value={y}>{y}{y===state.calendar.seasonYear?" (현재)":""}</option>)}</select></label>}
     </div>
     <div className="segmented pro-level-filter league-level-tabs" aria-label="리그 선택">{(pro?[["pro-first","1군"],["pro-second","2군"]]:[["college","대학"]]).map(([key,label])=><button key={key} className={id===key?"selected":""} aria-pressed={id===key} onClick={()=>setLevel(key)}>{label}</button>)}</div>
     {pro&&live&&<PostseasonView state={state} level={second?"second":"first"}/>}
-    <section className="panel"><div className="panel-heading"><h2>{pro?id==="pro-first"?"팀 순위":"2군 팀 순위":"팀 순위"}</h2></div>
-      <div className="table-scroll"><table><thead><tr>{["순위","팀","경기","승","패","무","승률","게임차"].map(t=><th key={t}>{t}</th>)}</tr></thead><tbody>{table.map(row=>{const medal=medalTier(places,row.teamId);return <tr key={row.teamId} className={[row.teamId===myRowTeam?"my-player-row":"",medal?`league-medal league-medal-${medal}`:""].filter(Boolean).join(" ")}><td>{row.rank}{row.tiePending?"T":""}</td><td>{state.teams[row.teamId]?.name}{medal&&<span className="league-medal-badge">{MEDAL_LABEL[medal]}</span>}</td><td>{row.played}</td><td>{row.wins}</td><td>{row.losses}</td><td>{row.draws}</td><td>{row.wins+row.losses?row.percentage.toFixed(3):"—"}</td><td>{row.gamesBehind.toFixed(1)}</td></tr>;})}</tbody></table></div>
+    <section className="panel"><div className="panel-heading"><h2>{pro?id==="pro-first"?"팀 순위":divisions?"2군 지구별 순위":"2군 팀 순위":"팀 순위"}</h2></div>
+      {(divisions??[{name:"",rows:table}]).map(({name,rows:divisionRows})=><div key={name||"all"}>{name&&<h3 className="league-division-heading">{name}</h3>}
+      <div className="table-scroll"><table><thead><tr>{["순위","팀","경기","승","패","무","승률","게임차"].map(t=><th key={t}>{t}</th>)}</tr></thead><tbody>{divisionRows.map(row=>{const medal=medalTier(places,row.teamId);return <tr key={row.teamId} className={[row.teamId===myRowTeam?"my-player-row":"",medal?`league-medal league-medal-${medal}`:""].filter(Boolean).join(" ")}><td>{row.rank}{row.tiePending?"T":""}</td><td>{teamById(state,row.teamId)?.name}{medal&&<span className="league-medal-badge">{MEDAL_LABEL[medal]}</span>}</td><td>{row.played}</td><td>{row.wins}</td><td>{row.losses}</td><td>{row.draws}</td><td>{row.wins+row.losses?row.percentage.toFixed(3):"—"}</td><td>{row.gamesBehind.toFixed(1)}</td></tr>;})}</tbody></table></div></div>)}
       {live?<p className="draft-board-note">{competition?.startDate}~{competition?.endDate}</p>:!table.length&&<p className="empty-note">이 시즌의 순위 기록이 없습니다.</p>}
     </section>
     <section className="league-individual"><div className="league-leaders-heading"><h2>개인 순위</h2><div className="segmented" aria-label="개인 순위 분야">{([["batting","타자"],["pitching","투수"]] as const).map(([key,label])=><button key={key} aria-pressed={field===key} className={field===key?"selected":""} onClick={()=>setField(key)}>{label}</button>)}</div></div>

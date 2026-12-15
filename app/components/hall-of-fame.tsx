@@ -4,7 +4,7 @@ import Image from 'next/image';
 import {savedRetiredNumberClaims} from '../../lib/career-save';
 import {clubRetiredNumbers,retiredNumberImage,retiredNumberLogos} from '../../lib/hall-of-fame';
 import type {SavedRetiredNumber} from '../../lib/retired-number-reservations';
-import {proClubNames} from '../../lib/sim/club-names';
+import {proClubNames,regularClubNames} from '../../lib/sim/club-names';
 
 export function RetiredNumberGallery({entries,club,template}:{entries:SavedRetiredNumber[];club:number;template:string}){
   const players=clubRetiredNumbers(entries,club);
@@ -25,7 +25,7 @@ function HallOfFameDialog({onClose}:{onClose:()=>void}){
   useEffect(()=>{const controller=new AbortController();void fetch(`/hall-of-fame/${retiredNumberLogos[club]}.svg`,{signal:controller.signal}).then(response=>{if(!response.ok)throw new Error();return response.text();}).then(svg=>{if(!controller.signal.aborted)setLogo({club,template:svg,error:''});}).catch(()=>{if(!controller.signal.aborted)setLogo({club,template:'',error:'구단 로고를 불러오지 못했습니다.'});});return()=>controller.abort();},[club]);
   return <dialog ref={dialog} className="modal hall-of-fame-modal" aria-label="명예의 전당" onCancel={event=>{event.preventDefault();onClose();}}>
     <div className="modal-header"><div><span className="eyebrow">HALL OF FAME</span><h2>명예의 전당</h2></div><button className="secondary" onClick={onClose}>닫기</button></div>
-    <div className="hall-of-fame-body"><div className="hall-club-tabs" role="tablist" aria-label="영구결번 구단 선택">{proClubNames.map((name,id)=><button key={id} id={`hall-club-${id}`} role="tab" aria-selected={club===id} aria-controls="hall-club-panel" className={club===id?'selected':''} onClick={()=>setClub(id)}>{name}</button>)}</div>
+    <div className="hall-of-fame-body"><div className="hall-club-tabs" role="tablist" aria-label="영구결번 구단 선택">{regularClubNames.map((name,id)=><button key={id} id={`hall-club-${id}`} role="tab" aria-selected={club===id} aria-controls="hall-club-panel" className={club===id?'selected':''} onClick={()=>setClub(id)}>{name}</button>)}</div>
       {loading?<p className="hall-empty" role="status">은퇴 선수 기록을 불러오는 중입니다.</p>:<><RetiredNumberGallery entries={entries} club={club} template={template}/>{error&&<p className="hall-empty" role="alert">{error}</p>}{logoError&&<p role="alert">{logoError}</p>}</>}
     </div>
   </dialog>;

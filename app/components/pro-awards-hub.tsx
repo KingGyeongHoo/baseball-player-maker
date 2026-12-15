@@ -6,6 +6,7 @@ import {GoldGloveAwards,SeasonAwards,seriesAwardRecordText} from "./pro-awards";
 import ProAllstar from "./pro-allstar";
 import {allstarVotingDates,defaultAllstarYear} from '../../lib/sim/pro-allstar';
 import {IndividualAwardsTable} from './individual-awards-table';
+import {clubLabel} from "../../lib/sim/club-names";
 export {awardValueText} from './individual-awards-table';
 import {seriesMvpNames} from '../../lib/sim/pro-series-awards';
 import {farmSeriesMvpNames} from '../../lib/sim/pro-series-awards';
@@ -21,7 +22,7 @@ export function PostseasonAwards({state,year,onRecords,initialLevel}:{state:Game
   const cards=level==='second'?Object.entries(farmSeriesMvpNames):Object.entries(seriesMvpNames);
   return <section className="panel"><div className="panel-heading awards-panel-heading"><h2>{year} 포스트시즌 MVP</h2><div className="segmented" aria-label="포스트시즌 MVP 리그">{(['first','second'] as const).map(key=><button key={key} aria-pressed={level===key} className={level===key?'selected':''} onClick={()=>setLevel(key)}>{key==='first'?'1군':'2군'}</button>)}</div></div><div className="career-panel-body"><div className={`postseason-rounds series-awards-grid${level==='second'?' legacy-bracket':''}`}>{cards.map(([id,label])=>{
     const award=rows.find(row=>level==='second'?row.seriesId===id:row.series===id);
-    return <article key={id} className={`postseason-round series-award-card${award?.playerId===state.playerId?' awards-mine':''}`}><h3>{label}</h3>{award?<><b>{state.players.some(p=>p.id===award.playerId)?<button className="player-name-button" onClick={()=>onRecords(award.playerId)}>{award.playerName}</button>:award.playerName}</b><p>{state.teams[award.club]?.name.replace(/ 1군$/,'')}</p><p className="series-award-record">{seriesAwardRecordText(state,award)}</p></>:<p className="muted">시리즈 종료 후 발표</p>}</article>;
+    return <article key={id} className={`postseason-round series-award-card${award?.playerId===state.playerId?' awards-mine':''}`}><h3>{label}</h3>{award?<><b>{state.players.some(p=>p.id===award.playerId)?<button className="player-name-button" onClick={()=>onRecords(award.playerId)}>{award.playerName}</button>:award.playerName}</b><p>{clubLabel(state,award.club)}</p><p className="series-award-record">{seriesAwardRecordText(state,award)}</p></>:<p className="muted">시리즈 종료 후 발표</p>}</article>;
   })}</div></div></section>;
 }
 

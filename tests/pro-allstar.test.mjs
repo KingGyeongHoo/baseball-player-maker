@@ -77,7 +77,7 @@ test('no appearances means no candidacy, and moving leagues does not transfer vo
 test('June finalization selects 12 voted plus 10 recommended per side per league, without duplicate players',()=>{
  const s=selected(),season=s.proWorld.allstar,ids=[];
  for(const level of a.allstarLevels)for(const side of a.allstarSides){const rows=season.levels[level][side].roster;assert.equal(rows.length,22);assert.equal(rows.filter(r=>r.method==='vote').length,12);assert.equal(rows.filter(r=>r.method==='manager').length,10);ids.push(...rows.map(r=>r.playerId));
-  assert.ok(rows.every(r=>a.allstarSide(r.club)===side));assert.ok(rows.filter(r=>['SP','RP','CP'].includes(r.slot)).length>=6);assert.ok(rows.filter(r=>r.slot==='C').length>=2);
+  assert.ok(rows.every(r=>a.allstarSideOf(s,level,s.players.find(p=>p.id===r.playerId).teamId)===side));assert.ok(rows.filter(r=>['SP','RP','CP'].includes(r.slot)).length>=6);assert.ok(rows.filter(r=>r.slot==='C').length>=2);
  }
  assert.equal(new Set(ids).size,88);assert.equal(season.finalizedAt,'2028-06-30');const before=structuredClone(s);assert.equal(a.finalizeAllstars(s),false);assert.deepEqual(s,before);
  const p=e.getPlayer(s);assert.equal(p.professional.allstarHistory.length,1);assert.equal(p.professional.allstarBonus,undefined);assert.equal(p.reputation,null);

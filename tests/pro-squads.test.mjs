@@ -52,8 +52,8 @@ test('an organization with too few regular players hires real minimum-salary dep
  const count=s.players.length;q.normalizeFirstTeamRoster(s,0);assert.equal(s.players.length,count);
 });
 test('regular rookies start in the third squad at full growth, with no independent third or developmental schedule',()=>{
- const s=fixture(),p=e.getPlayer(s);assert.equal(q.proSquad(p.teamId),'third');assert.equal(s.postSchool.pro.level,'third');assert.equal(e.growthMultiplier(p),1);assert.equal(s.teams.length,40);
- assert.ok(s.calendar.events.every(g=>g.homeTeamId<20&&g.awayTeamId<20));assert.ok(!s.calendar.competitions.some(c=>/third|developmental/.test(c.id)));
+ const s=fixture(),p=e.getPlayer(s);assert.equal(q.proSquad(p.teamId),'third');assert.equal(s.postSchool.pro.level,'third');assert.equal(e.growthMultiplier(p),1);assert.equal(s.teams.length,44);
+ assert.ok(s.calendar.events.every(g=>[g.homeTeamId,g.awayTeamId].every(t=>t<20||t>=100&&t<200)));assert.ok(!s.calendar.competitions.some(c=>/third|developmental/.test(c.id)));
  for(const rookie of s.players.filter(p=>p.professional.rookieYear===s.calendar.seasonYear))assert.equal(q.proSquad(rookie.teamId),rookie.proContract.status==='developmental'?'developmental':'third');
 });
 test('annual intake is split 90/10, salaries and growth follow status, and repeated drafts add nobody',()=>{

@@ -22,6 +22,7 @@ import {reputationBreakdown,updateEvaluationReputations} from "./evaluation-repu
 import {mergeRecentRecord,recentSample} from "./recent-records";
 import {mergeGameCounters} from "./game-records";
 import {proSelectionScore,proManagementPenalty} from "./pro-selection";
+import {teamById} from "./club-names";
 export {proSelectionScore};
 export { simulateGame, advanceWeek, refreshWeekReport };
 export const answerCareerEvent = (...args:Parameters<typeof resolveCareerEvent>) => {const s=captureEvaluationChange(syncJerseyNumbers(resolveCareerEvent(...args)),getPlayer(args[0]));settleInjuryRetirements(s);return s;};
@@ -315,7 +316,7 @@ function applySchoolTrainingHistory(p:Player,weeks:number){
   }
 }
 function makePlayer(s: Pick<GameState,'seed'|'rngStates'|'teams'>, teamId: number, grade: number, index: number, year: number, pos: Position, talent?:Player["talent"]): Player {
-  const recruitment = recruitmentProfile(s.teams[teamId]);
+  const recruitment = recruitmentProfile(teamById(s,teamId));
   const center = params["generation.mean"] + recruitment.abilityOffset + normal(s) * params["generation.player_sd"];
   const stats = Object.fromEntries(statKeys.map(k => [k, clamp(center + normal(s) * params["generation.stat_sd"], 1)])) as Stats;
   const role = roleFor(pos);
@@ -686,7 +687,7 @@ export function promote(s: GameState) {
       year: s.calendar.seasonYear,
       grade: p.grade,
       schoolId: p.teamId,
-      schoolName: s.teams[p.teamId].name,
+      schoolName: teamById(s,p.teamId)!.name,
       records: structuredClone(p.seasonStats),
       stats: {
         ...p.stats

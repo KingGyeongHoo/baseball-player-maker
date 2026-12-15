@@ -46,6 +46,7 @@ import { DraftRoundTable } from "./draft-board";
 import {nationalOffseasonActionLabel} from '../../lib/sim/national-tournament';
 import {needsNationalInvitationUpgrade} from '../../lib/sim/national-teams';
 import {cloneGameState} from "../../lib/sim/state-clone";
+import {teamById} from "../../lib/sim/club-names";
 
 export function DevelopmentContract({player,state}:{player:Player;state:GameState}) {
   if (player.proContract?.status!=="developmental") return null;
@@ -154,7 +155,7 @@ export default function ProLife({state,onChange,onReset}:{state:GameState;onChan
       {tab==="training"&&<TrainingCenter state={state} policy={policy} setPolicy={next=>{setPolicy(next);setTrainingMessage("");}} onSave={saveTraining} disabled={editing} message={trainingMessage} onChange={onChange} onPositionRequest={state.careerMode==="pro"?position=>onAction({type:"request",kind:"position",position}):undefined} positionRequestDisabled={careerDisabled}/>}
       {tab==="international"&&<InternationalHub state={state} onRecords={openRecords}/>}
       {tab==="roster"&&<><PlayerRoster state={state} onSelect={openRecords}/><PositionCompetition state={state} player={p} onSelect={openRecords}/></>}
-      {tab==="records"&&<><div className="records-evaluation-action"><PlayerEvaluationButton state={state} player={recordsPlayer}/></div><SeasonRecords state={state} key={recordsPlayer.id} player={recordsPlayer} year={state.calendar.seasonYear} school={(recordsPlayer.professional?.employment==="retired"?"은퇴 선수":state.teams[recordsPlayer.teamId]?.name??"무소속")} ended={ended} mine={recordsPlayer.id===p.id} onMyRecords={()=>openRecords()}/><NationalHonors state={state} playerId={recordsPlayer.id}/></>}
+      {tab==="records"&&<><div className="records-evaluation-action"><PlayerEvaluationButton state={state} player={recordsPlayer}/></div><SeasonRecords state={state} key={recordsPlayer.id} player={recordsPlayer} year={state.calendar.seasonYear} school={(recordsPlayer.professional?.employment==="retired"?"은퇴 선수":teamById(state,recordsPlayer.teamId)?.name??"무소속")} ended={ended} mine={recordsPlayer.id===p.id} onMyRecords={()=>openRecords()}/><NationalHonors state={state} playerId={recordsPlayer.id}/></>}
       {tab==="league"&&<ProLeague state={state} onRecords={openRecords}/>}
       {tab==="awards"&&<ProAwardsHub state={state} onRecords={openRecords}/>}
       {tab==="shop"&&state.careerMode==="pro"&&state.proWorld?.stage!=="retired"&&<OffseasonShop state={state} player={p} disabled={careerDisabled} onAction={onAction}/>}

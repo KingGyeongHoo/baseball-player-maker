@@ -5,6 +5,7 @@ import type {GameState,ProLevel} from "../../lib/sim/types";
 import {emptyRecord,mergeRecord,positions} from '../../lib/sim/engine';
 import {IndividualAwardsTable} from './individual-awards-table';
 import Ballpark from './ballpark';
+import {clubLabel} from "../../lib/sim/club-names";
 
 const rate=(n:number|null,digits=3)=>n===null?"—":n.toFixed(digits);
 export function awardRecordText(award:ProAward){
@@ -36,7 +37,7 @@ function GoldGlovePlayer({state,award,position,x,y}:{state:GameState;award:ProAw
     style={{'--field-x':`${x}%`,'--field-y':`${y}%`} as CSSProperties}>
     <span className="gold-glove-position">{position}</span>
     <b>{award.playerName}{award.playerId===state.playerId&&<small>나</small>}</b>
-    <span className="gold-glove-club">{state.teams[award.club]?.name.replace(/ 1군$/,"")??'—'}</span>
+    <span className="gold-glove-club">{clubLabel(state,award.club,'—')}</span>
     <span className="gold-glove-record" title={records?awardRecordText(award):undefined}>
       {lines.length?lines.map(line=><span key={line}>{line}</span>):'기록 없음'}
     </span>
@@ -66,7 +67,7 @@ export function SeasonAwards({state,season,showTitles=false}:{state:GameState;se
     {label:'신인상',award:season.awards.find(row=>row.category==='rookie')},
   ];
   return <div className="season-awards">
-    {cards.map(({label,award})=>award||showTitles?<div key={label} className={`awards-mvp${award?.playerId===state.playerId?' awards-mine':''}`}><span>{label}</span>{award?<><h3>{award.playerName}{award.playerId===state.playerId&&<small>나의 선수</small>}</h3><p>{state.teams[award.club]?.name.replace(/ 1군$/,"")}</p><p>{awardRecordText(award)}</p></>:<p className="empty-note">수상자 없음</p>}</div>:null)}
+    {cards.map(({label,award})=>award||showTitles?<div key={label} className={`awards-mvp${award?.playerId===state.playerId?' awards-mine':''}`}><span>{label}</span>{award?<><h3>{award.playerName}{award.playerId===state.playerId&&<small>나의 선수</small>}</h3><p>{clubLabel(state,award.club)}</p><p>{awardRecordText(award)}</p></>:<p className="empty-note">수상자 없음</p>}</div>:null)}
     {showTitles&&<>
       <div className="segmented" aria-label="타이틀홀더 리그">{(['first','second'] as const).map(key=><button type="button" key={key} aria-pressed={level===key} className={level===key?'selected':''} onClick={()=>setLevel(key)}>{key==='first'?'1군':'2군'}</button>)}</div>
       <div className="title-award-columns">{(['pitching','batting'] as const).map(field=><section className="title-award-field" key={field}>

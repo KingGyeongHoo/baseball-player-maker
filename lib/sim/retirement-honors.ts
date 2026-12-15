@@ -5,7 +5,7 @@ import {levelWarValue,proWarRules} from './pro-war';
 import {individualTitleFromKind,individualTitleName} from './pro-individual-titles';
 import type {ProfessionalPlayer,ProSeasonAssessment,RetiredNumberAchievement,RetiredNumberAchievementEntry,RetirementHonorProgress} from './pro-types';
 import type {GameState,Player} from './types';
-import {isFirstTeam,isLowerTeam,teamClub} from './team-ids';
+import {isFarmOnlyClub,isFirstTeam,isLowerTeam,teamClub} from './team-ids';
 
 export const retirementHonorRules={rookieSeasons:3,rookieWarThreshold:3,registrationRatio:careerRegistrationRatio,ceremonyTotal:10,ceremonyConsecutive:7,tourTotal:13,tourConsecutive:10,debutCeremony:20,debutTour:23,debutTradeGrace:2,numberConsecutive:10,numberAfterTrade:13,numberWar:40,numberScore:50,
   // 은퇴 시 무소속이어도 마지막 소속 구단 기준으로 예우: 은퇴식은 무소속 2시즌, 은퇴 투어는 1시즌까지
@@ -20,7 +20,7 @@ export const retirementHonorRules={rookieSeasons:3,rookieWarThreshold:3,registra
   // 통산 기록은 게임 기록 규모(타격 기록이 KBO보다 많이 쌓임)에 맞춘 값이다
   milestones:{homeRuns:600,hits:3000,wins:200,saves:250,strikeouts:2500,winsWithSaves:{wins:100,saves:150}}} as const;
 export function validHonorDays(value:Record<string,number>,maximum:number){
-  return !!value&&typeof value==='object'&&!Array.isArray(value)&&Object.entries(value).every(([club,days])=>/^[0-9]$/.test(club)&&Number.isInteger(days)&&days>=0&&days<=maximum)&&Object.values(value).reduce((sum,n)=>sum+n,0)<=maximum;
+  return !!value&&typeof value==='object'&&!Array.isArray(value)&&Object.entries(value).every(([club,days])=>/^(?:[0-9]|1[01])$/.test(club)&&Number.isInteger(days)&&days>=0&&days<=maximum)&&Object.values(value).reduce((sum,n)=>sum+n,0)<=maximum;
 }
 export function validHonorRegistration(value:{seasonDays:number;firstDaysByClub:Record<string,number>;injuryDaysByClub?:Record<string,number>}){
   return Number.isInteger(value.seasonDays)&&value.seasonDays>=0&&value.seasonDays<=366&&validHonorDays(value.firstDaysByClub,value.seasonDays)&&validHonorDays(value.injuryDaysByClub??{},value.seasonDays)
@@ -213,9 +213,11 @@ export function retirementEligibility(s:GameState,p:Player,withProgress=false){
   const progress:RetirementHonorProgress|undefined=withProgress?{club,cumulative,clubScore:(clubCriteria?.clubWar??0)+(clubCriteria?.awardBonus??0),clubWar:clubCriteria?.clubWar??0,seasons,consecutive,
     longest:Math.max(0,...(pro?.service??[]).filter(row=>row.club===club).map(row=>years.filter(year=>year>=row.from&&year<=row.to).length)),
     tradeException:club!==undefined&&!!pro&&clubTradeException(pro,club,years),debutClubSeasons:debutSeasons,...(achievement?{achievement}:{})}:undefined;
+  // 2군 전용 구단(포항·문경)은 은퇴식·은퇴 투어·영구결번이 없다.
+  const farmOnly=club!==undefined&&isFarmOnlyClub(club);
   return {club,score,grade,seasons,consecutive,oneClub,criteria,debutSeasons,
     ...(progress?{progress}:{}),
-    ceremony:debutSeasons>=retirementHonorRules.debutCeremony||club!==undefined&&meetsHonorTier(retirementHonorRules.ceremonyTiers,clubCriteria?.clubWar??0,achievement?.points??0)&&(seasons>=retirementHonorRules.ceremonyTotal||consecutive>=retirementHonorRules.ceremonyConsecutive),
-    tour:tourAllowed&&(debutSeasons>=retirementHonorRules.debutTour||club!==undefined&&meetsHonorTier(retirementHonorRules.tourTiers,clubCriteria?.clubWar??0,achievement?.points??0)&&(seasons>=retirementHonorRules.tourTotal||consecutive>=retirementHonorRules.tourConsecutive)),
-    retiredNumber:!!criteria&&!!achievement?.met};
+    ceremony:!farmOnly&&debutSeasons>=retirementHonorRules.debutCeremony||club!==undefined&&meetsHonorTier(retirementHonorRules.ceremonyTiers,clubCriteria?.clubWar??0,achievement?.points??0)&&(seasons>=retirementHonorRules.ceremonyTotal||consecutive>=retirementHonorRules.ceremonyConsecutive),
+    tour:!farmOnly&&tourAllowed&&(debutSeasons>=retirementHonorRules.debutTour||club!==undefined&&meetsHonorTier(retirementHonorRules.tourTiers,clubCriteria?.clubWar??0,achievement?.points??0)&&(seasons>=retirementHonorRules.tourTotal||consecutive>=retirementHonorRules.tourConsecutive)),
+    retiredNumber:!farmOnly&&!!criteria&&!!achievement?.met};
 }

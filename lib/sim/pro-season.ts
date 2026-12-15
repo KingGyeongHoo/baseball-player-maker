@@ -52,9 +52,13 @@ import {archiveProfessionalSeason,recordSeasonRetiree,registerRetiredNumber,regi
 import {cloneGameState} from './state-clone';
 import {faPackageSummary,payOption} from './pro-fa-package';
 export {archiveProfessionalSeason,retireProfessional} from "./pro-retirement";
+import {dischargeMilitaryPlayers,farmLeagueActive,isServingMilitary,prepareFarmClubsForSeason} from './farm-clubs';
+import {divisionStandings} from './league-standings';
 
 function payroll(s:GameState,p:Player){
   const pro=p.professional!,year=s.calendar.seasonYear;if(pro.salaries.some(row=>row.year===year))return;
+  // 상무 복무 중에는 연봉 지급이 멈춘다(단계 1: 시즌 결산 시점에 복무 중이면 그해 연봉 없음)
+  if(isServingMilitary(p))return;
   const contract=pro.contract;
   const guaranteed=pro.guarantees?.filter(g=>g.year===year)??[];
   for(const g of guaranteed){pro.salaries.push({year,club:g.club,amount:g.amount,salary:g.amount});pro.earnings+=g.amount;}
@@ -206,7 +210,7 @@ export function closeProfessionalSeason(s:GameState){
   freezeSeasonRankings(s,warContext);
   for(const p of s.players){if(!p.professional)continue;p.professional.proBonus=0;if(p.professional.employment==="freeAgent")p.professional.unattachedYears++;}
   const titles=individualAwards(s);
-  const awards=[...regularAwards(s,titles,warContext),...[...(w.postseason?.series??[]),...(w.farmPostseason?.series??[])].flatMap(series=>series.mvp?[structuredClone(series.mvp)]:[])];w.seasons.push({year:w.year,endDate:s.date,standings:careerLeagueTable(s.calendar,"pro-first"),farmStandings:careerLeagueTable(s.calendar,"pro-second"),champion:w.postseason?.champion??null,farmChampion:w.farmPostseason?.champion??null,...(w.farmPostseason?{farmPostseason:structuredClone(w.farmPostseason)}:{}),awards,draft:[],individualAwards:titles,rookieRulesVersion,...(w.allstar?{allstar:structuredClone(w.allstar)}:{}),...(w.postseason?{postseasonPlaces:placesFromPostseason(w.postseason)}:{}),leaders:snapshotLeaders(s)});
+  const awards=[...regularAwards(s,titles,warContext),...[...(w.postseason?.series??[]),...(w.farmPostseason?.series??[])].flatMap(series=>series.mvp?[structuredClone(series.mvp)]:[])];w.seasons.push({year:w.year,endDate:s.date,standings:careerLeagueTable(s.calendar,"pro-first"),farmStandings:careerLeagueTable(s.calendar,"pro-second"),...(s.calendar.competitions.find(c=>c.id==="pro-second")?.divisions?{farmDivisions:divisionStandings(s.calendar,"pro-second").map(d=>({id:d.id!,name:d.name,standings:d.standings}))}:{}),champion:w.postseason?.champion??null,farmChampion:w.farmPostseason?.champion??null,...(w.farmPostseason?{farmPostseason:structuredClone(w.farmPostseason)}:{}),awards,draft:[],individualAwards:titles,rookieRulesVersion,...(w.allstar?{allstar:structuredClone(w.allstar)}:{}),...(w.postseason?{postseasonPlaces:placesFromPostseason(w.postseason)}:{}),leaders:snapshotLeaders(s)});
   const archived=w.seasons.at(-1)!;if(awards.length||titles.length)archived.awardsCeremony={version:1,scheduledAt:awardsDate(w.year)};
   syncClubAwardCounts(s);
   const p=getPlayer(s),notice=professionalSeasonFinishNotice(s);
@@ -381,9 +385,12 @@ export function startNextProSeason(s:GameState,unattached=false){
     pro.registration={year,days:0};if(pro.twoWayReview){pro.twoWayReview.qualifiedDays=pro.twoWayReview.belowDays=0;delete pro.twoWayReview.lastDate;}const stint=pro.service.at(-1);if(stint&&pro.employment==="active")stint.to=year;
   }
   for(const club of w.clubs){club.nextReview=campDate;const rank=w.seasons.at(-1)?.standings.findIndex(r=>r.teamId===club.id)??5;club.direction=rank<3?"contend":rank>6?"rebuild":"balanced";}
-  s.calendar=developmentCalendar(year,true);s.date=campDate;s.phase="weekStart";s.report=null;s.records=emptyRecord();delete s.weekProgress;delete s.matchProgress;delete s.matchEffect;s.careerEvent=null;delete s.pendingEventOutcome;s.pendingEvents=[];
+  // 기존 세이브는 여기서(다음 시즌 개막 준비) 2군 전용 구단과 12팀 2군 리그로 이전한다. 시즌 중에는 바꾸지 않는다.
+  prepareFarmClubsForSeason(s,year);
+  s.calendar=developmentCalendar(year,true,farmLeagueActive(s));s.date=campDate;s.phase="weekStart";s.report=null;s.records=emptyRecord();delete s.weekProgress;delete s.matchProgress;delete s.matchEffect;s.careerEvent=null;delete s.pendingEventOutcome;s.pendingEvents=[];
   for(const team of s.teams){team.wins=0;team.losses=0;team.draws=0;}
   w.year=year;w.stage="camp";w.regularEnd=s.calendar.competitions.find(c=>c.id==="pro-first")!.endDate;w.seasonClosed=false;delete w.postseason;delete w.farmPostseason;delete w.market;
+  dischargeMilitaryPlayers(s);
   syncTrainingDiary(p);
   for(let club=0;club<regularClubCount;club++)normalizeFirstTeamRoster(s,club);
   ensurePlayableFarmRosters(s);

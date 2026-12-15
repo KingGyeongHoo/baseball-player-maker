@@ -10,7 +10,7 @@ import {allstarMvps,selectAllstarMvps} from './pro-allstar-result';
 import {createProWarContext} from './pro-war';
 import type {CareerEvent,Game,GameState,Player,Position} from "./types";
 import type {AllstarCandidate,AllstarLeague,AllstarLevel,AllstarMember,AllstarSide,AllstarTeam,ProAllstarSeason} from "./pro-allstar-types";
-import {isFirstTeam,isSecondTeam,teamClub} from "./team-ids";
+import {farmDivision,isFirstTeam,isSecondTeam,teamClub} from "./team-ids";
 
 export const allstarSlots:Position[]=["SP","RP","CP","C","1B","2B","3B","SS","LF","CF","RF","DH"];
 export const allstarSides:AllstarSide[]=["blue","white"];
@@ -19,6 +19,10 @@ export const allstarSideLabels={blue:"BLUE Team",white:"WHITE Team"};
 export const allstarRules={selectionGrowthWeeks:3,mvpGrowthWeeks:2};
 const blueClubs=new Set([0,9,7,3,4]);
 export const allstarSide=(club:number):AllstarSide=>blueClubs.has(teamClub(club))?"blue":"white";
+/** 12팀 2군 리그의 2군 올스타는 북부(BLUE 자리) 대 남부(WHITE 자리)로 겨룬다 */
+export const divisionalAllstar=(s:Pick<GameState,"proWorld">,level:AllstarLevel)=>level==="second"&&s.proWorld?.farmLeagueVersion===1;
+export const allstarSideOf=(s:Pick<GameState,"proWorld">,level:AllstarLevel,teamId:number):AllstarSide=>divisionalAllstar(s,level)?farmDivision(teamClub(teamId))==="north"?"blue":"white":allstarSide(teamId);
+export const allstarSideName=(s:Pick<GameState,"proWorld">,level:AllstarLevel,side:AllstarSide)=>divisionalAllstar(s,level)?side==="blue"?"북부":"남부":side==="blue"?"BLUE":"WHITE";
 const fieldPositions:Position[]=["C","SS","CF","2B","1B","3B","LF","RF","DH"];
 const team=():AllstarTeam=>({ballots:{},roster:[],withdrawn:[]});
 const league=():AllstarLeague=>({blue:team(),white:team()});
@@ -59,7 +63,7 @@ export function allstarBallot(s:GameState,level:AllstarLevel,side:AllstarSide,sl
   const rows=allstarSeasonView(s).levels[level][side].ballots[slot]??[];
   return [...rows].sort(rankCandidates);
 }
-function pool(s:GameState,level:AllstarLevel,side:AllstarSide){return s.players.filter(p=>eligible(p,level)&&allstarSide(p.teamId)===side);}
+function pool(s:GameState,level:AllstarLevel,side:AllstarSide){return s.players.filter(p=>eligible(p,level)&&allstarSideOf(s,level,p.teamId)===side);}
 export function updateAllstarVotes(s:GameState,includeFinal=false){
   const season=ensureAllstarSeason(s);if(!season||season.skipped||season.finalizedAt)return;
   for(const date of allstarVotingDates(season.year)){
@@ -115,7 +119,7 @@ export function finalizeAllstars(s:GameState){
   season.finalizedAt=`${season.year}-06-30`;
   const mine=getPlayer(s),selected=mine.professional?.allstarHistory?.find(row=>row.year===season.year);
   proNews(s,`${season.year} 1·2군 올스타 최종 명단 확정`,`${season.year}:allstar-final`);
-  if(selected)proNotice(s,`allstar-selected:${season.year}`,`${selected.level==="first"?"":"2군 "}올스타에 선발됐습니다`,`${allstarSideLabels[selected.side]} · ${selected.method==="vote"?"투표 선발":"감독 추천"}. 평판 보상이 반영됐습니다. 7월 올스타 무대를 준비합니다.`);
+  if(selected)proNotice(s,`allstar-selected:${season.year}`,`${selected.level==="first"?"":"2군 "}올스타에 선발됐습니다`,`${divisionalAllstar(s,selected.level)?`${allstarSideName(s,selected.level,selected.side)} 올스타`:allstarSideLabels[selected.side]} · ${selected.method==="vote"?"투표 선발":"감독 추천"}. 평판 보상이 반영됐습니다. 7월 올스타 무대를 준비합니다.`);
   return true;
 }
 function replaceUnavailable(s:GameState,level:AllstarLevel){
@@ -149,7 +153,7 @@ export function prepareAllstarDay(s:GameState){
     level.prepared=true;
     const keys=isPitcher(mine.primaryRole)?["velocity","control","movement"] as const:["contact","power","speed","defense"] as const;
     const weak=[...keys].sort((a,b)=>mine.stats[a]-mine.stats[b])[0];
-    userEvent(s,`AS-PREP-${selection.level}`,"별들의 무대에 초대받았다",`${allstarSideLabels[selection.side]}의 ${selection.level==="first"?"":"2군 "}올스타. ${date} 경기를 앞두고 준비 방식을 정한다. 선발 경험의 능력 성장은 이미 반영됐으며 실제 출전 때 피로와 부상 위험이 생긴다.`,[
+    userEvent(s,`AS-PREP-${selection.level}`,"별들의 무대에 초대받았다",`${divisionalAllstar(s,selection.level)?`${allstarSideName(s,selection.level,selection.side)}`:allstarSideLabels[selection.side]}의 ${selection.level==="first"?"":"2군 "}올스타. ${date} 경기를 앞두고 준비 방식을 정한다. 선발 경험의 능력 성장은 이미 반영됐으며 실제 출전 때 피로와 부상 위험이 생긴다.`,[
       {id:"routine",label:"평소 루틴과 회복에 집중한다",outcomes:[{weight:100,message:"새 무대에서도 내 페이스를 지키기로 했다.",fatigue:-3}]},
       {id:"team",label:"다른 구단 선수들과 호흡을 맞춘다",outcomes:[{weight:100,message:"낯선 동료들과 야구 이야기를 나누며 긴장을 풀었다.",fatigue:-1,reputation:.5}]},
       {id:"learn",label:"다른 올스타 선수에게 기술을 배운다",outcomes:[{weight:60,message:"상대의 시범을 따라 해보며 내 약점을 다듬을 감각을 찾았다.",weeks:{[weak]:3},fatigue:2},{weight:40,message:"당장 동작에 붙지는 않았지만 상황을 읽는 새로운 관점을 얻었다.",weeks:{bq:1},fatigue:1}]},

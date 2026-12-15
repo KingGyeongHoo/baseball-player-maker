@@ -18,9 +18,10 @@ import {initializeAgingProfile} from "./pro-growth";
 import type {GameState,Player,Position} from "./types";
 import type {SalaryContract} from "./pro-types";
 import {discardRetiredPlayers} from "./retired-records";
-import {inClub,isFirstTeam,isLowerTeam,isReserveTeam,regularClubCount,secondTeamOf,teamClub,thirdTeamOf} from "./team-ids";
+import {POHANG_CLUB,hasFirstTeam,inClub,isFirstTeam,isLowerTeam,isReserveTeam,regularClubCount,secondTeamOf,teamClub,thirdTeamOf} from "./team-ids";
 import {markHonorInjuryLeave} from './retirement-honors';
-import {syncProClubNames} from "./club-names";
+import {clubLabel,syncProClubNames} from "./club-names";
+import {ensureFarmClubTeams} from "./farm-clubs";
 import {compareClosers,proPostseasonStarter,proRotationStarter,proStarterReady} from './pro-balance';
 import {createCareerNPC,firstTeamRosterCapacity,firstTeamSlotPosition} from './pro-roster';
 import {trimPostseasonRostersForOpening} from './pro-postseason-roster';
@@ -71,7 +72,7 @@ export function ensureProWorld(s:GameState) {
   enforceProStarterStamina(s);
   upgradeRawSeasonWar(s);
   if(info&&p.professional){p.professional.rookieYear=info.rookieYear;if(info.debutDate)p.professional.firsts.debut??=info.debutDate;}
-  ensureProSquadTeams(s);
+  ensureProSquadTeams(s);ensureFarmClubTeams(s);
   restoreGuaranteedSquads(s);
   if(needsProSquadUpgrade(s)){
     // Older worlds had only four middle relievers per level. Add minor-league
@@ -84,7 +85,7 @@ export function ensureProWorld(s:GameState) {
   }
   if(['camp','regular','summary','offseason'].includes(s.proWorld.stage)&&!s.weekProgress&&!s.matchProgress)for(let club=0;club<regularClubCount;club++)normalizeFirstTeamRoster(s,club);
 }
-export function clubName(s:GameState,club:number|null) {return club===null||club<0?"무소속":s.teams[club]?.name.replace(/ [12]군$/,"")??`구단 ${club+1}`;}
+export function clubName(s:GameState,club:number|null) {return club===null||club<0?"무소속":clubLabel(s,club,`구단 ${club+1}`);}
 export function recordProfessionalDay(s:GameState) {
   const w=s.proWorld;if(!w||w.stage==="retired")return;
   const first=s.calendar.competitions.find(c=>c.id==="pro-first");
@@ -182,7 +183,8 @@ export function reviewLeagueRegistrations(s:GameState) {
 }
 export function reviewReserveRegistrations(s:GameState){
   const w=s.proWorld;if(!w||!["camp","regular"].includes(w.stage))return;
-  for(const club of w.clubs){
+  // 포항은 1군이 없지만 잔류군·육성 → 2군 등록 심사는 같은 규칙을 쓴다
+  for(const club of [...w.clubs,...(w.farmLeagueVersion===1?[{id:POHANG_CLUB}]:[])]){
     if(s.date<`${w.year}-03-15`)continue;
     for(const up of reservePromotionCandidates(s,club.id)){
       if(up.professional?.lastRegistration&&s.date<addDays(up.professional.lastRegistration,14))continue;
@@ -220,7 +222,7 @@ export function balanceSquadDepth(s:GameState){
 export function prepareEvaluationOpportunities(s:GameState,gameIds:string[]){
   if(!s.proWorld||s.proWorld.seasonClosed||!['camp','regular'].includes(s.proWorld.stage))return;
   const farmClubs=[...new Set(gameIds.flatMap(id=>{const g=s.calendar.events.find(g=>g.id===id);return g?.competitionId==="pro-second"&&g.status==="scheduled"&&g.date===s.date?[teamClub(g.homeTeamId),teamClub(g.awayTeamId)]:[];}))];
-  if(farmClubs.length){ensurePlayableFarmRosters(s,farmClubs);for(const club of farmClubs)normalizeFirstTeamRoster(s,club);}
+  if(farmClubs.length){ensurePlayableFarmRosters(s,farmClubs);for(const club of farmClubs)if(hasFirstTeam(club))normalizeFirstTeamRoster(s,club);}
   for(const id of gameIds){const game=s.calendar.events.find(g=>g.id===id);if(!game||game.competitionId!=="pro-second"||game.status!=='scheduled'||game.date!==s.date||game.evaluationPlayers)continue;
     game.evaluationPlayers=[];
     const reserved=new Set(s.calendar.events.filter(g=>g.id!==game.id&&g.date===s.date&&['scheduled','inProgress'].includes(g.status)).flatMap(g=>g.evaluationPlayers??[]));

@@ -29,6 +29,23 @@ function verify(calendar){
   }
   assert.ok(games.every(g=>new Date(g.date).getUTCDay()!==4&&!allstarBreak(g.date,calendar.seasonYear)));
 }
+// 2군 12팀 확대 전(기존 세이브) 형식: 10팀 단일 리그와 상위 4팀 토너먼트
+// 12팀 북부·남부 형식: 같은 지구 15경기, 다른 지구 7경기(3연전 2번 + 단판 1번)
+function verifyDivisions(calendar){
+  const games=farm(calendar),divisions=calendar.competitions.find(c=>c.id==='pro-second').divisions;assert.equal(games.length,702);
+  assert.deepEqual(divisions.map(d=>d.name),['북부리그','남부리그']);assert.deepEqual(divisions.map(d=>d.teamIds.length),[6,6]);
+  const ids=divisions.flatMap(d=>d.teamIds);assert.deepEqual([...ids].sort((a,b)=>a-b),[10,11,12,13,14,15,16,17,18,19,110,111]);
+  for(const team of ids){
+    const mine=games.filter(g=>[g.homeTeamId,g.awayTeamId].includes(team)),own=divisions.find(d=>d.teamIds.includes(team)).teamIds;
+    assert.equal(mine.length,117);assert.equal(new Set(mine.map(g=>g.date)).size,117);const home=mine.filter(g=>g.homeTeamId===team).length;assert.ok(home>=57&&home<=60,String(home));
+    for(const opponent of ids)if(opponent!==team)assert.equal(mine.filter(g=>[g.homeTeamId,g.awayTeamId].includes(opponent)).length,own.includes(opponent)?15:7);
+  }
+  assert.ok(games.every(g=>new Date(g.date).getUTCDay()!==4&&!allstarBreak(g.date,calendar.seasonYear)));
+}
+function legacyFixture(){const s=fixture(),w=s.proWorld;
+  for(const p of s.players)if(p.military){p.teamId=p.military.club+10;delete p.military;}
+  s.players=s.players.filter(p=>p.teamId<100);s.teams=s.teams.filter(t=>t.id<100);delete w.farmLeagueVersion;delete w.farmClub;
+  const year=s.calendar.seasonYear;s.calendar=developmentCalendar(year,true);w.regularEnd=s.calendar.competitions.find(c=>c.id==='pro-first').endDate;return s;}
 function fixture(){const s=structuredClone(template);s.proWorld.stage='regular';s.careerNotice=null;s.noticeQueue=[];s.careerEvent=null;delete s.weekProgress;delete s.matchProgress;return s;}
 function endRegular(s){const c=s.calendar.competitions.find(c=>c.id==='pro-second');s.date=c.endDate;for(const g of farm(s.calendar)){g.status='completed';g.score=[2,1];}reviewFarmPostseason(s);}
 function completePlayoffs(s,ties=false){
@@ -55,6 +72,20 @@ test('117 games mean 13 against every opponent, 58/59 home dates, same opening a
   }
 });
 
+test('12-team farm league: two divisions, 117 games, single-game final between division winners with the better record at home',()=>{
+  for(let year=2027;year<=2040;year++){const c=developmentCalendar(year,true,true);verifyDivisions(c);assert.equal(c.events.length,1467);}
+  const s=fixture();verifyDivisions(s.calendar);const north=s.calendar.competitions.find(c=>c.id==='pro-second').divisions[0].teamIds;
+  const c=s.calendar.competitions.find(c=>c.id==='pro-second');s.date=c.endDate;
+  // 북부 1위(10)는 전승, 남부 1위(14)는 그다음 성적
+  for(const g of farm(s.calendar)){g.status='completed';const winner=[10,14].find(t=>[g.homeTeamId,g.awayTeamId].includes(t))??g.homeTeamId;g.score=g.homeTeamId===winner?[3,1]:[1,3];}
+  reviewFarmPostseason(s);const post=s.proWorld.farmPostseason;assert.equal(post.format,'final-v1');assert.deepEqual(post.seeds,[10,14]);assert.ok(north.includes(10));
+  const finals=s.calendar.events.filter(g=>isFarmPostseason(g.competitionId));assert.equal(finals.length,1);assert.equal(finals[0].homeTeamId,10);assert.equal(finals[0].awayTeamId,14);
+  // 무승부는 재경기, 결판이 나면 단판으로 끝난다
+  let date=finals[0].date;s.date=date;finals[0].status='completed';finals[0].score=[2,2];finishCompetitionDay(s.calendar,date);reviewFarmPostseason(s);assert.equal(post.champion,undefined);
+  const replay=s.calendar.events.filter(g=>isFarmPostseason(g.competitionId)&&g.status==='scheduled');assert.equal(replay.length,1);assert.equal(replay[0].homeTeamId,10);
+  s.date=replay[0].date;replay[0].status='completed';replay[0].score=[1,4];finishCompetitionDay(s.calendar,s.date);reviewFarmPostseason(s);assert.equal(s.proWorld.farmPostseason.champion,14);
+});
+
 test('farm playoffs respect September opening, Thursday rest and delayed regular-season completion',()=>{
   assert.equal(farmPostseasonOpeningDate(2033),'2033-09-02');
   assert.equal(farmPostseasonOpeningDate(2027),'2027-09-01');
@@ -65,7 +96,7 @@ test('farm playoffs respect September opening, Thursday rest and delayed regular
 });
 
 function oldFarmBracket(){
-  const s=fixture();endRegular(s);const early=e.addDays(s.date,1);
+  const s=legacyFixture();endRegular(s);const early=e.addDays(s.date,1);
   for(const g of s.calendar.events.filter(g=>isFarmPostseason(g.competitionId)))g.date=early;
   for(const c of s.calendar.competitions.filter(c=>isFarmPostseason(c.id)))c.startDate=c.endDate=early;
   for(const row of s.proWorld.farmPostseason.series)row.lastDate=early;
@@ -104,7 +135,7 @@ test('farm date migration preserves started and finished playoffs and waits for 
 
 test('72-game save upgrades preserve played games and records and fill every pair to thirteen',()=>{
   for(const midseason of [false,true]){
-    const s=fixture(),year=s.calendar.seasonYear;
+    const s=legacyFixture(),year=s.calendar.seasonYear;
     const old=threeGameSchedule(year,Array.from({length:10},(_,i)=>i+10),8,'03-22','pro-second',true);
     s.calendar.events=s.calendar.events.filter(g=>g.competitionId!=='pro-second').concat(old).sort((a,b)=>a.date.localeCompare(b.date));delete s.calendar.proFarmScheduleVersion;
     s.date=midseason?`${year}-05-20`:`${year}-02-01`;
@@ -133,7 +164,7 @@ test('no game, off-date game, completed game and offseason never announce an eva
 });
 
 test('farm postseason entry includes all lower squads, excludes first team and preserves selection priority',()=>{
-  const s=fixture();
+  const s=legacyFixture();
   // Explicitly supply each lower tier; generated depth no longer reserves a DH job.
   for(let club=0;club<10;club++)for(const tier of [20,30])if(!s.players.some(p=>p.teamId===club+tier)){
     const p=structuredClone(s.players.find(p=>p.teamId===club+10));p.id=`farm-entry-${club}-${tier}`;p.teamId=club+tier;p.proContract.status=tier===30?'developmental':'regular';s.players.push(p);
@@ -170,7 +201,7 @@ test('farm postseason notices use the team name with one squad suffix, including
 });
 
 test('actual farm playoff records stay separate and survive saves, worker transfer, career archive and rollover',()=>{
-  const s=fixture();endRegular(s);const g=s.calendar.events.find(g=>isFarmPostseason(g.competitionId)),club=g.homeTeamId%10;
+  const s=legacyFixture();endRegular(s);const g=s.calendar.events.find(g=>isFarmPostseason(g.competitionId)),club=g.homeTeamId%10;
   // A full rested real roster, including third/developmental players, avoids fixture fatigue.
   for(const p of s.players){p.fatigue=0;p.forcedRest=false;p.injury=null;p.lastPitched=null;p.trainingPolicy.mode='train';}
   s.date=g.date;const before=new Map(s.players.map(p=>[p.id,structuredClone({season:p.seasonStats,levels:p.seasonByLevel,post:p.seasonPostseason})]));
@@ -188,7 +219,7 @@ test('actual farm playoff records stay separate and survive saves, worker transf
   reviewFarmPostseason(s);completePlayoffs(s);const champ=s.proWorld.farmPostseason.champion;
   s.date=s.proWorld.regularEnd;s.proWorld.postseason={format:'kbo-v1',seeds:[0,1,2,3,4],series:[],champion:0};life.closeProfessionalSeason(s);assert.equal(s.proWorld.seasons.at(-1).farmChampion,champ);
   // Start a fresh campaign with the already contracted demo player.
-  s.careerNotice=null;s.noticeQueue=[];const mine=e.getPlayer(s);mine.professional.employment='active';mine.professional.contract={...mine.professional.contract,club:mine.teamId%10,startYear:s.calendar.seasonYear,endYear:s.calendar.seasonYear+2};life.startNextProSeason(s);assert.equal(s.proWorld.farmPostseason,undefined);assert.ok(s.players.every(p=>!p.seasonFarmPostseason?.batting.PA&&!p.seasonFarmPostseason?.pitching.BF));verify(s.calendar);
+  s.careerNotice=null;s.noticeQueue=[];const mine=e.getPlayer(s);mine.professional.employment='active';mine.professional.contract={...mine.professional.contract,club:mine.teamId%10,startYear:s.calendar.seasonYear,endYear:s.calendar.seasonYear+2};life.startNextProSeason(s);assert.equal(s.proWorld.farmPostseason,undefined);assert.ok(s.players.every(p=>!p.seasonFarmPostseason?.batting.PA&&!p.seasonFarmPostseason?.pitching.BF));verifyDivisions(s.calendar);assert.equal(s.proWorld.farmLeagueVersion,1);
 });
 
 test('first-team and late farm playoffs run independently without freezing either competition',()=>{
@@ -198,7 +229,7 @@ test('first-team and late farm playoffs run independently without freezing eithe
 
 
 test('each farm semifinal and final selects an MVP immediately, displays it and archives all three separately',()=>{
-  const s=fixture();endRegular(s);
+  const s=legacyFixture();endRegular(s);
   const expected=new Map();
   for(let guard=0;guard<20&&s.proWorld.farmPostseason.champion===undefined;guard++){
     const pending=s.calendar.events.filter(g=>isFarmPostseason(g.competitionId)&&g.status==='scheduled');

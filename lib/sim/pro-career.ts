@@ -23,6 +23,8 @@ import {isRemovedAwardCelebration,queuePersonalAwardNotices} from './pro-awards-
 import {clubAwardLevel,clubAwardNames} from './pro-career-evaluation';
 import {pendingNationalOffseason} from './national-tournament';
 import {cloneGameState} from './state-clone';
+import {installFarmLeagueClubs} from './farm-clubs';
+import {teamById} from './club-names';
 import {regularClubCount,isGameTeam,isFirstTeam,thirdTeamOf,developmentalTeamOf,isDevelopmentalTeam,isSecondTeam,secondTeamOf} from "./team-ids";
 
 export type CareerChoice = "join" | "tryout" | "college" | "developmental" | "direct";
@@ -67,12 +69,12 @@ export const acknowledgeCareer = (input: GameState): GameState => {
 };
 function path(s: GameState) {
   const p = getPlayer(s);
-  return s.postSchool ??= { graduationYear: s.calendar.seasonYear, graduationSchool: s.teams[p.teamId].name, collegeYears: 0, tryouts: [] };
+  return s.postSchool ??= { graduationYear: s.calendar.seasonYear, graduationSchool: teamById(s,p.teamId)!.name, collegeYears: 0, tryouts: [] };
 }
 export function archiveCareerSeason(s: GameState, p: Player) {
   const year = s.calendar.seasonYear;
   if (p.career.some(row => row.year === year)) return;
-  p.career.push({ year, grade: p.grade, records: structuredClone(p.seasonStats), stats: { ...p.stats }, schoolId: p.teamId, schoolName: s.teams[p.teamId].name,
+  p.career.push({ year, grade: p.grade, records: structuredClone(p.seasonStats), stats: { ...p.stats }, schoolId: p.teamId, schoolName: teamById(s,p.teamId)?.name ?? "무소속",
     ...(s.careerMode ? { careerMode: s.careerMode, age: p.age } : {}), ...(p.seasonByLevel ? { byLevel: structuredClone(p.seasonByLevel) } : {}),...(p.seasonSpring?{spring:structuredClone(p.seasonSpring)}:{}),...(p.seasonFarmPostseason?{farmPostseason:structuredClone(p.seasonFarmPostseason)}:{}),...(p.seasonPostseason?{postseason:structuredClone(p.seasonPostseason),byClub:structuredClone(p.seasonByClub??{})}:{}) });
 }
 function offSeason(p: Player, from: string, to: string) {
@@ -91,7 +93,7 @@ function resetWorld(s: GameState, p: Player, year: number, pro: boolean) {
   offSeason(p,oldDate,campDate); s.date = campDate; s.careerMode = pro ? "pro" : "college";
   p.careerMode = s.careerMode; p.grade = pro ? 0 : 4; p.age = 18 + year - path(s).graduationYear;
   p.seasonByLevel = pro ? { first: emptyRecord(), second: emptyRecord() } : undefined;
-  s.calendar = developmentCalendar(year,pro); s.phase = "weekStart"; s.report = null; s.records = emptyRecord(); s.pendingEvents = [];
+  s.calendar = developmentCalendar(year,pro,pro); s.phase = "weekStart"; s.report = null; s.records = emptyRecord(); s.pendingEvents = [];
   s.careerEvent = null; s.lastCareerEventWeek = s.week; delete s.weekProgress; delete s.matchProgress; delete s.matchEffect; delete s.careerOpportunities;
 }
 export function continueCareer(input: GameState, choice: CareerChoice, developmentalClub?: string): GameState {
@@ -135,7 +137,7 @@ export function continueCareer(input: GameState, choice: CareerChoice, developme
     p.teamId = hash(`${s.seed}:college`) % 12;
     s.players = s.teams.flatMap(t => slots.map((_,i) => npc(`${s.seed}:college:${year}:${t.id}:${i}`,t.id,i,"college")));
     s.players.push(p); resetWorld(s,p,year,false);
-    notice(s,"entry","대학에서 다시 시작합니다",`${s.teams[p.teamId].name}에서 ${info.collegeYears}번째 육성 시즌을 시작합니다. 시즌 뒤 게임용 재도전 드래프트와 입단 테스트 기회가 주어집니다.`); return s;
+    notice(s,"entry","대학에서 다시 시작합니다",`${teamById(s,p.teamId)?.name}에서 ${info.collegeYears}번째 육성 시즌을 시작합니다. 시즌 뒤 게임용 재도전 드래프트와 입단 테스트 기회가 주어집니다.`); return s;
   }
   if (club < 0) throw new Error("입단할 구단을 확인할 수 없습니다.");
   // Preserve the actual draft class, including its personal school records.
@@ -158,6 +160,7 @@ export function continueCareer(input: GameState, choice: CareerChoice, developme
   p.proContract={status:developmentalEntry?"developmental":"regular",joinedDate:s.date};
   if(developmentalEntry){p.teamId=developmentalTeamOf(club);info.pro.level="developmental";}
   ensureProWorld(s);
+  installFarmLeagueClubs(s,year);
   syncJerseyNumbers(s);
   capturePlayerEvaluations(s,"entry");
   notice(s,"entry",developmentalEntry ? "신고선수로 프로에 입단했습니다" : "프로 유니폼을 입었습니다",developmentalEntry

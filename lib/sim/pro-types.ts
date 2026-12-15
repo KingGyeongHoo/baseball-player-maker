@@ -51,7 +51,7 @@ export type ClubRecords = {first:RecordLine;second:RecordLine;postseason:RecordL
 export type ProAward = {year:number;kind:string;playerId:string;playerName:string;club:number;value:number;category?:"goldGlove"|"mvp"|"rookie"|"seriesMvp";series?:ProSeries['stage'];seriesId?:string;level?:"first"|"second";position?:Position|"P";field?:"pitching"|"batting";records?:RecordLine};
 export type Standing = LeagueStanding;
 export type ProIndividualAward={level:"first"|"second";field:"batting"|"pitching";metric:string;label:string;value:number;format?:"rate"|"decimal"|"innings"|"percent";winners:{playerId:string;playerName:string;club:number}[]};
-export type ProSeasonArchive = {year:number;endDate?:string;standings:Standing[];farmStandings:Standing[];champion:number|null;farmChampion?:number|null;farmPostseason?:{seeds:number[];series:ProSeries[];champion?:number};awards:ProAward[];draft:DraftPick[];allstar?:ProAllstarSeason;awardsCeremony?:{version:1;scheduledAt:string;presentedAt?:string;celebrationsQueued?:true;individualTitlesQueued?:true};individualAwards?:ProIndividualAward[];rookieRulesVersion?:1|2;postseasonPlaces?:{gold?:number;silver?:number;bronze?:number};leaders?:ArchivedLeaderBoard[];retirees?:SeasonRetiree[]};
+export type ProSeasonArchive = {year:number;endDate?:string;standings:Standing[];farmStandings:Standing[];champion:number|null;farmChampion?:number|null;farmPostseason?:ProFarmPostseason;farmDivisions?:{id:'north'|'south';name:string;standings:Standing[]}[];awards:ProAward[];draft:DraftPick[];allstar?:ProAllstarSeason;awardsCeremony?:{version:1;scheduledAt:string;presentedAt?:string;celebrationsQueued?:true;individualTitlesQueued?:true};individualAwards?:ProIndividualAward[];rookieRulesVersion?:1|2;postseasonPlaces?:{gold?:number;silver?:number;bronze?:number};leaders?:ArchivedLeaderBoard[];retirees?:SeasonRetiree[]};
 // 시즌 결산 시점의 개인 순위 TOP 10 스냅샷(은퇴 선수가 정리돼도 지난 순위를 보존)
 // 그 시즌을 끝으로 은퇴한 선수(은퇴 NPC는 다음 시즌에 명단에서 지워지므로 요약만 보관한다)
 export type SeasonRetiree={playerId:string;name:string;age:number;position:import("./types").Position;club:number;proYears:number;reason:string};
@@ -62,6 +62,8 @@ export type ContractOffer = {id:string;club:number;year:number;years:number;sala
 export type RetiredNumberCriteria={clubWar:number;awardBonus:number;seasons:number;achievementPoints?:number};
 export type RetiredNumber={club:number;number:number;playerId:string;playerName:string;date:string;score:number;grade?:string;criteria?:RetiredNumberCriteria};
 export type RetirementHonor={club:number;playerId:string;playerName:string;date:string;score:number|null;grade:string;seasons:number;consecutive:number;debutClubSeasons?:number;ceremony:boolean;tour:boolean};
+/** format 'final-v1': 북부 1위와 남부 1위의 단판 결승. seeds는 [북부 1위, 남부 1위] */
+export type ProFarmPostseason={format?:'final-v1';seeds:number[];series:ProSeries[];champion?:number};
 export type ProPostseason={format?:"kbo-v1";rosterVersion?:1;seeds:number[];series:ProSeries[];champion?:number};
 export type ProWorld = {
   retiredInjuries?:Record<string,{name:string;history:import('./injury-system').InjuryEpisode[];retirement?:Player['injuryRetirement']}>;
@@ -76,7 +78,7 @@ export type ProWorld = {
   clubs:{id:number;direction:"contend"|"balanced"|"rebuild";budget:number;deadMoney:Record<string,number>;nextReview?:string;closerId?:string}[];
   seasons:ProSeasonArchive[]; archive:Player[]; retiredRecords?:Record<string,RecordLine>; news:{id:string;date:string;text:string}[];
   postseason?:ProPostseason;
-  farmPostseason?:{seeds:number[];series:ProSeries[];champion?:number};
+  farmPostseason?:ProFarmPostseason;
   postseasonExpansion?:{year:number;clubs:number[];calledUp:string[]};
   openingRosterDate?:string;
   replacedPostseason?:{year:number;date:string;postseason:ProPostseason;games:Game[];competitions:Competition[];records:{playerId:string;records:RecordLine;byClub:Record<string,RecordLine>}[]};
@@ -88,6 +90,10 @@ export type ProWorld = {
   pendingRetirement?:{year:number;reason:string};
   monthly?:{month:string;text:string}; lastMonthly?:string; draftedYears:number[];
   squadsVersion?:1|2;
+  /** 1이면 12팀(북부·남부) 2군 리그와 2군 전용 구단(포항·문경)이 있다. 기존 세이브는 다음 시즌 개막 때 1로 바뀐다 */
+  farmLeagueVersion?:1;
+  /** 2군 전용 구단 포항 웨일즈의 예산·잔여 연봉 부담. clubs에는 1군이 있는 10개 구단만 둔다 */
+  farmClub?:{id:10;budget:number;deadMoney:Record<string,number>};
   rookieCandidates?:Player[];
 };
 

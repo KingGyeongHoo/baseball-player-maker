@@ -5,7 +5,7 @@ import {individualAwards} from './pro-individual-awards';
 import {createProWarContext,levelWarValue,proWarAssessment,type ProWarContext} from './pro-war';
 import {clubAwardNames} from './pro-career-evaluation';
 import {injuryRiskAssessment} from './injury-system';
-import {hasFirstTeam,inClub,regularClubCount,teamClub} from "./team-ids";
+import {farmLeagueClubs,hasFirstTeam,inClub,teamClub} from "./team-ids";
 
 export function performanceValue(p:Player,records:RecordLine,farm=false) {
   const r=records,pit=r.pitching,b=r.batting;
@@ -153,7 +153,8 @@ export function regularAwards(s:GameState,titles:ProIndividualAward[]=individual
       }
     }
   }
-  for(let club=0;club<regularClubCount;club++){
+  // 1군 구단 MVP는 1군이 있는 구단만, 2군 최우수 선수는 2군 리그 12개 구단(포항·문경 포함) 모두
+  for(const club of farmLeagueClubs){
     const first=firstTeamAwards.get(club);if(first)awards.push(first);
     const farm=players.filter(p=>inClub(p.teamId,club)&&(p.seasonByLevel!.second.batting.PA>=50||p.seasonByLevel!.second.pitching.outs>=30)).sort((a,b)=>performanceValue(b,b.seasonByLevel!.second,true)-performanceValue(a,a.seasonByLevel!.second,true)||ovr(b)-ovr(a)||a.id.localeCompare(b.id));
     if(farm[0])add(clubAwardNames.second,farm[0],performanceValue(farm[0],farm[0].seasonByLevel!.second,true));

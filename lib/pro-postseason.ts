@@ -1,6 +1,7 @@
 import type {ProSeries} from "./sim/pro-types";
 import {isFirstTeam,isLowerTeam,teamClub} from "./sim/team-ids";
 import type {GameState} from "./sim/types";
+import {teamById,clubLabel} from "./sim/club-names";
 
 export const postseasonRounds=[
   {stage:"wildcard",id:"wildcard",label:"와일드카드",target:2,games:2,seed:3,from:null,home:[0,0]},
@@ -42,7 +43,7 @@ export function regularSeasonFinishNotice(state:GameState){
   const p=state.players.find(player=>player.id===state.playerId)!;
   const club=p.teamId>=0?teamClub(p.teamId):p.professional?.contract?.club??state.postSchool?.pro?.club??null;
   const rank=(state.proWorld?.postseason?.seeds.indexOf(club??-1)??-1)+1;
-  const team=club===null?"무소속":state.teams[club]?.name.replace(/ [12]군$/,"")??"무소속";
+  const team=club===null?"무소속":clubLabel(state,club,"무소속");
   const notice=regularSeasonFinishText(team,rank,isFirstTeam(p.teamId));
   if(state.proWorld?.postseasonExpansion?.calledUp.includes(p.id))notice.message+='\n\n포스트시즌 특별 엔트리에 선발되어 1군으로 합류했습니다.';
   return notice;
@@ -53,10 +54,10 @@ export function professionalSeasonFinishNotice(state:GameState,year=state.proWor
   const player=state.players.find(p=>p.id===state.playerId);
   if(player&&isLowerTeam(player.teamId)){
     const winner=archived?.farmChampion??(world?.year===year?world.farmPostseason?.champion:undefined);
-    const team=winner==null?'미정':state.teams[winner]?.name??'미정';
+    const team=winner==null?'미정':teamById(state,winner)?.name??'미정';
     return {title:winner==null?`${year} 2군 시즌 결산`:`${team} 2군 챔피언결정전 우승!`,message:`${year} 시즌이 종료되었습니다. 2군 포스트시즌 성적은 정규시즌 기록과 별도로 보관합니다. 이제 다음 시즌을 준비할 시간입니다.`};
   }
   const champion=archived?archived.champion:world?.year===year?world.postseason?.champion:undefined;
-  const team=champion==null?"미정":state.teams[champion]?.name.replace(/ [12]군$/,"")??"미정";
+  const team=champion==null?"미정":clubLabel(state,champion,"미정");
   return {title:`${team} 한국시리즈 우승!`,message:`${year} 시즌이 종료되었습니다. 이제 다음 시즌을 준비할 시간입니다.`};
 }

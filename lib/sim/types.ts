@@ -92,6 +92,7 @@ export type Player = {
   transferAdaptation?: { schoolId: number; weeksRemaining: number };
   proContract?: { status: "developmental" | "regular"; joinedDate: string; convertedDate?: string };
   professional?: ProfessionalPlayer;
+  military?: PlayerMilitary;
   offseasonShop?: import('./offseason-shop').OffseasonShop;
   seasonPostseason?: RecordLine;
   seasonFarmPostseason?:RecordLine;
@@ -195,6 +196,21 @@ export type Competition = {
   byes: number[];
   championTeamId: number | null;
   tiebreaks?:LeagueTiebreak[];
+  /** 2군 리그 지구(북부·남부). 순위는 지구별로 따로 계산한다 */
+  divisions?:CompetitionDivision[];
+};
+export type CompetitionDivision={id:'north'|'south';name:string;teamIds:number[]};
+/** 병역 상태(docs/military-and-farm-only-teams.md 6장) */
+export type PlayerMilitary={
+  status:'pending'|'serving'|'done'|'exempt';
+  kind?:'sangmu'|'active';       // 복무 형태
+  cohort?:number;                  // 기수
+  enlist?:string; discharge?:string;
+  club?:number;                    // 원소속 구단
+  level?:ProSquad;                 // 입대 전 등록 군
+  exemptReason?:string;
+  application?:{cohort:number;date:string;choice:'sangmu'|'active'|'defer';result?:'accepted'|'rejected'|'pending'};
+  history?:{cohort:number;kind:'sangmu'|'active';enlist:string;discharge:string;club:number}[];
 };
 export type LeagueTiebreak={key:string;group:number;teams:number[];ordered:number[];next:number;low:number;high:number;gameCount:number;gameId?:string;done:boolean};
 export type Calendar = {

@@ -1,5 +1,6 @@
 "use client";
 import { memo, useMemo, useState } from "react";
+import {teamById} from "../../lib/sim/club-names";
 import {
   draftProjection,
   getPlayer,
@@ -181,7 +182,7 @@ export function RosterTable({
               <td>
                 <PlayerGrade player={p} pro={pro}/>
               </td>
-              {!hideAffiliation&&<td>{state.teams[p.teamId]?.name ?? "무소속"}</td>}
+              {!hideAffiliation&&<td>{teamById(state,p.teamId)?.name ?? "무소속"}</td>}
               <td>{pro ? (p.age ?? "—") : `${p.grade}학년`}</td>
               <td>{rosterPositionLabel(p,usage.get(p.id))}</td>
               {dashboardRecordValues(
@@ -269,7 +270,7 @@ function PlayerRoster({
               ? p.teamId >= 0 && teamClub(p.teamId) === club
               : p.teamId === mine.teamId)) &&
           (p.name.includes(query) ||
-            (state.teams[p.teamId]?.name ?? "무소속").includes(query)),
+            (teamById(state,p.teamId)?.name ?? "무소속").includes(query)),
       )
       .sort((a, b) =>
         compareRosterPlayers(a, b, field, pro ? level : "total", sort, pro),
@@ -301,7 +302,7 @@ function PlayerRoster({
               : "전국 고교 선수"
             : pro
               ? "소속 구단 선수"
-              : `${state.teams[mine.teamId]?.name ?? "우리 학교"} 로스터`}
+              : `${teamById(state,mine.teamId)?.name ?? "우리 학교"} 로스터`}
         </h2>
         <span className="small muted">{rows.length.toLocaleString()}명</span>
       </div>
