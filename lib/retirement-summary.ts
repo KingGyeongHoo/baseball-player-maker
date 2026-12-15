@@ -133,10 +133,13 @@ export function retirementSummary(state:GameState){
   }};
   addNational(first(youthNationals),"first-youth-national","첫 청소년대표 발탁");
   addNational(first(nationals),"first-national","첫 국가대표 발탁");
+  let faCount=0;
   for(const [index,move]of pro.movements.entries()){
     if(!["FA 잔류","FA 이적","트레이드","계약","방출"].includes(move.kind))continue;
     const route=move.from===move.to?clubName(state,move.to):move.from===null?clubName(state,move.to):`${clubName(state,move.from)} → ${clubName(state,move.to)}`;
-    add(`move-${index}`,move.date,move.kind,route,"transfer");
+    // FA는 몇 번째 FA인지로 적고 잔류·이적은 설명에 붙인다(예: 2차 FA · 서울 베어스 → 부산 자이언츠 이적)
+    const fa=move.kind==="FA 잔류"||move.kind==="FA 이적";
+    add(`move-${index}`,move.date,fa?`${++faCount}차 FA`:move.kind,fa?`${route} ${move.kind==="FA 잔류"?"잔류":"이적"}`:route,"transfer");
   }
   // 병역: 입대·전역(상무는 문경 피닉스, 현역은 원소속 구단 잔류군)
   const military=player.military,terms=[...(military?.history??[]),...(military?.status==="serving"&&military.enlist&&military.discharge?[{cohort:military.cohort??0,kind:military.kind??"sangmu",enlist:military.enlist,discharge:military.discharge,club:military.club??-1,serving:true}]:[])];

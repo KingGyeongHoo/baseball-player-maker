@@ -93,7 +93,7 @@ test('retirement milestones follow actual dates through school, draft, firsts, h
  const s=retiredFixture(),before=structuredClone(s),summary=retirementSummary(s),rows=summary.milestones;
  assert.deepEqual(summary.counts,{allstar:2,individual:4,mvp:1,national:2});
  assert.deepEqual(rows.map(row=>row.date),rows.map(row=>row.date).sort());assert.equal(rows[0].title,'고교 입학');assert.equal(rows[0].dateLabel,'2025년');assert.equal(rows.at(-1).title,'은퇴');
- for(const title of ['프로 지명','첫 1군 출전','첫 안타','첫 홈런','첫 올스타 선정','첫 수상','첫 국가대표 발탁','FA 잔류','FA 이적','트레이드'])assert(rows.some(row=>row.title===title),title);
+ for(const title of ['프로 지명','첫 1군 출전','첫 안타','첫 홈런','첫 올스타 선정','첫 수상','첫 국가대표 발탁','1차 FA','2차 FA','트레이드'])assert(rows.some(row=>row.title===title),title);assert.equal(rows.find(row=>row.title==='1차 FA').detail,'서울 베어스 잔류');assert.equal(rows.find(row=>row.title==='2차 FA').detail,'서울 베어스 → 서울 트윈스 이적');
  assert.equal(rows.find(row=>row.title==='프로 지명').detail,'서울 베어스 · 1라운드 · 전체 3순위');assert.equal(rows.find(row=>row.title==='첫 수상').detail,'WBC MVP');
  assert.equal(rows.find(row=>row.title==='첫 청소년대표 발탁').date,'2027-08-01');assert.equal(rows.find(row=>row.title==='첫 국가대표 발탁').date,'2030-03-01');assert.equal(rows.filter(row=>row.title==='첫 올스타 선정').length,1);assert(!rows.some(row=>row.title==='첫 탈삼진'));
  assert.equal(summary.records.batting.AB,180);assert.equal(summary.records.pitching.outs,38);assert.deepEqual(s,before);
