@@ -38,7 +38,8 @@ export function careerHonorCollections(state:GameState,untilDate=state.date){
 
 // 선발·수상 내역 카드의 아이콘 한 개. caption은 아이콘 아래 연도, sub는 연도 아래 설명, chip은 맨 아래 남색 칩(미스터 올스타·MVP), mark는 트로피에 겹쳐 쓰는 약어, crown은 MVP 테두리 표시
 export type HonorBadgeIcon='star'|'glove'|'mvp'|'rookie'|'ring'|'flag'|'title';
-export type HonorBadge={key:string;year:number;icon:HonorBadgeIcon;silver?:boolean;crown?:boolean;mark?:string;caption:string;chip?:string;sub?:string;label:string};
+// absent: 선발됐지만 불참한 대회(회색·반투명으로 표시)
+export type HonorBadge={key:string;year:number;icon:HonorBadgeIcon;silver?:boolean;crown?:boolean;absent?:boolean;mark?:string;caption:string;chip?:string;sub?:string;label:string};
 export type HonorBadgeCard='allstar'|'gold'|'mvp'|'championship'|'national'|'title';
 // 개인 타이틀 트로피 위에 적는 부문 약어
 const TITLE_MARKS:Record<string,string>={타격왕:'타율',안타왕:'안타',홈런왕:'홈런',타점왕:'타점',득점왕:'득점',도루왕:'도루',출루율왕:'출루',장타율왕:'장타',다승왕:'다승',평균자책점왕:'ERA',탈삼진왕:'삼진',승률왕:'승률',홀드왕:'홀드',세이브왕:'세이브'};
@@ -66,7 +67,8 @@ export function careerHonorBadges(state:GameState,untilDate=state.date):Record<H
     // 연도 → 대회 이름 → (대회 MVP면) MVP 칩. 팀 성적은 적지 않는다
     const name=row.title.replace(' 국가대표','');
     const crown=has(row.year,`${name} MVP`);
-    return {key:`national:${row.year}:${row.title}`,year:row.year,icon:'flag',crown,caption:String(row.year),...(crown?{chip:'MVP'}:{}),sub:name,label:`${row.year}년 ${row.title}${detail(row)}${crown?' · 대회 MVP':''}`};
+    const absent=!!row.detail?.includes('불참');
+    return {key:`national:${row.year}:${row.title}`,year:row.year,icon:'flag',crown,...(absent?{absent}:{}),caption:String(row.year),...(crown?{chip:'MVP'}:{}),sub:name,label:`${row.year}년 ${row.title}${detail(row)}${crown?' · 대회 MVP':''}`};
   });
   const title=collections.title.map((row):HonorBadge=>{
     const farm=row.title.startsWith('2군'),name=row.title.replace(/^2군 /,'');

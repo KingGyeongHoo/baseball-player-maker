@@ -46,6 +46,32 @@ export const goldGloveLabel=(kind:string)=>kind.replace("골든글러브 · ",""
 export const careerHonorCategories=[{id:"national",label:"국가대표"},{id:"gold",label:"골든글러브"},{id:"allstar",label:"올스타"},{id:"individual",label:"개인 수상"}] as const;
 export const nationalHonorTitles:Record<NationalKind,string>={youth:'청소년 국가대표',wbc:'WBC 국가대표',olympics:'올림픽 국가대표',premier12:'프리미어12 국가대표',apbc:'APBC 국가대표'};
 export const isNationalSelection=(row:CareerHonor)=>Object.values(nationalHonorTitles).includes(row.title)||row.title==='성인 대표팀 합동훈련';
+// 연도별 기록 표에 쓰는 시즌 수상 요약.
+// mvp: 1군 시즌 MVP, farmMvp: 2군 시즌 MVP, rookie: 신인왕, gold: 골든글러브, club: 구단 최우수 선수(1군이 2군보다 우선),
+// titles: 그 시즌 리그 1위(개인 타이틀) 지표 id(level별, 예: HR·avg·era)
+export type SeasonRecordHonors={mvp:boolean;farmMvp:boolean;rookie:boolean;gold:boolean;club?:'first'|'second';titles:Record<'first'|'second',Set<string>>};
+export function seasonRecordHonors(state:GameState,playerId:string):Map<number,SeasonRecordHonors>{
+  const result=new Map<number,SeasonRecordHonors>();
+  const entry=(year:number)=>{let row=result.get(year);if(!row){row={mvp:false,farmMvp:false,rookie:false,gold:false,titles:{first:new Set(),second:new Set()}};result.set(year,row);}return row;};
+  for(const season of state.proWorld?.seasons??[]){
+    // 구단 최우수 선수는 시즌 종료와 함께 알려지므로 시상식 발표 여부와 상관없이 표시한다
+    for(const award of season.awards){
+      if(award.playerId!==playerId)continue;
+      const club=clubAwardLevel(award.kind);
+      if(club){const row=entry(season.year);if(club==='first'||!row.club)row.club=club;}
+    }
+    if(!seasonAwardsPublished(state,season))continue;
+    for(const award of season.awards){
+      if(award.playerId!==playerId)continue;
+      if(award.category==='mvp'?award.level!=='second':award.kind==='시즌 MVP')entry(season.year).mvp=true;
+      if(award.category==='mvp'?award.level==='second':award.kind==='2군 시즌 MVP')entry(season.year).farmMvp=true;
+      if(award.category==='rookie'||award.kind==='신인왕')entry(season.year).rookie=true;
+      if(award.category==='goldGlove'||award.kind.startsWith('골든글러브'))entry(season.year).gold=true;
+    }
+    for(const row of season.individualAwards??[])if(row.winners.some(winner=>winner.playerId===playerId))entry(season.year).titles[row.level].add(row.metric);
+  }
+  return result;
+}
 export function careerHonors(state:GameState):Record<CareerHonorCategory,CareerHonor[]>{
   const player=getPlayer(state),result:Record<CareerHonorCategory,CareerHonor[]>={national:[],gold:[],allstar:[],individual:[]},seen=new Set<string>();
   const add=(category:CareerHonorCategory,year:number,title:string,detail?:string,club?:number)=>{const key=`${category}:${year}:${title}:${club??''}`;if(seen.has(key))return;seen.add(key);result[category].push({year,title,...(detail?{detail}:{})});};

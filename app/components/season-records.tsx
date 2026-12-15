@@ -8,6 +8,7 @@ import {playerSeasonWar} from '../../lib/player-season-war';
 import {createProWarContext} from '../../lib/sim/pro-war';
 import {draftClubs,emptyRecord} from "../../lib/sim/engine";
 import {dashboardRecordValues} from "./dashboard-records";
+import {seasonRecordHonors,type SeasonRecordHonors} from "../../lib/career-summary";
 const seasonLabel=(s:PlayerSeason)=>s.careerMode==="pro"?"프로":s.careerMode==="college"?"대학":`고${s.grade}`;
 
 const rate = (value: number | null, digits = 3) => {
@@ -16,29 +17,45 @@ const rate = (value: number | null, digits = 3) => {
   return digits === 3 ? text.replace(/^0\./, ".") : text;
 };
 
-// 시즌 행 라벨: 은퇴 시즌이면 "은퇴 시즌" 배지를, 현재 시즌이면 진행 상태를 표시
-const SeasonLabel = ({ label, season, ended, retiredYear }: { label: string; season?: PlayerSeason; ended: boolean; retiredYear?: number | null }) => {
+// 시즌 행 라벨: 은퇴 시즌이면 "은퇴 시즌" 배지를, 현재 시즌이면 진행 상태를 표시. 구단 최우수 선수 연도는 1군 금색·2군 은색
+const SeasonLabel = ({ label, season, ended, retiredYear, mvp }: { label: string; season?: PlayerSeason; ended: boolean; retiredYear?: number | null; mvp?: 'first' | 'second' }) => {
   const retiring = season !== undefined && season.year === retiredYear;
-  return <th scope="row">{label}{retiring ? <small className="retired-season">은퇴 시즌</small> : season?.current && <small>{ended ? "최종" : "진행 중"}</small>}{season?.schoolName && <span className="table-school">{season.schoolName}</span>}</th>;
+  return <th scope="row">{mvp ? <span className={`club-mvp-year ${mvp}`} title={`${label}년 구단 ${mvp === 'first' ? 1 : 2}군 최우수 선수`}>{label}</span> : label}{retiring ? <small className="retired-season">은퇴 시즌</small> : season?.current && <small>{ended ? "최종" : "진행 중"}</small>}{season?.schoolName && <span className="table-school">{season.schoolName}</span>}</th>;
 };
 
-function BattingRow({ records, label, season, ended, war, retiredYear }: { records: RecordLine; label: string; season?: PlayerSeason; ended: boolean;war:number|null;retiredYear?:number|null }) {
+// 수상 열 배지: MVP(M) · 골든글러브(G) · 구단 최우수 선수(1B=1군, 2B=2군)
+const AwardBadges = ({ honors }: { honors?: SeasonRecordHonors }) => <td className="season-awards-cell">{honors && <span className="season-award-badges">
+  {honors.mvp && <span className="season-award-badge mvp" title="시즌 MVP">M</span>}
+  {honors.gold && <span className="season-award-badge gold" title="골든글러브">G</span>}
+  {honors.club && <span className="season-award-badge club" title={`구단 ${honors.club === 'first' ? 1 : 2}군 최우수 선수`}>{honors.club === 'first' ? '1B' : '2B'}</span>}
+</span>}</td>;
+type RowProps = { records: RecordLine; label: string; season?: PlayerSeason; ended: boolean; war: number | null; retiredYear?: number | null; honors?: SeasonRecordHonors; titles?: Set<string> };
+// 행 배경: 1군 MVP(금색) > 2군 MVP(은색) > 신인왕(옅은 파란색) 중 하나만
+const seasonTone = (honors?: SeasonRecordHonors) => honors?.mvp ? "mvp-season" : honors?.farmMvp ? "farm-mvp-season" : honors?.rookie ? "rookie-season" : "";
+const rowClass = (season?: PlayerSeason, honors?: SeasonRecordHonors) => [season?.current ? "current-season" : "", seasonTone(honors)].filter(Boolean).join(" ") || undefined;
+
+function BattingRow({ records, label, season, ended, war, retiredYear, honors, titles }: RowProps) {
   const b = records.batting, rates = recordRates(records);
-  return <tr className={season?.current ? "current-season" : ""}>
-    <SeasonLabel label={label} season={season} ended={ended} retiredYear={retiredYear}/>
-    <td>{b.AB}</td><td><b>{rate(rates.average)}</b></td>
-    <td>{b.H}</td><td>{b["2B"]}</td><td>{b["3B"]}</td><td>{b.HR}</td><td>{b.RBI}</td><td>{b.SB??0}</td><td>{b.R}</td><td>{b.BB}</td><td>{b.SO}</td>
-    <td>{rate(rates.obp)}</td><td>{rate(rates.slugging)}</td><td><b>{rate(rates.ops)}</b></td><td>{war===null?'—':war.toFixed(2)}</td>
+  // 그 시즌 리그 1위(개인 타이틀) 기록은 빨간색
+  const lead = (metric: string) => titles?.has(metric) ? "season-leader" : undefined;
+  return <tr className={rowClass(season, honors)}>
+    <SeasonLabel label={label} season={season} ended={ended} retiredYear={retiredYear} mvp={honors?.club}/>
+    <td>{b.AB}</td><td className={lead("avg")}><b>{rate(rates.average)}</b></td>
+    <td className={lead("H")}>{b.H}</td><td>{b["2B"]}</td><td>{b["3B"]}</td><td className={lead("HR")}>{b.HR}</td><td className={lead("RBI")}>{b.RBI}</td><td className={lead("SB")}>{b.SB??0}</td><td className={lead("R")}>{b.R}</td>
+    <td className={lead("obp")}>{rate(rates.obp)}</td><td className={lead("slg")}>{rate(rates.slugging)}</td><td><b>{rate(rates.ops)}</b></td><td>{war===null?'—':war.toFixed(2)}</td>
+    <AwardBadges honors={honors}/>
   </tr>;
 }
 
-function PitchingRow({ records, label, season, ended,war, retiredYear }: { records: RecordLine; label: string; season?: PlayerSeason; ended: boolean;war:number|null;retiredYear?:number|null }) {
+function PitchingRow({ records, label, season, ended, war, retiredYear, honors, titles }: RowProps) {
   const p = records.pitching, rates = recordRates(records);
-  return <tr className={season?.current ? "current-season" : ""}>
-    <SeasonLabel label={label} season={season} ended={ended} retiredYear={retiredYear}/>
-    <td>{p.BF}</td><td><b>{formatInnings(p.outs)}</b></td><td><b>{rate(rates.era, 2)}</b></td>
-    <td>{records.games?.wins??'—'}</td><td>{records.games?.losses??'—'}</td><td>{records.games?.holds??'—'}</td><td>{records.games?.saves??'—'}</td>
-    <td>{p.BB}</td><td>{p.SO}</td><td>{p.ER}</td><td>{war===null?'—':war.toFixed(2)}</td>
+  const lead = (metric: string) => titles?.has(metric) ? "season-leader" : undefined;
+  return <tr className={rowClass(season, honors)}>
+    <SeasonLabel label={label} season={season} ended={ended} retiredYear={retiredYear} mvp={honors?.club}/>
+    <td>{p.BF}</td><td><b>{formatInnings(p.outs)}</b></td><td className={lead("era")}><b>{rate(rates.era, 2)}</b></td>
+    <td className={lead("wins")}>{records.games?.wins??'—'}</td><td>{records.games?.losses??'—'}</td><td className={lead("holds")}>{records.games?.holds??'—'}</td><td className={lead("saves")}>{records.games?.saves??'—'}</td>
+    <td className={lead("SO")}>{p.SO}</td><td>{p.ER}</td><td>{war===null?'—':war.toFixed(2)}</td>
+    <AwardBadges honors={honors}/>
   </tr>;
 }
 
@@ -56,11 +73,14 @@ export default function SeasonRecords({ player, year, school, ended, mine, onMyR
   const [club,setClub]=useState("all");
   const seasons = playerSeasons(player, year).map(season => ({ ...season, schoolName: season.schoolName ?? school }));
   // 은퇴한 선수는 기록상 마지막 시즌이 은퇴 시즌
+  const honors = state ? seasonRecordHonors(state, player.id) : new Map<number, SeasonRecordHonors>();
   const retiredYear = player.professional?.employment === "retired" && seasons.length ? Math.max(...seasons.map(s => s.year)) : null;
   const byYear = selectedYear === "all" ? seasons : seasons.filter(s => s.year === Number(selectedYear));
   const scoped=club==="all"?byYear:byYear.filter(s=>s.byClub?.[club]).map(s=>({...s,records:totalRecords([{records:s.byClub![club].first},{records:s.byClub![club].second}]),byLevel:{first:s.byClub![club].first,second:s.byClub![club].second},postseason:s.byClub![club].postseason,farmPostseason:s.byClub![club].farmPostseason,spring:emptyRecord()}));
   const visible = level==="all"?scoped:level==="highSchool"?scoped.filter(s=>!s.careerMode):scoped.filter(s=>s.byLevel).map(s=>({...s,records:level==="spring"?s.spring??emptyRecord():level==="farmPostseason"?s.farmPostseason??emptyRecord():level==="postseason"?s.postseason??emptyRecord():s.byLevel![level as "first"|"second"]}));
   const total = totalRecords(visible);
+  // 1위 표시는 1군·2군 정규시즌을 팀 구분 없이 볼 때만(다른 범위의 숫자에는 타이틀이 맞지 않는다)
+  const titlesFor = (year: number) => club === "all" && (level === "first" || level === "second") ? honors.get(year)?.titles[level] : undefined;
   const context=state?createProWarContext(state):undefined;
   const contributions=visible.map(season=>playerSeasonWar(player,season,level,club,context));
   const sumWar=(field:'batting'|'pitching')=>contributions.some(w=>w!==null)?contributions.reduce((sum,w)=>sum+(w?.[field]??0),0):null;
@@ -86,8 +106,8 @@ export default function SeasonRecords({ player, year, school, ended, mine, onMyR
     {showPitching&&<section className="panel">
       <div className="panel-heading"><div><span className="eyebrow">PITCHING RECORDS</span><h2>연도별 투수 기록</h2></div><span className="small muted">{total.pitching.BF} 상대 타자</span></div>
       <div className="table-scroll season-table" tabIndex={0} role="region" aria-label="연도별 투수 기록, 가로로 스크롤 가능">
-        <table className="pitching-seasons"><thead><tr>{["시즌", "상대 타자", "이닝", "평균자책점", "승", "패", "홀드", "세이브", "볼넷", "탈삼진", "자책점", "WAR"].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
-          <tbody>{visible.map((s,i) => <PitchingRow key={s.year} label={String(s.year)} records={s.records} season={s} ended={ended} retiredYear={retiredYear} war={contributions[i]?.pitching??null}/>)}</tbody>
+        <table className="pitching-seasons"><thead><tr>{["시즌", "상대 타자", "이닝", "평균자책점", "승", "패", "홀드", "세이브", "탈삼진", "자책점", "WAR", "수상"].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
+          <tbody>{visible.map((s,i) => <PitchingRow key={s.year} label={String(s.year)} records={s.records} season={s} ended={ended} retiredYear={retiredYear} honors={honors.get(s.year)} titles={titlesFor(s.year)} war={contributions[i]?.pitching??null}/>)}</tbody>
           <tfoot><PitchingRow label="합계" records={total} ended={ended} war={sumWar('pitching')}/></tfoot>
         </table>
       </div>
@@ -95,8 +115,8 @@ export default function SeasonRecords({ player, year, school, ended, mine, onMyR
     {showBatting&&<section className="panel">
       <div className="panel-heading"><div><span className="eyebrow">BATTING RECORDS</span><h2>연도별 타자 기록</h2></div><span className="small muted">{total.batting.AB} 타수</span></div>
       <div className="table-scroll season-table" tabIndex={0} role="region" aria-label="연도별 타자 기록, 가로로 스크롤 가능">
-        <table className="batting-seasons"><thead><tr>{["시즌", "타수", "타율", "안타", "2루타", "3루타", "홈런", "타점", "도루", "득점", "볼넷", "삼진", "출루율", "장타율", "OPS", "WAR"].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
-          <tbody>{visible.map((s,i) => <BattingRow key={s.year} label={String(s.year)} records={s.records} season={s} ended={ended} retiredYear={retiredYear} war={contributions[i]?.batting??null}/>)}</tbody>
+        <table className="batting-seasons"><thead><tr>{["시즌", "타수", "타율", "안타", "2루타", "3루타", "홈런", "타점", "도루", "득점", "출루율", "장타율", "OPS", "WAR", "수상"].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
+          <tbody>{visible.map((s,i) => <BattingRow key={s.year} label={String(s.year)} records={s.records} season={s} ended={ended} retiredYear={retiredYear} honors={honors.get(s.year)} titles={titlesFor(s.year)} war={contributions[i]?.batting??null}/>)}</tbody>
           <tfoot><BattingRow label="합계" records={total} ended={ended} war={sumWar('batting')}/></tfoot>
         </table>
       </div>

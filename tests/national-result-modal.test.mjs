@@ -29,10 +29,14 @@ test('premier12 result modal shows the podium, MVP and a full best team instead 
   assert.notEqual(podium.silver.id,podium.gold.id);assert.notEqual(podium.silver.id,t.bronze);
   const html=render(s,entry);
   assert.match(html,/national-result-modal/);assert.match(html,/NATIONAL TEAM/);
-  for(const text of ['1위','2위','3위','대회 MVP','대회 베스트팀',podium.gold.name,podium.silver.name,podium.bronze[0].name,t.awards[0].name])assert.ok(html.includes(text),text);
-  for(const label of ['포수','1루수','2루수','3루수','유격수','좌익수','중견수','우익수','지명타자','선발','중계','마무리'])assert.ok(html.includes(`>${label}<`),label);
+  for(const text of ['1위','2위','3위','대회 MVP','대회 베스트나인',podium.gold.name,podium.silver.name,podium.bronze[0].name,t.awards[0].name])assert.ok(html.includes(text),text);
+  for(const label of ['투수','포수','1루수','2루수','3루수','유격수','좌익수','중견수','우익수','지명타자'])assert.ok(html.includes(`>${label}<`),label);
+  // 수상은 MVP와 베스트나인만: 최우수 투수·타자, 중계·마무리 베스트팀은 뽑지도 보여주지도 않는다
+  assert.deepEqual(t.awards.map(a=>a.title).filter(title=>!title.startsWith('베스트팀 ')),['MVP']);
+  assert.ok(t.awards.filter(a=>a.title.startsWith('베스트팀 ')).every(a=>!['RP','CP'].includes(a.title.slice(5))));
+  for(const text of ['최우수 투수','최우수 타자','>중계<','>마무리<'])assert.ok(!html.includes(text),text);
   assert.equal((html.match(/<button/g)??[]).length,1);assert.match(html,/>확인<\/b>/);
-  assert.match(render(s,entry,true),/대회 베스트팀/);
+  assert.match(render(s,entry,true),/대회 베스트나인/);
 });
 
 test('WBC has no bronze game, so both semifinal losers share third place',()=>{

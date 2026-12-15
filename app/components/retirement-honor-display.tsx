@@ -80,7 +80,7 @@ export default function RetirementHonorDisplay({badges}:{badges:Record<HonorBadg
       const entries=badges[kind];
       return <article className={`panel retirement-honor-card honor-${kind}`} key={kind}>
         <div className="retirement-honor-heading"><h2>{label}</h2><span>{entries.length}회</span></div>
-        {entries.length?<ul className="retirement-honor-icons" aria-label={`${label} ${entries.length}회`}>{entries.map(entry=><li key={entry.key} title={entry.label} aria-label={entry.label}>
+        {entries.length?<ul className="retirement-honor-icons" aria-label={`${label} ${entries.length}회`}>{entries.map(entry=><li key={entry.key} className={entry.absent?'honor-absent':undefined} title={entry.label} aria-label={entry.label}>
           <span className={`honor-icon-wrap${entry.silver?' honor-icon-silver':''}${entry.crown?' honor-glow':''}`}><HonorIcon kind={ICON_KIND[entry.icon]}/>{entry.mark&&<b className="honor-mark">{entry.mark}</b>}</span>
           <span className="honor-caption">{entry.caption}</span>
           {entry.sub&&<span className="honor-sub">{entry.sub}</span>}

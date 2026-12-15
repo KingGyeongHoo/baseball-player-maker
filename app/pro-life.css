@@ -225,6 +225,8 @@
 .retirement-honor-summary dt { font-size:12px; color:var(--muted); white-space:nowrap; }
 .retirement-honor-summary dd { margin:0; font-size:18px; font-weight:700; color:var(--navy); font-variant-numeric:tabular-nums; }
 @media(max-width:600px){.retirement-honor-summary>div{flex-direction:column;align-items:center;gap:4px;padding:0 16px}.retirement-honor-summary dt{font-size:11px}.retirement-honor-summary dd{font-size:17px}}
+/* 선발됐지만 불참한 국가대표 대회 */
+.retirement-honor-icons li.honor-absent { opacity:.45; filter:grayscale(1); }
 .retirement-honor-badge { position:relative; isolation:isolate; display:inline-grid; place-items:center; width:88px; height:88px; margin-bottom:18px; color:var(--medal-ink); font-size:13px; font-weight:700; }
 .retirement-honor-badge::before { content:""; position:absolute; z-index:0; width:68px; height:37px; top:68px; background:var(--medal-edge); clip-path:polygon(9% 0,44% 10%,50% 48%,56% 10%,91% 0,100% 100%,73% 83%,56% 100%,50% 58%,44% 100%,27% 83%,0 100%); }
 .retirement-medal-face { position:relative; z-index:1; display:grid; place-items:center; width:100%; height:100%; border:4px solid var(--medal-edge); border-radius:50%; background:var(--medal-face); box-shadow:0 3px 7px #17234412,inset 0 0 0 2px #ffffff70; }
@@ -470,7 +472,7 @@
   .position-offer-me { margin-left:4px; padding:1px 4px; }
 }
 .position-offer-card td.age { font-variant-numeric:tabular-nums; }
-/* 국제대회 결산 모달: 1~3위, MVP, 대회 베스트팀 */
+/* 국제대회 결산 모달: 1~3위, MVP, 대회 베스트나인 */
 .national-result-modal { width:min(680px,calc(100vw - 35px)); }
 .national-result-summary { margin:0 0 14px; color:#5d6d84; font-size:12px; text-align:center; }
 .national-result-summary b { color:#172344; }
@@ -486,16 +488,11 @@
 .national-bronze .national-medal { background:linear-gradient(135deg,#f6d9bd,#d39a63 58%,#b47a45); color:#4f2e12; }
 .national-place.national-korea { box-shadow:inset 0 0 0 2px #2269d1; }
 .national-mvp { text-align:center; }
-.national-sub-awards { margin-top:12px; padding-top:10px; border-top:1px solid #ffffff26; }
-.national-sub-awards p { margin:2px 0; }
-.national-sub-awards b { color:#e7cf94; margin-right:6px; }
-.national-mine-tag { margin-left:6px; padding:1px 5px; border-radius:3px; background:#2269d1; color:#fff; font-size:10px; }
 .national-best-team h3 { margin:0 0 10px; font-size:14px; color:#172344; }
-.national-best-team ul { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin:0; padding:0; list-style:none; border-top:2px solid #dce3ef; }
-.national-best-team li { display:grid; grid-template-columns:62px minmax(0,1fr); grid-template-rows:auto auto; column-gap:10px; align-items:center; padding:9px 8px; border-bottom:1px solid #e1e7f0; min-width:0; }
-.national-best-team li.national-korea { background:#f6f9ff; }
-.national-best-slot { grid-row:span 2; align-self:stretch; display:flex; align-items:center; justify-content:center; background:#f4f7fb; color:#425675; font-size:12px; font-weight:700; border-radius:4px; }
-.national-best-name { font-size:13px; font-weight:700; color:#172344; min-width:0; }
-.national-best-name>small:last-child { margin-left:6px; color:#8290a5; font-size:10px; font-weight:400; }
-.national-best-reason { color:#6c7e98; font-size:10px; }
-@media(max-width:650px) { .national-best-team ul { grid-template-columns:minmax(0,1fr); } .national-podium { gap:6px; } .national-place strong { font-size:13px; } }
+/* 국제대회 탭 맨 아래 베스트나인: 넓은 화면에서 야구장이 너무 커지지 않게 */
+.national-tournament-awards { max-width:720px; margin:28px auto 0; display:grid; gap:20px; }
+.national-tournament-awards>.awards-mvp { margin:0; }
+/* 베스트나인은 골든글러브 야구장(.gold-glove-field·.gold-glove-player)을 그대로 쓴다 */
+.national-best-field .gold-glove-record>span { max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.national-best-field .gold-glove-player.national-best-korea { border-color:#7fa7e6; box-shadow:0 0 0 1px #2269d1; }
+@media(max-width:650px) { .national-podium { gap:6px; } .national-place strong { font-size:13px; } }

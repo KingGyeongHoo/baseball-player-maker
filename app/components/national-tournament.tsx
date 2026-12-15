@@ -3,6 +3,7 @@ import {nationalTable} from '../../lib/sim/national-tournament';
 import type {Game} from '../../lib/sim/types';
 import type {NationalTournament} from '../../lib/sim/national-tournament';
 import type {NationalSelection} from '../../lib/sim/national-teams';
+import {NationalBestNine,NationalMvp} from './national-result';
 
 function KnockoutGame({t,game,title,medal,waiting}:{t:NationalTournament;game?:Game;title:string;medal?:'gold'|'bronze';waiting?:string[]}){
   const completed=game?.status==='completed',mine=game&&[game.homeTeamId,game.awayTeamId].includes(0);
@@ -16,7 +17,7 @@ function KnockoutGame({t,game,title,medal,waiting}:{t:NationalTournament;game?:G
   </article>;
 }
 
-export default function NationalTournamentView({entry,initialMode='league'}:{entry:NationalSelection;playerId?:string;initialMode?:'league'|'knockout'}){
+export default function NationalTournamentView({entry,playerId,initialMode='league'}:{entry:NationalSelection;playerId?:string;initialMode?:'league'|'knockout'}){
   const t=entry.tournament,leagues=t?.stages.filter(s=>!s.knockout)??[];
   const [mode,setMode]=useState<string|null>(initialMode==='knockout'?'knockout':null),[selection,setSelection]=useState<{round:string;choice:string}|null>(null);
   if(!t)return <p className="empty-note">명단 발표 · 참가 선택 후 대회 대진이 편성됩니다.</p>;
@@ -44,8 +45,11 @@ export default function NationalTournamentView({entry,initialMode='league'}:{ent
       </div>
       <section className="competition-standings"><header className="competition-group-heading"><div><span>{selected.stage.groups.length>1?`GROUP ${String.fromCharCode(65+groupIndex)}`:selected.stage.id==='super'?'SUPER ROUND':'GROUP STAGE'}</span><h3>{selected.stage.name} 순위{selected.stage.groups.length>1?` · ${String.fromCharCode(65+groupIndex)}조`:''}</h3></div><small>{selected.group.length}팀 · {games.filter(game=>game.status==='completed').length}/{games.length}경기 종료</small></header>
       <div className="table-scroll"><table><thead><tr><th>순위</th><th>국가</th><th>경기</th><th>승</th><th>패</th><th>득실차</th><th>진출 현황</th></tr></thead><tbody>{standings.map((r,i)=><tr key={r.id} className={r.id===0?'my-player-row':''}><td><span className={`group-rank${i<2?' group-promoted':''}`}>{i+1}</span></td><td><b>{t.countries[r.id].name}</b></td><td>{r.wins+r.losses}</td><td>{r.wins}</td><td>{r.losses}</td><td>{r.runs-r.allowed>0?'+':''}{r.runs-r.allowed}</td><td><span className={`group-progress${i<2?' qualifying':''}`}>{selected.stage.byes?.includes(r.id)?'준결승 직행':placementTable?i<2?'결승권':i<4?'3·4위전권':'—':i<advance?'진출권':'—'}</span></td></tr>)}</tbody></table></div></section>
-      <h3 className="national-stage-heading">{selected.stage.name} 경기 결과</h3>
+      {/* 경기 결과는 접었다 펼 수 있다(기본은 접힘). 순위표만으로 흐름을 볼 수 있게 한다 */}
+      {games.length>0&&<details className="national-league-results" key={selected.id}>
+      <summary className="national-stage-heading">{selected.stage.name} 경기 결과<small>{games.filter(game=>game.status==='completed').length}/{games.length}경기 종료</small></summary>
       <div className="national-league-games">{dates.map(date=><section key={date} className="national-match-day" aria-label={`${date} 경기`}><h4><time dateTime={date}>{Number(date.slice(5,7))}월 {Number(date.slice(8))}일</time><span>{games.filter(game=>game.date===date).length}경기</span></h4><div>{games.filter(game=>game.date===date).map(game=><article key={game.id} className={`national-league-game${[game.homeTeamId,game.awayTeamId].includes(0)?' my-game':''}`}><small>{game.national?.carried?'이전 라운드 성적 이월':game.status==='completed'?'경기 종료':'경기 예정'}</small><div><span>{t.countries[game.homeTeamId].name}</span><b>{game.status==='completed'?`${game.score[0]} : ${game.score[1]}`:'VS'}</b><span>{t.countries[game.awayTeamId].name}</span></div></article>)}</div></section>)}</div>
+      </details>}
       {!games.length&&<p className="empty-note">이 라운드의 경기 일정이 아직 없습니다.</p>}
     </>}
     {view!=='knockout'&&!selected&&<p className="empty-note">조별리그가 끝나면 {tabs.find(tab=>tab.id===view)?.name} 진출국과 일정이 확정됩니다.</p>}
@@ -65,6 +69,8 @@ export default function NationalTournamentView({entry,initialMode='league'}:{ent
       })}
     </div>}
 
-    {t.finished&&<p className="draft-board-note">우승 · {t.countries[t.champion!]?.name}{t.awards?.[0]?' · MVP '+t.awards[0].name:''}</p>}
+    {t.finished&&<p className="draft-board-note">우승 · {t.countries[t.champion!]?.name}</p>}
+    {/* 대회가 끝나면 맨 아래에 MVP와 베스트나인 */}
+    {t.finished&&<div className="national-tournament-awards"><NationalMvp entry={entry} playerId={playerId}/><NationalBestNine entry={entry} playerId={playerId}/></div>}
   </div>;
 }

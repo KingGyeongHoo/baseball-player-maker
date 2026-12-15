@@ -4187,6 +4187,61 @@ tbody tr:last-child td {
   color: #9ba7ba;
   margin-top: 3px;
 }
+.season-table th .club-mvp-year {
+  font-weight: 800;
+}
+.season-table th .club-mvp-year.first {
+  color: #c99a06;
+}
+.season-table th .club-mvp-year.second {
+  color: #8a96a8;
+}
+/* 수상 시즌 행 배경: 1군 MVP 금색, 2군 MVP 은색, 신인왕 옅은 파란색 */
+.season-table tbody .mvp-season th,.season-table tbody .mvp-season td {
+  background: #fdf6dc;
+}
+.season-table tbody .farm-mvp-season th,.season-table tbody .farm-mvp-season td {
+  background: #eef1f5;
+}
+.season-table tbody .rookie-season th,.season-table tbody .rookie-season td {
+  background: #e8f2fd;
+}
+/* 그 시즌 리그 1위(개인 타이틀) 기록 */
+.season-table td.season-leader,.season-table td.season-leader b {
+  color: #dc2626;
+  font-weight: 800;
+}
+.season-table td.season-awards-cell {
+  min-width: 64px;
+}
+.season-award-badges {
+  display: inline-flex;
+  gap: 3px;
+  justify-content: center;
+}
+.season-award-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+}
+.season-award-badge.mvp {
+  background: #c8102e;
+  color: #f5c542;
+}
+.season-award-badge.gold {
+  background: #e0b43a;
+  color: #12233e;
+}
+.season-award-badge.club {
+  background: #7c4a1e;
+  color: #fff;
+}
 .season-table th small.retired-season {
   color: #c2410c;
   font-weight: 700;
@@ -4416,6 +4471,11 @@ tbody tr:last-child td {
 .national-round-selectors{display:flex;flex-wrap:wrap;gap:12px 20px;margin:16px 0}
 .national-event-select select,.national-round-selectors select{min-width:120px;max-width:100%;border:1px solid var(--line);border-radius:4px;padding:10px 32px 10px 12px;background-color:#fff;color:var(--navy);font-size:12px;line-height:1.5;field-sizing:content}
 .national-stage-heading{margin:22px 0 12px;color:var(--navy);font-size:14px}
+.national-league-results>summary.national-stage-heading{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;user-select:none}
+.national-league-results>summary::-webkit-details-marker{display:none}
+.national-league-results>summary::before{content:"";width:0;height:0;border-left:5px solid currentColor;border-top:4px solid transparent;border-bottom:4px solid transparent;transition:transform .15s}
+.national-league-results[open]>summary::before{transform:rotate(90deg)}
+.national-league-results>summary small{margin-left:auto;color:var(--muted);font-size:11px;font-weight:400}
 .national-league-games{display:flex;flex-direction:column;gap:20px}
 .national-match-day{min-width:0}.national-match-day h4{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 8px;padding:0 2px;color:var(--navy);font-size:12px}.national-match-day h4 span{color:var(--muted);font-size:11px;font-weight:400}.national-match-day>div{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:5px;overflow:hidden}
 .national-league-game{display:flex;align-items:center;gap:16px;min-width:0;border-bottom:1px solid var(--line);padding:14px;background:#fff}.national-league-game:last-child{border-bottom:0}

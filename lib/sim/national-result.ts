@@ -1,8 +1,10 @@
-// 국제대회 결산 화면용: 1~3위, MVP·부문 수상, 포지션별 베스트팀
+// 국제대회 결산 화면용: 1~3위, MVP, 포지션별 베스트나인
 import type {NationalSelection} from './national-teams';
 import type {Position} from './types';
 
-export const nationalBestTeamSlots:Position[]=['C','1B','2B','3B','SS','LF','CF','RF','DH','SP','RP','CP'];
+// 베스트나인: 투수(선발) · 포수 · 내야 4 · 외야 3 · 지명타자. 중계·마무리는 뽑지 않는다
+export const nationalBestTeamSlots=['SP','C','1B','2B','3B','SS','LF','CF','RF','DH'] as const satisfies readonly Position[];
+export type NationalBestTeamSlot=typeof nationalBestTeamSlots[number];
 export type NationalAward=NonNullable<NonNullable<NationalSelection['tournament']>['awards']>[number];
 
 const loser=(g:{homeTeamId:number;awayTeamId:number;advancingTeamId?:number})=>g.advancingTeamId===g.homeTeamId?g.awayTeamId:g.homeTeamId;
@@ -22,7 +24,8 @@ export function nationalPodium(entry:NationalSelection){
 export function nationalResultAwards(entry:NationalSelection){
   const awards=entry.tournament?.awards??[];
   const find=(title:string)=>awards.find(a=>a.title===title);
-  return {mvp:find('MVP'),pitcher:find('최우수 투수'),batter:find('최우수 타자'),bestTeam:nationalBestTeamSlots.map(slot=>({slot,award:find(`베스트팀 ${slot}`)}))};
+  // 예전 대회에 저장된 최우수 투수·타자, 중계·마무리 베스트팀은 보여주지 않는다
+  return {mvp:find('MVP'),bestTeam:nationalBestTeamSlots.map(slot=>({slot,award:find(`베스트팀 ${slot}`)}))};
 }
 
 export function nationalResultEntry(entries:NationalSelection[]|undefined,eventId:string|undefined){

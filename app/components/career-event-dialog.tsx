@@ -26,6 +26,9 @@ function MatchChanges({ effect, batting }: { effect: MatchEffect; batting: boole
   if(!Object.keys(effect).length)return null;
   return <div className="event-match-effect"><b>{batting ? "이번 타석" : "이번 상대 타자"}에 적용</b><div className="event-changes">{(Object.entries(effect) as [keyof MatchEffect, number][]).map(([key, amount]) => <span key={key}>{names[key]} <b>{changeText(amount * 100)}</b></span>)}</div></div>;
 }
+// 올스타전·국제대회 결산처럼 결과 화면을 이벤트 단계에서 이미 보여주는 이벤트.
+// "확인"을 누르면 선택 결과 단계(같은 화면을 한 번 더)를 건너뛰고 바로 닫는다.
+export const resultOnlyEvent=(definitionId:string)=>definitionId.startsWith('AS-RESULT-')||definitionId==='NT-RESULT';
 export default function CareerEventDialog({ event, outcome, disabled, onChoose, onDone, onRecover,state }: {
   state?:GameState;
   event: CareerEvent | null; outcome: CareerEventOutcome | null; disabled: boolean;

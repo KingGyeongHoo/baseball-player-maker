@@ -7,6 +7,7 @@ import {statKeys} from './types';
 import {eventTrainingReward} from './event-system';
 import {nationalRoster,nationalRules,type NationalSelection} from './national-teams';
 import {compactNationalTournament} from './national-storage';
+import {nationalBestTeamSlots} from './national-result';
 import {refreshSeasonEvaluations} from './pro-season-evaluation';
 import type {Game,GameState,Player,Position,RecordLine,Stats} from './types';
 
@@ -136,8 +137,9 @@ function finishNational(s:GameState,entry:NationalSelection){
   const t=entry.tournament!;if(t.rewarded)return;t.rewarded=true;
   const ranked=nationalCandidates(t),awards:NonNullable<NationalTournament['awards']>=[];
   function award(title:string,row:typeof ranked[number]|undefined){if(!row)return;const r=row.p.records;awards.push({title,id:row.p.id,name:row.p.name,country:row.country,score:row.score,reason:row.pitching?`${Math.floor(r.pitching.outs/3)}.${r.pitching.outs%3}이닝 ${r.pitching.SO}탈삼진 ${r.pitching.ER}자책점`:`${r.batting.AB}타수 ${r.batting.H}안타 ${r.batting.HR}홈런 ${r.batting.RBI}타점`});}
-  award('MVP',ranked[0]);award('최우수 투수',ranked.find(r=>r.pitching));award('최우수 타자',ranked.find(r=>!r.pitching));
-  for(const pos of ['SP','RP','CP','C','1B','2B','3B','SS','LF','CF','RF','DH'])award(`베스트팀 ${pos}`,ranked.find(r=>r.p.position===pos));t.awards=awards;
+  // 수상은 MVP와 베스트나인(투수=선발, 포수·내야·외야, 지명타자)만 뽑는다. 저장 키는 기존과 같은 '베스트팀 <포지션>'
+  award('MVP',ranked[0]);
+  for(const pos of nationalBestTeamSlots)award(`베스트팀 ${pos}`,ranked.find(r=>r.p.position===pos));t.awards=awards;
   for(const member of t.countries[0].players){const p=s.players.find(p=>p.id===member.sourceId);if(!p)continue;const played=member.records.batting.PA>0||member.records.pitching.BF>0;if(!played)continue;
     const rule=nationalRules[entry.kind],mvp=awards[0]?.id===p.id,merit=ranked.find(r=>r.p.id===p.id)?.score??0,weeks=mvp?rule.advanced:rule.weeks*(.4+.6*Math.min(1,merit/60));
     const keys=['SP','RP','CP'].includes(member.position)?['velocity','control','movement'] as const:['contact','power','speed','defense'] as const;
