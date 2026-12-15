@@ -155,13 +155,16 @@ export function reviewLeagueRegistrations(s:GameState) {
           }break;
         }
         const adjustable=first.filter(p=>canAssignProSquad(p,"second",s.date));
-        const injured=adjustable.find(p=>!!p.injury&&p.injury.unavailableUntil>=addDays(s.date,14));
+        // 피로로만 쉬는 선수는 원래 1군에 남긴다. 다만 그 때문에 1군이 수비 9명을 채우지 못하면
+        // (회복 능력치가 바닥나 강제 휴식이 끝나지 않는 경우 등) 장기 부상처럼 즉시 교체해 몰수패 연쇄를 막는다.
+        const shortHanded=pos!=='SP'&&pos!=='RP'&&first.some(p=>p.forcedRest)&&lineup(s.players.filter(p=>p.teamId===club.id),s.date).field.length<9;
+        const injured=adjustable.find(p=>!!p.injury&&p.injury.unavailableUntil>=addDays(s.date,14))??(shortHanded?adjustable.find(p=>p.forcedRest):undefined);
         if(!regular&&!injured)break;
         const down=injured??adjustable.find(p=>!p.forcedRest&&s.date>=addDays(p.professional?.lastRegistration??"1900-01-01",14));if(!down)break;
         const up=s.players.filter(p=>p.teamId===club.id+10&&fits(p)&&p.proContract?.status!=="developmental"&&available(p,s.date)&&(!p.professional?.lastRegistration||s.date>=addDays(p.professional.lastRegistration,14)))
           .sort((a,b)=>score(b)-score(a)||a.id.localeCompare(b.id))[0];if(!up)break;
         if(!injured&&score(up)<=score(down))break;
-        exchange(s,up,down,injured?"부상으로 인한 등록 변경":"1군·2군 등록 변경");
+        exchange(s,up,down,injured?(injured.injury?"부상으로 인한 등록 변경":"컨디션 회복을 위해 2군에서 재정비합니다."):"1군·2군 등록 변경");
       }
     }
     if(regular||!club.closerId||!s.players.some(p=>p.id===club.closerId&&p.teamId===club.id))designateCloser(s,club);

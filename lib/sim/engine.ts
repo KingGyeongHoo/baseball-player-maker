@@ -108,12 +108,14 @@ const defaultTicketSets: Record<Role, Partial<Record<Ticket, number>>> = {
       contact: 3,
       power: 5,
       speed: 1,
-      defense: 1
+      defense: 1,
+      physical: 2
     },
     "센터라인": {
       contact: 2,
       speed: 4,
-      defense: 4
+      defense: 4,
+      physical: 2
     },
     "포수": {
       contact: 1,
@@ -130,12 +132,14 @@ const defaultTicketSets: Record<Role, Partial<Record<Ticket, number>>> = {
     "중간계투": {
       velocity: 4,
       control: 2,
-      movement: 4
+      movement: 4,
+      physical: 2
     },
     "마무리": {
       velocity: 4,
       control: 2,
-      movement: 4
+      movement: 4,
+      physical: 2
     }
 };
 const defaultTickets=Object.fromEntries(Object.entries(defaultTicketSets).map(([role,tickets])=>[role,{...Object.fromEntries(ticketKeys.map(key=>[key,0])),...tickets}])) as Record<Role,Policy["tickets"]>;
@@ -597,9 +601,14 @@ export function npcPolicy(p: Player, date: string, hasGame: boolean) {
     for (const k of ticketKeys) policy.tickets[k] = 0;
   } else if (hasGame || p.fatigue >= params["coach.rest_fatigue"] || recovering) {
     policy.mode = "light";
-    const keys = [...ticketKeys].sort((a, b) => policy.tickets[a] - policy.tickets[b] || a.localeCompare(b));
+    // 티켓이 가장 많은 항목부터 하나씩 줄이고, 원래 훈련하던 항목은 최소 1을 남긴다.
+    // 적은 항목부터 0으로 지우면 한 항목만 남아 나머지 능력치(특히 피지컬)가 유지 손실로 무너진다.
     const target=trainingLoad(equipmentStats(p).recovery,0).neutralTickets*.5;
-    for (const k of keys) while (policy.tickets[k] > 0 && trainingEffort(policy).equivalentTickets > target) policy.tickets[k]--;
+    while (trainingEffort(policy).equivalentTickets > target) {
+      const k = ticketKeys.filter(key => policy.tickets[key] > 1).sort((a, b) => policy.tickets[b] - policy.tickets[a] || a.localeCompare(b))[0];
+      if (!k) break;
+      policy.tickets[k]--;
+    }
   }
   p.trainingPolicy = injuryTrainingPolicy(p,policy,date);
 }
