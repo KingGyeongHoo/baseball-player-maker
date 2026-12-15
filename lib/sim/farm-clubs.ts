@@ -1,7 +1,7 @@
 // 2군 전용 구단: 포항 웨일즈(club 10)와 문경 피닉스(상무, club 11).
 // 설계: docs/military-and-farm-only-teams.md. 병역 지원·선발·입대는 military.ts, 전역은 여기(dischargeMilitaryPlayers)에서 처리한다.
 import {addDays,getPlayer,hash,isPitcher,ovr,selectionScore} from "./engine";
-import {BASE_SALARY,contractFor,initializeProfessional,proNews} from "./pro-world";
+import {BASE_SALARY,contractFor,initializeProfessional,proNews,proNotice} from "./pro-world";
 import {MIN_PRO_SALARY} from "./pro-contract-rules";
 import {createCareerNPC,proRosterPositions} from "./pro-roster";
 import {guaranteedProSquad,guaranteedProStarter} from "./pro-positions";
@@ -47,14 +47,15 @@ export function cohortDates(year:number,half:0|1){
 
 // ---- 문경 피닉스(상무) ----
 // 선수 영입이 없는 팀이라 휴식·부상·국가대표 차출 대비 여유 있게 둔다(military.ts 기본 편성과 같다)
-const mungyeongNeeds:Position[]=["C","C","1B","1B","2B","2B","3B","SS","SS","LF","CF","CF","RF","RF","SP","SP","SP","SP","SP","SP","RP","RP","RP","RP","RP","RP","RP","RP","CP"];
+const mungyeongNeeds:Position[]=["C","C","1B","2B","2B","3B","SS","SS","LF","CF","CF","RF","RF","SP","SP","SP","SP","SP","SP","SP","RP","RP","RP","RP","RP","RP","RP","RP","CP"];
 const pitching=(p:Player)=>isPitcher(p.primaryRole)&&!p.twoWay;
 function mungyeongCandidates(s:GameState){
   return s.players.filter(p=>p.id!==s.playerId&&p.professional?.employment==="active"&&!p.military
     &&isLowerTeam(p.teamId)&&hasFirstTeam(teamClub(p.teamId))&&(p.age??19)>=20&&(p.age??19)<=27
     &&!guaranteedProSquad(p,s.date)&&!guaranteedProStarter(p,p.position,s.date)
     &&!(p.injury&&p.injury.unavailableUntil>addDays(s.date,180))&&!p.injuryRetirement&&!!p.professional.contract)
-    .sort((a,b)=>selectionScore(b)-selectionScore(a)||a.id.localeCompare(b.id));
+    // 능력순이 아니라 고르게 뽑는다(하위 군 최상위만 모으면 2군 리그에서 지나치게 강해진다)
+    .sort((a,b)=>hash(`${s.seed}:mungyeong-seed:${a.id}`)-hash(`${s.seed}:mungyeong-seed:${b.id}`)||a.id.localeCompare(b.id));
 }
 /**
  * 문경 피닉스 첫 선수단(새 커리어 생성·기존 세이브 이전 때 한 번). 10개 구단 하위 군(2군·잔류군·육성)의
@@ -126,6 +127,7 @@ export function dischargeMilitaryPlayers(s:GameState){
       p.teamId=rest?thirdTeamOf(club):secondTeamOf(club);pro.lastRegistration=s.date;
       if(p.id===s.playerId&&s.postSchool?.pro)s.postSchool.pro.level=rest?"third":"second";
       proNews(s,`${p.name} · ${label} 전역 · ${clubLabel(s,club)} ${rest?"잔류군(시즌 종료 후 2군 복귀)":"2군 복귀"}`,`${s.date}:discharge:${p.id}`);
+      if(p.id===s.playerId)proNotice(s,`military-discharge:${m.cohort??0}`,"전역",`${label} 전역 · ${m.cohort??0}기 · ${clubLabel(s,club)} ${rest?"잔류군 합류. 이번 시즌이 끝날 때까지 경기에 나가지 않고 다음 시즌 2군으로 복귀합니다.":"2군으로 복귀합니다."}\n멈췄던 연봉·FA 일수·계약 기간이 다시 흐릅니다.`);
     }else if(p.teamId===MUNGYEONG_TEAM||kind==="active")p.teamId=-1;
     count++;
   }

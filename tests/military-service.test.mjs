@@ -191,13 +191,15 @@ test('면제: 올림픽 메달·WBC 4강에 실제 출전한 미필 선수만', 
   assert.equal(M.exemptNationalMedalists(s,premier),0);
 });
 
-test('입영 연기 기한: 사용자 선수 10% 병역 비리 은퇴(예우 박탈), 90% 1월 강제 현역', ()=>{
+test('입영 연기 기한: 사용자 선수 5% 병역 비리 은퇴(예우 박탈), 95% 1월 강제 현역', ()=>{
+  assert.equal(M.militaryRules.scandalChance,.05);
   const year=template.proWorld.year,win=M.militaryWindow(year,'october');
   const forced=fixture(),p=e.getPlayer(forced);p.military={status:'pending'};p.age=29;
   assert.equal(M.resolveMilitaryDeadline(forced,p,win,.5),'active');
   assert.equal(p.military.next.kind,'active');assert.equal(p.military.next.enlist,win.cohort.enlist);assert.ok(p.military.application.forced);
   const scandal=fixture(),q=e.getPlayer(scandal);q.military={status:'pending'};q.age=29;
-  assert.equal(M.resolveMilitaryDeadline(scandal,q,win,.05),'scandal');
+  assert.equal(M.resolveMilitaryDeadline(fixture(),{...q,military:{status:'pending'}},win,.06),'active');
+  assert.equal(M.resolveMilitaryDeadline(scandal,q,win,.04),'scandal');
   assert.ok(scandal.proWorld.retired);assert.match(scandal.proWorld.retired.reason,/병역 비리/);assert.ok(q.military.scandal);
   const honors=retirementEligibility(scandal,q);assert.ok(!honors.ceremony&&!honors.tour&&!honors.retiredNumber);
   // NPC는 기한을 넘기면 비리 없이 1월 현역
@@ -206,6 +208,48 @@ test('입영 연기 기한: 사용자 선수 10% 병역 비리 은퇴(예우 박
   npc.age=29;npc.military.application={cohort:win.cohort.cohort,date:s.date,choice:'defer',result:'pending'};
   s.date=win.result;M.reviewMilitaryCalendar(s);
   assert.equal(npc.military.next.kind,'active');assert.ok(!npc.military.scandal);assert.ok(!s.proWorld.retired);
+});
+
+test('NPC 상무 지원 성향: 1군급은 거의 지원하지 않고 25~27세 하위 군이 먼저 간다', ()=>{
+  const s=fixture(),year=s.proWorld.year,win=M.militaryWindow(year,'april');
+  const rules=M.militaryRules.npcSangmuChance;assert.ok(rules.core<=.05&&rules.shuttle<=.2&&rules.veteran>=.8&&rules.stuck>rules.young);
+  const pending=s.players.filter(p=>p.id!==s.playerId&&p.military?.status==='pending'&&p.professional?.employment==='active'&&p.teamId>=0&&ids.teamClub(p.teamId)!==ids.MUNGYEONG_CLUB);
+  const starter=pending.find(p=>ids.isFirstTeam(p.teamId));starter.age=24;
+  starter.stats=Object.fromEntries(Object.keys(starter.stats).map(k=>[k,99]));
+  assert.equal(M.militaryNpcTier(s,starter,win),'core');
+  const lower=pending.find(p=>ids.isThirdTeam(p.teamId));lower.age=26;lower.stats=Object.fromEntries(Object.keys(lower.stats).map(k=>[k,20]));
+  lower.career=lower.career.filter(r=>r.careerMode!=='pro');
+  assert.equal(M.militaryNpcTier(s,lower,win),'veteran');lower.age=22;assert.equal(M.militaryNpcTier(s,lower,win),'stuck');
+  // 신청 기간 결산에 성향별 [지원, 대상] 수가 남는다
+  for(const p of s.players)if(p.military?.status==='pending'&&p.id!==s.playerId)p.professional.rookieYear=Math.min(p.professional.rookieYear,year-1);
+  s.date=win.open;M.reviewMilitaryCalendar(s);const log=s.proWorld.military.log.at(-1);
+  assert.ok(log.npc);const rate=t=>log.npc[t]?log.npc[t][0]/Math.max(1,log.npc[t][1]):0;
+  assert.ok(rate('core')<.15&&(!log.npc.veteran||rate('veteran')>.6),JSON.stringify(log.npc));
+});
+
+test('무소속 NPC: 방출은 기한에 바로 강제 현역, 미계약은 6개월 한 번 연기, 5% 병역 비리 은퇴', ()=>{
+  const s=fixture(),year=s.proWorld.year,win=M.militaryWindow(year,'october'),next=M.militaryWindow(year+1,'april');
+  const pool=s.players.filter(p=>p.id!==s.playerId&&p.professional?.employment==='active'&&p.teamId>=0&&ids.teamClub(p.teamId)!==ids.MUNGYEONG_CLUB&&!p.injury);
+  const make=(p,released)=>{const pro=p.professional,club=ids.teamClub(p.teamId);
+    pro.movements.push({date:`${year}-08-01`,from:club,to:null,kind:'방출',reason:'test'});pro.employment='freeAgent';pro.contract=null;p.teamId=-1;
+    if(released)(pro.guarantees??=[]).push({year,club,amount:3000});else{delete pro.nonRenewal;pro.guarantees=[];}
+    p.age=29;p.military={status:'pending'};return p;};
+  const released=make(pool[0],true),unsigned=make(pool[1],false);
+  assert.equal(M.unattachedReason(released),'released');assert.equal(M.unattachedReason(unsigned),'unsigned');
+  s.date=win.open;M.reviewMilitaryCalendar(s);s.date=win.result;M.reviewMilitaryCalendar(s);
+  const log=s.proWorld.military.log.find(r=>r.key===win.key);
+  if(released.military.scandal){assert.equal(released.professional.employment,'retired');}
+  else {assert.equal(released.military.next.kind,'active');assert.ok(released.military.application.forced);}
+  assert.ok(!unsigned.military.next);assert.equal(unsigned.military.unattachedDeferral.window,win.key);assert.ok(log.unattached.deferred>=1);
+  // 입대: 무소속 그대로 복무(경기 불가), 구단 번호 없음
+  if(released.military.next){s.date=win.cohort.enlist;M.reviewMilitaryCalendar(s);
+    assert.equal(released.military.status,'serving');assert.equal(released.teamId,-1);assert.equal(released.military.club,undefined);assert.ok(MR.militaryUnavailable(released,s.date));
+    const back=save.decodeCareerSave(save.serializeCareerSave(save.encodeCareerSave(s,true))).state;assert.equal(back.players.find(p=>p.id===released.id).military.status,'serving');}
+  // 6개월 뒤에도 무소속이면 강제 현역(또는 5% 비리)
+  s.date=next.open;M.reviewMilitaryCalendar(s);s.date=next.result;M.reviewMilitaryCalendar(s);
+  assert.ok(unsigned.military.next?.kind==='active'||unsigned.military.scandal);
+  // 비리 확률 5%: 많은 무소속 NPC 중 일부만 은퇴한다
+  assert.equal(M.militaryRules.npcScandalChance,.05);
 });
 
 test('병역 상태 초기화: 30세 이상 군필, 사용자·신인 미필, 복무자는 유지', ()=>{

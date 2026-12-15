@@ -12,6 +12,7 @@ import {recordProChoice} from "./pro-event-ledger";
 import {eligibleStory} from "./event-stories";
 import {schoolEventCatalog,schoolEventAvailable} from "./event-catalog";
 import {createProEvent,proEventCatalog} from './pro-event-catalog';
+import {resolveMilitaryEvent} from './military';
 import {eventCategoryPool,eventFieldsFor,eventFocusPool,resolveEventFocus} from './event-selection';
 import type {ProEventResult} from "./pro-event-types";
 import { teamStrength } from "../team-strength";
@@ -200,7 +201,8 @@ export function upgradePendingCareerEvent(s:GameState){
 }
 export function resolveCareerEvent(input: GameState, choiceId: string): GameState {
   const national=input.careerEvent?.proEvent?.catalogId==="PE27"?input.proEvents?.national[String(input.careerEvent.proEvent.year)]:undefined;
-  if (!input.careerEvent||input.phase === "ended"&&!(input.careerMode==="pro"&&["summary","offseason"].includes(input.proWorld?.stage??"")&&(!!input.careerEvent?.nationalContext||(national?.offered||!!input.careerEvent?.proEvent?.nationalKind)&&!national?.settled))) throw new Error("선택할 이벤트가 없습니다.");
+  // 병역 신청 이벤트는 10월 신청 기간이 시즌 결산 뒤(스토브리그)에 열릴 때도 고를 수 있다
+  if (!input.careerEvent||input.phase === "ended"&&!(input.careerMode==="pro"&&["summary","offseason"].includes(input.proWorld?.stage??"")&&(!!input.careerEvent?.military||!!input.careerEvent?.nationalContext||(national?.offered||!!input.careerEvent?.proEvent?.nationalKind)&&!national?.settled))) throw new Error("선택할 이벤트가 없습니다.");
   // An unchosen event from the previous fixed-point policy must not retain its
   // old +8/+12/+24 rewards after upgrading. Settled history is never rerolled.
   if(needsPendingEventUpgrade(input)){input=cloneGameState(input);upgradePendingCareerEvent(input);}
@@ -283,6 +285,7 @@ export function resolveCareerEvent(input: GameState, choiceId: string): GameStat
   if(event.proEvent?.wbcYear){const entry=s.proEvents?.wbc?.[event.proEvent.wbcYear];if(entry){entry.settled=true;entry.participated=!!outcome.nationalField||selected.id==="participate";entry.result=outcome.proResultId;}}
   resolveNationalContext(s,event,outcome,selected.id);
   resolveFinalGameChoice(s,event,outcome);
+  resolveMilitaryEvent(s,event,selected.id);
   observeTwoWayQualification(s);
   s.careerEvent = null;
   if (s.weekProgress) {

@@ -10,6 +10,7 @@ import {emptyRecord} from "../../lib/sim/engine";
 import {proClubNames} from "../../lib/sim/club-names";
 import {dashboardRecordValues} from "./dashboard-records";
 import {seasonRecordHonors,type SeasonRecordHonors} from "../../lib/career-summary";
+import {militarySeasonClub} from "../../lib/military-display";
 const seasonLabel=(s:PlayerSeason)=>s.careerMode==="pro"?"프로":s.careerMode==="college"?"대학":`고${s.grade}`;
 
 const rate = (value: number | null, digits = 3) => {
@@ -72,7 +73,8 @@ export default function SeasonRecords({ player, year, school, ended, mine, onMyR
   const [selectedYear, setSelectedYear] = useState("all");
   const [level,setLevel]=useState(player.careerMode==="pro"?"first":"all");
   const [club,setClub]=useState("all");
-  const seasons = playerSeasons(player, year).map(season => ({ ...season, schoolName: season.schoolName ?? school }));
+  // 현역 복무가 걸친 시즌의 소속은 "군 입대"로 적는다(경기 기록이 없어도 행을 남긴다)
+  const seasons = playerSeasons(player, year).map(season => ({ ...season, schoolName: season.careerMode === "pro" ? militarySeasonClub(player, season.year, season.schoolName ?? school, season.records) : season.schoolName ?? school }));
   // 은퇴한 선수는 기록상 마지막 시즌이 은퇴 시즌
   const honors = state ? seasonRecordHonors(state, player.id) : new Map<number, SeasonRecordHonors>();
   const retiredYear = player.professional?.employment === "retired" && seasons.length ? Math.max(...seasons.map(s => s.year)) : null;

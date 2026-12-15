@@ -1,4 +1,5 @@
 "use client";
+import {militaryCohortTag,militaryTeamName} from "../../lib/military-display";
 import { memo, useMemo, useState } from "react";
 import {teamById} from "../../lib/sim/club-names";
 import {
@@ -166,6 +167,7 @@ export function RosterTable({
                     <small className="roster-number">#{p.jerseyNumber}</small>
                   )}
                   {hideAffiliation&&pro&&p.proContract?.status==='developmental'&&<small className="roster-badge reserve">육성</small>}
+                  {pro&&militaryCohortTag(p)&&<small className="roster-badge reserve military-cohort" title={`${p.military?.kind==="active"?"현역":"문경 피닉스(상무)"} ${militaryCohortTag(p)} 예정`}>{militaryCohortTag(p)}</small>}
                   {projections?.has(p.id) ? (
                     <DraftRoundBadge
                       round={projections.get(p.id)!.round}
@@ -182,7 +184,7 @@ export function RosterTable({
               <td>
                 <PlayerGrade player={p} pro={pro}/>
               </td>
-              {!hideAffiliation&&<td>{teamById(state,p.teamId)?.name ?? "무소속"}</td>}
+              {!hideAffiliation&&<td>{militaryTeamName(state,p,teamById(state,p.teamId)?.name ?? "무소속")}</td>}
               <td>{pro ? (p.age ?? "—") : `${p.grade}학년`}</td>
               <td>{rosterPositionLabel(p,usage.get(p.id))}</td>
               {dashboardRecordValues(

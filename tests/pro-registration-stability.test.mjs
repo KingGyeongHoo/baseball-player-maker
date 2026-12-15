@@ -80,7 +80,8 @@ test('body management lowers rotation and bullpen usage priority without lowerin
 });
 function fixture(){const s=structuredClone(base),p=e.getPlayer(s);s.date='2028-05-01';s.proWorld.stage='regular';for(const q of s.players){q.fatigue=0;q.forcedRest=false;q.injury=null;delete q.professional.lastRegistration;}
  for(const q of s.players.filter(q=>q.teamId===0&&q.position==='SS'))q.teamId=10;p.teamId=0;p.proContract.status='regular';s.postSchool.pro.club=0;s.postSchool.pro.level='first';for(const k of Object.keys(p.stats))p.stats[k]=70;p.recentZ=0;
- while(s.players.filter(q=>q.teamId===0).length<29){const q=s.players.find(q=>q.teamId===10&&q.position!=='SS'&&!e.isPitcher(q.primaryRole));if(!q)break;q.teamId=0;}
+ // 포수는 2명까지만 올린다(3번째 포수가 있으면 첫 심사에서 2군 SS가 그 자리로 먼저 승격돼 비교 전제가 깨진다. 2군 구성은 문경 첫 선수단에 따라 달라진다)
+ while(s.players.filter(q=>q.teamId===0).length<29){const q=s.players.find(q=>q.teamId===10&&q.position!=='SS'&&!e.isPitcher(q.primaryRole)&&(q.position!=='C'||s.players.filter(r=>r.teamId===0&&r.position==='C').length<2));if(!q)break;q.teamId=0;}
  Object.assign(p.seasonByLevel.first.batting,{PA:110,AB:100,H:35});return s;
 }
 test('fatigue-only forced rest keeps a high-grade hitter in the first team instead of causing repeated demotion',()=>{

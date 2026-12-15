@@ -8,37 +8,45 @@
 // 비시즌에는 스토브리그 주 단위 진행과 캠프 이동(1월 입대·전역) 때 처리한다.
 //
 // 상무 선발: 기수마다 전역 예정이 아닌 복무자를 뺀 포지션별 부족 인원(TO)을 정하고, 지원자를 80점 표 점수순으로 뽑는다.
-// 지원자가 모자라 최소 인원(포수 2, 내·외야 각 1, 선발 5, 중계 5, 마무리 1)을 채우지 못하면
+// 지원자가 모자라 최소 인원(포수 2, 내·외야 각 1, 선발 6, 중계 5, 마무리 1)을 채우지 못하면
 // 몰수패 방지를 위해 지원하지 않은 만 20~29세 미필 NPC 중에서 뽑는다(drafted).
-import {addDays,getPlayer,hash,isPitcher,selectionScore} from "./engine";
-import {proNews} from "./pro-world";
+import {addDays,getPlayer,hash,isPitcher,positions,selectionScore} from "./engine";
+import {proNews,proNotice} from "./pro-world";
 import {guaranteedProStarter} from "./pro-positions";
 import {proSquad} from "./pro-squads";
 import {clubLabel} from "./club-names";
 import {syncJerseyNumbers} from "../jersey-numbers";
 import {addReplacement,cohortDates,dischargeMilitaryPlayers,farmLeagueActive,firstWeekday,MUNGYEONG_TEAM,mungyeongCapacity} from "./farm-clubs";
-import {retireProfessional} from "./pro-retirement";
+import {recordSeasonRetiree,retireProfessional} from "./pro-retirement";
 import {nationalPodium} from "./national-result";
 import type {NationalSelection} from "./national-teams";
-import type {GameState,Player,PlayerMilitary,Position,RecordLine} from "./types";
+import type {CareerEvent,GameState,Player,PlayerMilitary,Position,RecordLine} from "./types";
 import {MUNGYEONG_CLUB,isFirstTeam,isLowerTeam,isSecondTeam,isThirdTeam,secondTeamOf,teamClub,thirdTeamOf} from "./team-ids";
 
 export type MilitaryChoice='sangmu'|'active'|'defer';
 export type MilitaryWindowKind='april'|'october';
 export type MilitaryWindow={key:string;year:number;kind:MilitaryWindowKind;open:string;result:string;cohort:{cohort:number;enlist:string;discharge:string}};
 /** 신청 기간 결산(검증·화면 요약용) */
-export type MilitaryWindowLog={key:string;cohort:number;applicants:{sangmu:number;active:number;defer:number};accepted:number;drafted:number;rejected:number;active:number;forced:number;replaced:number;enlisted?:number;scandal?:string};
+/** NPC 상무 지원 성향: core=1군 핵심·1군 수준 능력, shuttle=1·2군 오가는 선수, veteran=25~27세 하위 군, stuck=20~24세 하위 군 정체·능력 격차·3군, young=그 밖의 20~24세 */
+export type MilitaryNpcTier='core'|'shuttle'|'veteran'|'stuck'|'young';
+/** 신청 기간 결산(검증·화면 요약용). npc=성향별 [상무 지원, 대상], unattached=무소속 NPC 기한 처리 */
+export type MilitaryWindowLog={key:string;cohort:number;applicants:{sangmu:number;active:number;defer:number};accepted:number;drafted:number;rejected:number;active:number;forced:number;replaced:number;enlisted?:number;scandal?:string;
+  npc?:Partial<Record<MilitaryNpcTier,[number,number]>>;unattached?:{deferred:number;forced:number;scandal:number}};
 export type MilitaryCohortBook={cohort:number;window:string;enlist:string;discharge:string;accepted:{id:string;position:Position}[];reserves:Partial<Record<Position,string[]>>;enlisted?:true};
 export type MilitaryWorld={version:1;since:string;handled:string[];window?:MilitaryWindow;cohorts:MilitaryCohortBook[];log:MilitaryWindowLog[]};
 
 export const militaryRules={
-  sangmuMaxAge:27,deferMaxAge:29,scandalChance:.1,npcSangmuChance:.8,
+  sangmuMaxAge:27,deferMaxAge:29,scandalChance:.05,
+  /** NPC 상무 지원 확률(성향별). 1군급은 거의 지원하지 않고 25~27세 하위 군 선수가 먼저 간다. shuttle은 25세 이상이면 .2 */
+  npcSangmuChance:{core:.03,shuttle:.1,veteran:.85,stuck:.6,young:.12} as Record<MilitaryNpcTier,number>,
+  /** 무소속 NPC가 연기 기한을 넘겨 강제 현역 입대할 때 병역 비리로 은퇴할 확률 */
+  npcScandalChance:.05,
   /** 기존 세이브·새 커리어의 NPC가 이미 군필일 확률(나이 상한별) */
   initialDone:[[22,.05],[25,.2],[27,.45],[29,.7]] as [number,number][],
-  /** 문경 피닉스 기본 편성(29명). 시즌 중 보강이 없으므로 내·외야 핵심 위치 2명, 불펜 9명(연투·부상·국가대표 차출 대비) */
-  plan:{C:2,"1B":2,"2B":2,"3B":1,SS:2,LF:1,CF:2,RF:2,SP:6,RP:8,CP:1} as Partial<Record<Position,number>>,
+  /** 문경 피닉스 기본 편성(29명). 시즌 중 보강이 없으므로 포수·내야 중앙·중견·우익 2명, 투수 16명(선발 7, 중계 8, 마무리 1). 투수진이 바닥나면 경기 중 몰수패가 난다 */
+  plan:{C:2,"1B":1,"2B":2,"3B":1,SS:2,LF:1,CF:2,RF:2,SP:7,RP:8,CP:1} as Partial<Record<Position,number>>,
   /** 몰수패를 막는 최소 인원 */
-  minimum:{C:2,"1B":1,"2B":1,"3B":1,SS:1,LF:1,CF:1,RF:1,SP:5,RP:5,CP:1} as Partial<Record<Position,number>>,
+  minimum:{C:2,"1B":1,"2B":1,"3B":1,SS:1,LF:1,CF:1,RF:1,SP:6,RP:5,CP:1} as Partial<Record<Position,number>>,
 };
 
 // ---- 날짜 ----
@@ -140,10 +148,38 @@ function firmStarter(s:GameState,p:Player,win:Pick<MilitaryWindow,"year"|"kind">
   const first=militarySeasonLines(s,p,militaryRecentYear(win)).first;
   return !!first&&(first.batting.PA>=300||first.pitching.outs>=240||(first.games?.pitching??0)>=45);
 }
-function npcChoice(s:GameState,p:Player,win:MilitaryWindow):MilitaryChoice{
+/** 포지션별 1군 수준 능력: 1군 등록 선수 능력의 하위 25%(1군 막차 수준). 표본이 적은 투수 보직은 투수 전체로 본다 */
+function firstTeamLevels(s:GameState){
+  const rows=new Map<Position,number[]>();
+  for(const p of s.players)if(p.professional?.employment==="active"&&p.teamId>=0&&isFirstTeam(p.teamId)){const row=rows.get(p.position)??[];row.push(selectionScore(p,p.primaryRole,p.position));rows.set(p.position,row);}
+  const pitchers=[...rows.entries()].filter(([pos])=>isPitchingSlot(pos)).flatMap(([,row])=>row);
+  const quartile=(row:number[])=>[...row].sort((a,b)=>a-b)[Math.floor((row.length-1)*.25)];
+  const levels=new Map<Position,number>();
+  for(const pos of Object.keys(positions) as Position[]){const row=rows.get(pos)??[],use=row.length>=5||!isPitchingSlot(pos)?row:pitchers;if(use.length)levels.set(pos,quartile(use));}
+  return levels;
+}
+/**
+ * NPC 상무 지원 성향. 1군 핵심이거나 능력이 포지션 1군 수준이면 core(거의 지원하지 않는다),
+ * 1군 등록·최근 1군 출전·1군 수준에 근접하면 shuttle(조금), 그 밖의 25~27세는 veteran(먼저 간다),
+ * 20~24세는 3군·입단 3년 이상 하위 군·1군 수준과 격차 8 이상이면 stuck, 아니면 young.
+ */
+export function militaryNpcTier(s:GameState,p:Player,win:Pick<MilitaryWindow,"year"|"kind">,levels=firstTeamLevels(s)):MilitaryNpcTier{
+  const level=levels.get(p.position),gap=level===undefined?10:level-selectionScore(p,p.primaryRole,p.position);
+  if(firmStarter(s,p,win)||gap<=0)return "core";
+  const first=militarySeasonLines(s,p,militaryRecentYear(win)).first;
+  if(isFirstTeam(p.teamId)||!!first&&(first.batting.PA>=30||first.pitching.outs>=30)||gap<=3)return "shuttle";
+  if(ageOf(p)>=25)return "veteran";
+  return isThirdTeam(p.teamId)||win.year-(p.professional?.rookieYear??win.year)>=3||gap>=8?"stuck":"young";
+}
+function npcChoice(s:GameState,p:Player,win:MilitaryWindow,levels:Map<Position,number>,log?:MilitaryWindowLog):MilitaryChoice{
   const age=ageOf(p);
   if(!canDeferMilitary(age,win.kind))return "active";
-  if(age>=20&&canApplySangmu(age,win.kind)&&!firmStarter(s,p,win)&&unit(s,`sangmu:${win.key}:${p.id}`)<militaryRules.npcSangmuChance)return "sangmu";
+  if(age>=20&&canApplySangmu(age,win.kind)){
+    const tier=militaryNpcTier(s,p,win,levels),chance=tier==="shuttle"&&age>=25?.2:militaryRules.npcSangmuChance[tier];
+    const apply=unit(s,`sangmu:${win.key}:${p.id}`)<chance;
+    if(log){const row=(log.npc??={})[tier]??=[0,0];row[1]++;if(apply)row[0]++;}
+    if(apply)return "sangmu";
+  }
   const active=(age<=23?.04:age<=25?.08:age<=27?.15:age===28?.3:.45)+Math.min(3,p.military?.rejections??0)*.05;
   return unit(s,`active:${win.key}:${p.id}`)<active?"active":"defer";
 }
@@ -169,13 +205,53 @@ export function applyMilitaryChoice(s:GameState,p:Player,choice:MilitaryChoice){
   return p.military!.application;
 }
 
+// ---- 사용자 선택 화면(커리어 이벤트) ----
+export const MILITARY_EVENT_ID="MILITARY-WINDOW";
+const choiceText:Record<MilitaryChoice,string>={sangmu:"문경 피닉스(상무) 지원",active:"현역 입대",defer:"입영 연기"};
+/** 신청 기간 선택 이벤트. 마감(만 29세 10월)의 연기는 병역 비리 연루 위험을 경고한다 */
+export function militaryWindowEvent(s:GameState,p:Player,options:NonNullable<ReturnType<typeof militaryOptions>>):CareerEvent{
+  const win=options.window,c=win.cohort,age=ageOf(p),recent=militaryRecentYear(win),sangmu=options.choices.includes("sangmu");
+  const lines=[
+    `병역 상태: ${militaryStatusLabel(p)??"미필"} · 만 ${age}세 · ${win.year}년 ${win.kind==="april"?"4월":"10월"} 신청 기간`,
+    `상무 지원 마감: 만 ${militaryRules.sangmuMaxAge}세 4월 신청${sangmu?"":" (지원 기한이 지났습니다)"} / 입영 연기 마감: 만 ${militaryRules.deferMaxAge}세 10월 신청${options.forced?" (이번이 마지막 신청 기간입니다)":""}`,
+    `이번 기수: ${c.cohort}기 · 입대일 ${c.enlist} · 전역일 ${c.discharge} · 결과 발표 ${win.result}`,
+    `나의 상무 점수: ${options.score}점 / 80점 (${recent} 시즌을 "1년" 열, ${recent-1} 시즌을 "1~2년" 열로 계산해 높은 점수)`,
+    "현역 입대: 원소속 구단 잔류군에 남아 경기에 나가지 않고, 훈련은 본인 분야·피지컬 티켓 2로 고정됩니다. 입대·전역 연도에는 MVP·골든글러브·올스타·개인 타이틀 자격이 없습니다.",
+    ...(options.forced?[`경고: 입영 연기 기한입니다. 연기를 고르면 병역 비리에 연루될 위험이 있습니다(${Math.round(militaryRules.scandalChance*100)}% 강제 은퇴·은퇴 예우 박탈, 그 밖에는 ${c.enlist} 강제 현역 입대).`]:[]),
+  ];
+  const message:Record<MilitaryChoice,string>={
+    sangmu:`${c.cohort}기 문경 피닉스(상무)에 지원했다. ${win.result} 합격자 발표 · 상무 점수 ${options.score}점.`,
+    active:`현역 입대를 신청했다. ${c.enlist} 입대 · ${c.discharge} 전역 예정. 복무 중에는 원소속 구단 잔류군에 남아 경기에 나가지 않는다.`,
+    defer:options.forced?`입영 연기 기한을 넘겼다. ${win.result} 결과 발표 때 병역 문제가 정리된다.`:"입영을 연기했다. 다음 신청 기간에 다시 결정한다.",
+  };
+  return {id:`military:${win.key}:${p.id}`,definitionId:MILITARY_EVENT_ID,rewardVersion:3,kind:"special",date:s.date,title:"입대 여부 결정",description:lines.join("\n"),
+    military:{window:win.key,cohort:c.cohort,...(options.forced?{forced:true as const}:{})},
+    choices:options.choices.map(choice=>({id:choice,label:choice==="defer"&&options.forced?"입영 연기 (병역 비리 연루 위험)":choiceText[choice],outcomes:[{weight:100,message:message[choice]}]}))};
+}
+/**
+ * 신청 기간이 열리면 사용자 선수에게 한 번 묻는다(입단 첫 시즌·대상 아님이면 묻지 않는다).
+ * 시즌 중에는 하루 시작, 비시즌에는 스토브리그 진행 때 부른다. 다른 선택·통보가 있으면 다음 기회로 미룬다.
+ */
+export function presentMilitaryWindow(s:GameState){
+  if(s.careerMode!=="pro"||!s.proWorld?.military||s.proWorld.retired||s.careerEvent||s.careerNotice||s.pendingEventOutcome||s.matchProgress)return false;
+  const p=getPlayer(s),options=militaryOptions(s,p);if(!options)return false;
+  const book=world(s),key=`asked:${options.window.key}`;if(book.handled.includes(key))return false;
+  book.handled.push(key);s.careerEvent=militaryWindowEvent(s,p,options);return true;
+}
+/** 선택 이벤트의 답을 병역 신청에 반영한다(resolveCareerEvent에서 호출) */
+export function resolveMilitaryEvent(s:GameState,event:CareerEvent,choiceId:string){
+  if(event.definitionId!==MILITARY_EVENT_ID)return;
+  applyMilitaryChoice(s,getPlayer(s),choiceId as MilitaryChoice);
+}
+
 // ---- 신청·발표 ----
 function openWindow(s:GameState,win:MilitaryWindow){
   const book=world(s);book.window=win;
   book.log.push({key:win.key,cohort:win.cohort.cohort,applicants:{sangmu:0,active:0,defer:0},accepted:0,drafted:0,rejected:0,active:0,forced:0,replaced:0});book.log=book.log.slice(-16);
+  const levels=firstTeamLevels(s),log=book.log.at(-1);
   for(const p of s.players){if(!windowEligible(s,p,win))continue;
     // 사용자 선수는 선택하지 않으면 입영 연기다(3b 선택 화면에서 결과 발표 전까지 바꿀 수 있다)
-    p.military!.application={cohort:win.cohort.cohort,date:s.date,choice:p.id===s.playerId?"defer":npcChoice(s,p,win),result:"pending"};
+    p.military!.application={cohort:win.cohort.cohort,date:s.date,choice:p.id===s.playerId?"defer":npcChoice(s,p,win,levels,log),result:"pending"};
   }
 }
 function accept(p:Player,win:MilitaryWindow,kind:"sangmu"|"active",extra:{drafted?:true;forced?:true}={}){
@@ -192,7 +268,9 @@ export function militaryScandalRetire(s:GameState,p:Player=getPlayer(s)){
   const m=p.military??={status:"pending"};m.scandal={date:s.date,year:s.proWorld!.year};delete m.next;
   if(m.application)m.application.result="withdrawn";
   const log=s.proWorld!.military?.log.at(-1);if(log)log.scandal=p.id;
-  if(p.id===s.playerId)retireProfessional(s,"병역 비리에 연루되었다. 입영 연기 기한을 넘긴 병역 문제로 선수 생활을 마칩니다. 은퇴 예우는 모두 박탈됩니다.");
+  if(p.id!==s.playerId)return;
+  proNotice(s,`military-scandal:${m.scandal.year}`,"병역 비리에 연루되었다",`입영 연기 기한(만 29세 10월 신청)을 넘긴 병역 문제가 드러나 선수 생활이 끝났습니다.\n은퇴식·은퇴 투어·영구결번 등 모든 은퇴 예우 자격이 박탈됩니다.`);
+  retireProfessional(s,"병역 비리에 연루되었다. 입영 연기 기한을 넘긴 병역 문제로 선수 생활을 마칩니다. 은퇴 예우는 모두 박탈됩니다.");
 }
 function settleWindow(s:GameState,win:MilitaryWindow){
   const book=world(s),log=book.log.find(row=>row.key===win.key);if(book.window?.key===win.key)delete book.window;
@@ -210,12 +288,33 @@ function settleWindow(s:GameState,win:MilitaryWindow){
     }else if(longInjured(p,win.cohort.enlist)){application.result="rejected";m.rejections=(m.rejections??0)+1;if(log)log.rejected++;}
     else applicants.push(p);
   }
+  settleUnattached(s,win,log);
   const selection=selectSangmuCohort(s,win,applicants);
   for(const p of applicants)if(!selection.accepted.includes(p)){p.military!.application!.result="rejected";p.military!.rejections=(p.military!.rejections??0)+1;}
   if(log){log.accepted=selection.accepted.length-selection.drafted.length;log.drafted=selection.drafted.length;log.rejected+=applicants.length-log.accepted;}
   book.cohorts=[...book.cohorts.filter(row=>row.cohort!==win.cohort.cohort),{cohort:win.cohort.cohort,window:win.key,enlist:win.cohort.enlist,discharge:win.cohort.discharge,accepted:selection.accepted.map(p=>({id:p.id,position:p.position})),reserves:selection.reserves}].slice(-6);
   const user=selection.accepted.find(p=>p.id===s.playerId);
   proNews(s,`${win.cohort.cohort}기 문경 피닉스(상무) 합격 ${selection.accepted.length}명 발표 · ${win.cohort.enlist} 입대${user?` · ${user.name} 합격`:""}`,`${win.result}:sangmu-result:${win.cohort.cohort}`);
+  noticeMilitaryResult(s,win,applicants,selection.scores);
+}
+/** 사용자 선수의 신청 결과 통보: 상무 합격·불합격(점수와 포지션 내 순위), 현역 입대 확정 */
+function noticeMilitaryResult(s:GameState,win:MilitaryWindow,applicants:Player[],scores:Map<string,number>){
+  const p=getPlayer(s),m=p.military,application=m?.application,c=win.cohort;
+  if(!m||application?.cohort!==c.cohort||s.proWorld!.retired)return;
+  const code=`military-result:${c.cohort}`,dates=`${c.enlist} 입대 · ${c.discharge} 전역 예정`;
+  if(application.choice==="sangmu"){
+    const score=scores.get(p.id)??militaryScore(s,p,win);
+    const peers=applicants.filter(q=>q.position===p.position).sort((a,b)=>(scores.get(b.id)??0)-(scores.get(a.id)??0)||selectionScore(b)-selectionScore(a)||a.id.localeCompare(b.id));
+    const rank=peers.findIndex(q=>q.id===p.id)+1;
+    const quota=peers.filter(q=>q.military?.application?.result==="accepted").length,label=positions[p.position];
+    const detail=rank?`상무 점수 ${score}점 · ${label} 지원자 ${peers.length}명 중 ${rank}위 · ${quota?`${label} 합격 ${quota}명`:`이번 기수는 ${label} 복무 인원이 충분해 ${label}를 뽑지 않았습니다`}`:`상무 점수 ${score}점 · 1년 이상 걸리는 장기 부상으로 선발 대상에서 빠졌습니다`;
+    if(application.result==="accepted")proNotice(s,code,"문경 피닉스(상무) 합격",`${c.cohort}기 · ${detail}.\n${dates}. 복무 중에는 문경 피닉스 소속으로 2군 리그에 출전하고, 전역하면 원소속 구단 2군으로 돌아옵니다.`);
+    else if(application.result==="rejected"){
+      const age=p.age??19,next=win.kind==="april"?"10월":"내년 4월",again=win.kind==="april"?canApplySangmu(age,"october"):canApplySangmu(age+1,"april");
+      proNotice(s,code,"문경 피닉스(상무) 불합격",`${c.cohort}기 · ${detail}.\n${again?`${next} 신청 기간에 다시 지원할 수 있습니다.`:"상무 지원 기한(만 27세 4월)이 지났습니다. 남은 길은 현역 입대 또는 입영 연기입니다."}`);
+    }
+  }else if(application.result==="accepted"&&m.next?.kind==="active")
+    proNotice(s,code,application.forced?"입영 연기 기한 초과 · 현역 입대 확정":"현역 입대 확정",`${c.cohort}기 · ${dates}.${application.forced?" 입영 연기 기한(만 29세 10월)을 넘겨 현역으로 입대합니다.":""}\n복무 중에는 원소속 구단 잔류군에 남아 경기에 나가지 않습니다.`);
 }
 /** 기수 입대일에 남아 있는 복무자(그 주에 전역하는 기수는 뺀다) */
 function stayingAt(s:GameState,enlist:string){
@@ -255,17 +354,63 @@ export function selectSangmuCohort(s:GameState,win:MilitaryWindow,applicants:Pla
 }
 
 // ---- 입대 ----
+// ---- 무소속 NPC ----
+/** 무소속이 된 사유: 방출(남은 계약 기간 중 해지 또는 재계약 불가 판정) / 미계약(계약 만료 후 어느 구단과도 계약하지 못함) */
+export function unattachedReason(p:Player):"released"|"unsigned"{
+  const pro=p.professional!,move=[...pro.movements].reverse().find(row=>row.to===null&&row.from!==null&&row.kind!=="은퇴");
+  if(!move)return "unsigned";
+  const year=Number(move.date.slice(0,4));
+  if(pro.nonRenewal&&pro.nonRenewal.year>=year-1)return "released";
+  return pro.guarantees?.some(row=>row.club===move.from&&row.year>=year)?"released":"unsigned";
+}
+const unattachedNpc=(s:GameState,p:Player)=>p.id!==s.playerId&&p.professional?.employment==="freeAgent"&&p.teamId<0&&!p.injuryRetirement;
+/**
+ * 연기 기한(만 29세 10월 신청)을 넘긴 무소속 NPC. 구단 소속 선수처럼 신청 기간 결과 발표일에 처리한다.
+ * 방출 선수는 바로 다음 기수로 강제 현역. 미계약 선수는 한 번만 6개월(다음 신청 기간까지) 연기하고, 그때도 무소속이면 강제 현역.
+ * 강제 현역이 정해질 때 5%는 병역 비리로 은퇴한다(은퇴 예우 박탈). 무소속 현역 복무자는 무소속 그대로(teamId -1, club 없음) 복무하고 전역 후 무소속 선수로 돌아간다.
+ */
+function settleUnattached(s:GameState,win:MilitaryWindow,log?:MilitaryWindowLog){
+  for(const p of s.players){const m=p.military;
+    if(!m||m.status!=="pending"||m.next||m.scandal||!unattachedNpc(s,p)||canDeferMilitary(ageOf(p),win.kind)&&!m.unattachedDeferral)continue;
+    const row=log?(log.unattached??={deferred:0,forced:0,scandal:0}):undefined;
+    if(unattachedReason(p)==="unsigned"&&!m.unattachedDeferral){m.unattachedDeferral={window:win.key,date:s.date};if(row)row.deferred++;continue;}
+    if(unit(s,`npc-scandal:${win.key}:${p.id}`)<militaryRules.npcScandalChance){militaryNpcScandalRetire(s,p);if(row)row.scandal++;continue;}
+    m.application={cohort:win.cohort.cohort,date:s.date,choice:"active",result:"pending"};accept(p,win,"active",{forced:true});
+    if(row)row.forced++;if(log){log.active++;log.forced++;}
+  }
+}
+/** NPC 병역 비리 은퇴: 뉴스 한 줄을 남기고 은퇴한다. 은퇴식·영구결번 등 예우는 없다(military.scandal) */
+function militaryNpcScandalRetire(s:GameState,p:Player){
+  const m=p.military!,pro=p.professional!,reason="병역 비리 연루 · 은퇴 예우 박탈";
+  m.scandal={date:s.date,year:s.proWorld!.year};delete m.next;delete m.unattachedDeferral;
+  recordSeasonRetiree(s,p,reason);
+  pro.movements.push({date:s.date,from:p.teamId>=0?teamClub(p.teamId):null,to:null,kind:"은퇴",reason});
+  pro.employment="retired";pro.contract=null;p.teamId=-1;
+  proNews(s,`${p.name} · 병역 비리에 연루되어 선수 생활 마감 · 은퇴 예우 박탈`,`${s.date}:military-scandal:${p.id}`);
+}
+
+// 입대 가능: 구단 소속(문경 제외) 미필 선수. 현역은 무소속 NPC도 입대한다
 function validForEnlist(s:GameState,p:Player|undefined,kind:"sangmu"|"active"):p is Player{
-  return !!p&&p.military?.status==="pending"&&p.professional?.employment==="active"&&p.teamId>=0&&teamClub(p.teamId)!==MUNGYEONG_CLUB&&!p.injuryRetirement&&(kind==="active"||!longInjured(p,s.date));
+  if(!p||p.military?.status!=="pending"||p.injuryRetirement)return false;
+  if(kind==="active"&&unattachedNpc(s,p))return true;
+  return p.professional?.employment==="active"&&p.teamId>=0&&teamClub(p.teamId)!==MUNGYEONG_CLUB&&(kind==="active"||!longInjured(p,s.date));
 }
 function enlist(s:GameState,p:Player,kind:"sangmu"|"active",cohort:{cohort:number;enlist:string;discharge:string}){
   const pro=p.professional!,club=pro.contract?.club??teamClub(p.teamId),m=p.military!;
-  m.status="serving";m.kind=kind;m.cohort=cohort.cohort;m.enlist=cohort.enlist;m.discharge=cohort.discharge;m.club=club;m.level=proSquad(p.teamId)??"third";delete m.next;delete m.restUntil;
+  m.status="serving";m.kind=kind;m.cohort=cohort.cohort;m.enlist=cohort.enlist;m.discharge=cohort.discharge;delete m.next;delete m.restUntil;delete m.unattachedDeferral;
+  // 무소속 NPC 현역: 소속 없이 복무한다(경기·영입 대상 제외). 전역하면 무소속 선수로 돌아간다
+  if(club<0){delete m.club;delete m.level;
+    if(m.application?.cohort===cohort.cohort)m.application.result="accepted";
+    proNews(s,`${p.name} · 무소속 → 현역 입대 · ${cohort.cohort}기 · ${cohort.discharge} 전역 예정`,`${s.date}:enlist:${p.id}`);return;}
+  m.club=club;m.level=proSquad(p.teamId)??"third";
   if(m.application?.cohort===cohort.cohort)m.application.result="accepted";
   // 상무는 문경 피닉스(111), 현역은 원소속 구단 잔류군에 남아 경기에 나가지 않는다
   p.teamId=kind==="sangmu"?MUNGYEONG_TEAM:thirdTeamOf(club);delete pro.farmVacancyPosition;pro.lastRegistration=s.date;
   if(p.id===s.playerId&&s.postSchool?.pro)s.postSchool.pro.level=kind==="sangmu"?"second":"third";
   proNews(s,`${p.name} · ${clubLabel(s,club)} → ${kind==="sangmu"?"문경 피닉스(상무)":"현역"} 입대 · ${cohort.cohort}기 · ${cohort.discharge} 전역 예정`,`${s.date}:enlist:${p.id}`);
+  if(p.id===s.playerId)proNotice(s,`military-enlist:${cohort.cohort}`,kind==="sangmu"?"문경 피닉스 입대":"현역 입대",kind==="sangmu"
+    ?`${cohort.cohort}기 · ${clubLabel(s,club)} → 문경 피닉스(상무) · ${cohort.discharge} 전역 예정.\n복무 중에는 문경 피닉스 소속으로 2군 리그에 출전합니다. 연봉·FA 일수·계약 기간은 멈췄다가 전역 후 원소속 구단 2군에서 다시 시작합니다.`
+    :`${cohort.cohort}기 · 현역 입대 · 원소속 구단 잔류군, 경기 출전 불가, 훈련 티켓 고정 · ${cohort.discharge} 전역 예정.\n훈련은 본인 분야와 피지컬 티켓 2로 고정되고 부상 위험이 높아집니다. 입대·전역 연도에는 MVP·골든글러브·올스타·개인 타이틀 자격이 없습니다.`);
 }
 function enlistCohort(s:GameState,book:MilitaryCohortBook){
   book.enlisted=true;
@@ -362,6 +507,7 @@ export function exemptNationalMedalists(s:GameState,entry:NationalSelection){
     const m=p.military;if(m&&m.status!=="pending")continue;
     p.military={...(m??{}),status:"exempt",exemptReason:reason};delete p.military.next;
     if(p.military.application?.result==="pending")p.military.application.result="withdrawn";
+    if(p.id===s.playerId)proNotice(s,`military-exempt:${entry.year}:${entry.kind}`,"병역 면제",`${reason} · 대회 출전으로 병역이 면제됐습니다. 더 이상 입대 신청을 하지 않습니다.`);
     count++;
   }
   if(count)proNews(s,`${reason} · 출전 선수 ${count}명 병역 면제`,`${entry.year}:${entry.kind}:exempt`);

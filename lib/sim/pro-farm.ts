@@ -107,7 +107,7 @@ export function ensurePlayableFarmRosters(s: GameState, clubs = farmRosterClubs(
           // Existing guaranteed salary remains payable, including future years.
           releasePlayer(s,excess,"2군 필수 포지션·투수진 확보를 위한 잉여 인원 조정",s.proWorld.year);
         }
-        p=s.players.filter(q=>q.id!==s.playerId&&q.professional?.employment==="freeAgent"&&!q.professional.nonRenewal
+        p=s.players.filter(q=>q.id!==s.playerId&&q.professional?.employment==="freeAgent"&&!q.professional.nonRenewal&&q.military?.status!=="serving"
           &&q.proContract?.status!=="developmental"&&q.position===position&&(q.age??19)<=35&&healthy(q)&&(position!=='SP'||proStarterEligible(q)))
           .sort((a,b)=>(roleScore(b)-injuryRiskAssessment(b,s.date).interestPenalty)-(roleScore(a)-injuryRiskAssessment(a,s.date).interestPenalty)||a.id.localeCompare(b.id))[0];
         if (!p) {

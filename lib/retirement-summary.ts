@@ -138,7 +138,14 @@ export function retirementSummary(state:GameState){
     const route=move.from===move.to?clubName(state,move.to):move.from===null?clubName(state,move.to):`${clubName(state,move.from)} → ${clubName(state,move.to)}`;
     add(`move-${index}`,move.date,move.kind,route,"transfer");
   }
-  if(retired)add("retirement",retired.date,"은퇴",`${player.age??"—"}세 · 프로 ${new Set(player.career.filter(row=>row.careerMode==="pro").map(row=>row.year)).size}시즌의 선수 생활을 마무리했습니다.`,"retirement");
+  // 병역: 입대·전역(상무는 문경 피닉스, 현역은 원소속 구단 잔류군)
+  const military=player.military,terms=[...(military?.history??[]),...(military?.status==="serving"&&military.enlist&&military.discharge?[{cohort:military.cohort??0,kind:military.kind??"sangmu",enlist:military.enlist,discharge:military.discharge,club:military.club??-1,serving:true}]:[])];
+  for(const [index,term] of terms.entries()){
+    const sangmu=term.kind==="sangmu";
+    add(`military-enlist-${index}`,term.enlist,sangmu?"문경 피닉스 입대":"현역 입대",`${term.cohort}기 · ${clubName(state,term.club)}${sangmu?" → 문경 피닉스(상무)":" 잔류군 · 경기 출전 불가"}`,"transfer");
+    if(!("serving" in term))add(`military-discharge-${index}`,term.discharge,"전역",`${sangmu?"문경 피닉스(상무)":"현역"} 전역 · ${clubName(state,term.club)} 복귀`,"transfer");
+  }
+  if(retired)add("retirement",retired.date,"은퇴",military?.scandal?"병역 비리에 연루되어 선수 생활이 끝났습니다. 은퇴 예우는 모두 박탈됐습니다.":`${player.age??"—"}세 · 프로 ${new Set(player.career.filter(row=>row.careerMode==="pro").map(row=>row.year)).size}시즌의 선수 생활을 마무리했습니다.`,"retirement");
   const order={school:0,entry:1,record:2,allstar:3,award:4,national:5,transfer:6,retirement:7};
   milestones.sort((a,b)=>a.date.localeCompare(b.date)||order[a.kind]-order[b.kind]||a.id.localeCompare(b.id));
   return {records:lifetimeRecords(player,state.calendar.seasonYear),milestones,counts:{allstar:allstars.length,individual:awards.length,mvp:mvps.length,national:nationals.length},

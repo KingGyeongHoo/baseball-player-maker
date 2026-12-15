@@ -53,7 +53,7 @@ import {cloneGameState} from './state-clone';
 import {faPackageSummary,payOption} from './pro-fa-package';
 export {archiveProfessionalSeason,retireProfessional} from "./pro-retirement";
 import {carryServingContracts,farmLeagueActive,isServingMilitary,prepareFarmClubsForSeason} from './farm-clubs';
-import {reviewMilitaryCalendar} from './military';
+import {presentMilitaryWindow,reviewMilitaryCalendar} from './military';
 import {divisionStandings} from './league-standings';
 import {acceptPohangOffer,isPohangPlayer,noticePohangGraduation,pohangKeepsVeteran,reviewPohangScouting,signUndraftedForPohang} from './pohang-whales';
 import {POHANG_CLUB} from './team-ids';
@@ -336,6 +336,8 @@ export function advanceStoveLeague(s:GameState){
   processStoveRound(s);
   if(w.retired)return;
   presentAwardsCeremony(s);
+  // 포스트시즌이 10월 첫째 주 전에 끝나면 10월 신청 기간은 스토브리그에서 열린다
+  presentMilitaryWindow(s);
   if(stove.closed&&w.market?.settled)presentFinalStoveReport(s);
 }
 function presentFinalStoveReport(s:GameState){
@@ -348,7 +350,8 @@ function presentFinalStoveReport(s:GameState){
   if(w.stove)w.stove.reported=true;
 }
 export function settleNPCFreeAgents(s:GameState,year:number){
-  const agents=s.players.filter(p=>p.id!==s.playerId&&p.professional?.employment==="freeAgent").sort((a,b)=>contractValue(b,year-1)-contractValue(a,year-1)||a.id.localeCompare(b.id));
+  // 무소속으로 현역 복무 중인 선수는 전역 전까지 계약하지 않는다
+  const agents=s.players.filter(p=>p.id!==s.playerId&&p.professional?.employment==="freeAgent"&&!isServingMilitary(p)).sort((a,b)=>contractValue(b,year-1)-contractValue(a,year-1)||a.id.localeCompare(b.id));
   for(const p of agents){const value=contractValue(p,year-1);if(value<43&&!requiresDevelopmentalOffer(p,year-1))continue;
     const clubs=s.proWorld!.clubs.map(c=>({id:c.id,count:clubRoster(s,c.id).filter(q=>q.position===p.position).length})).sort((a,b)=>a.count-b.count||a.id-b.id);
     for(const club of clubs){

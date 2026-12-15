@@ -219,6 +219,8 @@ export type PlayerMilitary={
   restUntil?:string;
   /** 병역 비리 강제 은퇴(은퇴 예우 박탈) */
   scandal?:{date:string;year:number};
+  /** 미계약 무소속 NPC가 연기 기한을 넘겨 한 번 받은 6개월 연기(다음 신청 기간까지) */
+  unattachedDeferral?:{window:string;date:string};
   history?:{cohort:number;kind:'sangmu'|'active';enlist:string;discharge:string;club:number}[];
 };
 export type LeagueTiebreak={key:string;group:number;teams:number[];ordered:number[];next:number;low:number;high:number;gameCount:number;gameId?:string;done:boolean};
@@ -333,6 +335,8 @@ export type CareerEvent = {
   finalGameId?:string;
   finalField?:'pitching'|'batting';
   nationalContext?:{kind:import("./national-teams").NationalKind;year:number;phase:"preparation"|"match"|"result";gameId?:string};
+  /** 병역 신청 기간 선택(military.ts militaryWindowEvent). forced=입영 연기 마감(만 29세 10월) */
+  military?:{window:string;cohort:number;forced?:true};
   story?:import("./event-stories").EventStory;
   proEvent?:ProEventContext;
   id: string;

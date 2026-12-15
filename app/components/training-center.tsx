@@ -9,6 +9,7 @@ import {scoreText} from "../../lib/display";
 import PlayerAbilities from "./player-abilities";
 import TrainingEditor from "./training-editor";
 import {PlayerGrade} from "./player-roster";
+import {militaryTrainingPolicy} from "../../lib/sim/military-rules";
 
 function Panel({title,eyebrow,children,className=""}:{title:string;eyebrow:string;children:ReactNode;className?:string}){
   return <section className={`panel ${className}`}><div className="panel-heading"><div><span className="eyebrow">{eyebrow}</span><h2>{title}</h2></div></div>{children}</section>;
@@ -26,14 +27,15 @@ function GrowthChart({state}:{state:GameState}){
 export default function TrainingCenter({state,policy,setPolicy,onSave,disabled=false,profile,message,onChange,onPositionRequest,positionRequestDisabled}:{
   state:GameState;policy:Policy;setPolicy:(p:Policy)=>void;onSave:()=>void;disabled?:boolean;profile?:ReactNode;message?:string;onChange?:(s:GameState)=>void;onPositionRequest?:(position:Position)=>void;positionRequestDisabled?:boolean;
 }){
-  const player=getPlayer(state),locked=disabled||state.phase==="ended"||!!state.weekProgress;
+  // 현역 복무 중에는 훈련 배분이 고정된다(전역하면 저장해 둔 기존 배분으로 돌아간다)
+  const player=getPlayer(state),military=militaryTrainingPolicy(player),locked=disabled||state.phase==="ended"||!!state.weekProgress||!!military;
   const [position,setPosition]=useState<Position|"">("");
   const requestBlock=onPositionRequest?positionRequestBlock(state,player):undefined;
   const targets=(Object.keys(positions) as Position[]).filter(target=>target!=="DH"&&target!==player.position&&canPlayPosition(player,target));
   const target=position&&targets.includes(position)?position:"";
   return <div className="training-center"><div className="section-intro"><div><span className="eyebrow">TRAINING CENTER</span><h1>훈련 센터</h1></div><button className="primary" onClick={onSave} disabled={locked||!validPolicy(policy)}>훈련 설정 저장</button></div>
     {message&&<p className="training-save-message" role="status">{message}</p>}
-    <div className="training-layout"><Panel title="주간 훈련 배분" eyebrow="WEEKLY TRAINING"><fieldset className="content-lock" disabled={locked}><TrainingEditor player={player} policy={policy} setPolicy={setPolicy} date={state.date} context={state}/></fieldset></Panel>
+    <div className="training-layout"><Panel title="주간 훈련 배분" eyebrow="WEEKLY TRAINING">{military&&<p className="info-box military-training-lock" role="status">현역 복무 중: 본인 분야 훈련과 피지컬 티켓이 2로 고정되고 부상 위험이 높아집니다. {player.military?.discharge} 전역 후 기존 훈련 배분으로 돌아갑니다.</p>}<fieldset className="content-lock" disabled={locked}><TrainingEditor player={player} policy={military??policy} setPolicy={setPolicy} date={state.date} context={state}/></fieldset></Panel>
       <div className="side-column">
         {onPositionRequest&&<Panel title="포지션 변경 요청" eyebrow="POSITION REQUEST">
           <fieldset className="content-lock pro-position-request" disabled={locked||positionRequestDisabled||!!requestBlock}>

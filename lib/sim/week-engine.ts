@@ -37,7 +37,7 @@ import {tryScheduledNational} from "./national-teams";
 import {tryWbcInvitation} from "./pro-wbc";
 import {isFirstTeam,isSecondTeam,teamClub} from "./team-ids";
 import {teamById} from "./club-names";
-import {reviewMilitaryCalendar} from "./military";
+import {presentMilitaryWindow,reviewMilitaryCalendar} from "./military";
 import {militaryActiveServing,militaryTrainingPolicy,militaryTrainingRisk,militaryUnavailable} from "./military-rules";
 // 팀 번호로 색인한 로스터. s.teams는 인덱스 = 팀 번호가 아니므로(110·111 등) 번호로 직접 채운다.
 function teamRosters(s:GameState){const rosters:Player[][]=[];for(const t of s.teams)rosters[t.id]=[];for(const p of s.players)if(p.teamId>=0)(rosters[p.teamId]??=[]).push(p);return rosters;}
@@ -140,6 +140,8 @@ export function advanceWeekInPlace(s: GameState, policy: Policy, stance: Stance)
     }
     if (tryNationalEvent(s)) return pause();
     if(day.phase==='beforeGames'&&tryWinterTrainingCenter(s))return pause();
+    // 병역 신청 기간(4월·10월 첫째 주 월요일): 그날 아침에 일정을 따라잡고 사용자 선수에게 묻는다
+    if(day.phase==='beforeGames'&&s.careerMode==='pro'){reviewMilitaryCalendar(s);if(presentMilitaryWindow(s)||s.careerNotice)return pause();}
     if (day.phase === "beforeGames") {
       // Registration reviews can move NPCs without opening a user notice.
       rosters=teamRosters(s);
