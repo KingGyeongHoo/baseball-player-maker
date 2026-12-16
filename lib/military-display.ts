@@ -23,6 +23,17 @@ export function militaryProfileLabel(s:GameState,p:Player){
   if(age<=militaryRules.deferMaxAge&&s.date<militaryWindow(year,"october").result)return `미필 · 입대 결정 마감(${militaryRules.deferMaxAge}세 10월 신청)${pending}`;
   return `미필 · 입영 연기 기한 초과${pending}`;
 }
+/** 프로필 카드 "병역" 상태: 미필 · 복무 중(상무/현역) · 군필 · 면제(올림픽/WBC) · 병역 비리. detail은 기한·일정 안내 */
+export function militaryProfileStatus(s:GameState,p:Player):{status:string;detail?:string}|undefined{
+  const m=p.military;if(!m||!p.professional)return undefined;
+  if(m.scandal)return {status:"병역 비리",detail:"강제 은퇴"};
+  if(m.status==="serving")return {status:`복무 중(${m.kind==="active"?"현역":"상무"})`,detail:`${m.discharge} 전역`};
+  if(m.status==="done")return {status:"군필"};
+  if(m.status==="exempt"){const reason=m.exemptReason?.replace(/^\d{4} /,"");
+    return {status:`면제(${reason?.startsWith("올림픽")?"올림픽":reason?.startsWith("WBC")?"WBC":"국제대회"})`,...(reason?{detail:m.exemptReason}:{})};}
+  const label=militaryProfileLabel(s,p)!;
+  return {status:"미필",detail:label.replace(/^미필 · /,"")};
+}
 /** 소속 표기: 상무 복무자는 "문경 피닉스 (원소속 구단)" */
 export function militaryTeamName(s:GameState,p:Player,base:string){
   const m=p.military;

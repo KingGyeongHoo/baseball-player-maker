@@ -177,8 +177,10 @@ export function signContract(s:GameState,p:Player,offer:ContractOffer){
     p.teamId=destination;
     if(offer.kind==="fa")pro.movements.push({date:s.date,from:old,to:offer.club,kind:"FA 잔류",reason:offer.role});
   }
-  pro.contract=contractFor(offer.club,offer.year,offer.salary,offer.years,offer.kind);if(offer.faTerms)pro.contract.faTerms=structuredClone(offer.faTerms);if(offer.faPackage){pro.contract.faPackage={...offer.faPackage};paySigningBonus(pro,pro.contract);}pro.employment="active";pro.unattachedYears=0;pro.highestSalary=Math.max(pro.highestSalary,offer.salary);pro.lastRegistration=s.date;
-  if(offer.kind==='fa'){pro.lastFaTerm={start:offer.year,end:pro.contract.endYear};pro.faEligible=false;}
+  // 포항 웨일즈 출신 FA 영입은 FA처럼 계약하지만 FA 자격을 쓴 계약이 아니다(N차 FA·재FA 기간에 넣지 않는다)
+  const usesFaRight=offer.kind==='fa'&&offer.pohang!=="scout";
+  pro.contract=contractFor(offer.club,offer.year,offer.salary,offer.years,offer.kind==='fa'&&!usesFaRight?'renewal':offer.kind);if(offer.faTerms)pro.contract.faTerms=structuredClone(offer.faTerms);if(offer.faPackage){pro.contract.faPackage={...offer.faPackage};paySigningBonus(pro,pro.contract);}pro.employment="active";pro.unattachedYears=0;pro.highestSalary=Math.max(pro.highestSalary,offer.salary);pro.lastRegistration=s.date;
+  if(usesFaRight){pro.lastFaTerm={start:offer.year,end:pro.contract.endYear};pro.faEligible=false;}
   if(s.proWorld?.stove&&!s.proWorld.stove.closed&&!s.proWorld.stove.movedIds.includes(p.id))s.proWorld.stove.movedIds.push(p.id);
   if(p.id===s.playerId&&s.postSchool?.pro){s.postSchool.pro.club=offer.club;s.postSchool.pro.level=isFirstTeam(p.teamId)?"first":isSecondTeam(p.teamId)?"second":isThirdTeam(p.teamId)?"third":"developmental";}
   const totals=offer.faPackage&&faPackageTotals(offer.salary,offer.years,offer.faPackage);

@@ -9,7 +9,7 @@ import {createProWarContext,proWarAssessment,type ProWarContext} from './pro-war
 import {firstTeamRetention} from "./pro-assessment";
 import { addDays,assignRole,clamp,createGame,defaultPolicy,draftClubs,draftPlayers,emptyRecord,getPlayer,hash,isPitcher,params,pitchingRole,positions,proRecoversAsPitcher,random,recovery,reputationScore,roleFor,roleScore,selectionScore } from "./engine";
 import { careerLeagueTable, developmentCalendar } from "./pro-calendar";
-import { developmentalOffer, rejectedDraftOffers, revealDraftResult } from "./draft-outcome";
+import { developmentalOffer, pohangOffer, rejectedDraftOffers, revealDraftResult } from "./draft-outcome";
 import { clubName,ensureProWorld,proNews,proNotice,reviewLeagueRegistrations,BASE_SALARY } from "./pro-world";
 import { continueToNextProCamp,finishProfessionalDay } from "./pro-season";
 import type { GameState, Player, Position, ProLevel, Team } from "./types";
@@ -109,8 +109,12 @@ export function continueCareer(input: GameState, choice: CareerChoice, developme
   let club = pick ? draftClubs.indexOf(pick.club) : -1;
   let entry: "draft" | "tryout" | "collegeDraft" | "developmental" | "direct" | "pohang" = s.careerMode === "college" ? "collegeDraft" : "draft";
   if(choice==="direct"){club=hash(`${s.seed}:direct-club`)%regularClubCount;entry="direct";}
-  // 지명받지 못한 선수는 2군 전용 구단 포항 웨일즈에 입단할 수 있다(2군 리그에서만 뛰며 프로 구단 제안을 노린다)
-  if(choice==="pohang"){if(pick)throw new Error("지명받은 구단 입단을 먼저 확인해 주세요.");club=POHANG_CLUB;entry="pohang";}
+  // 포항 웨일즈(2군 전용 구단) 입단 제의는 신고선수 제의와 같은 기준이다(지명 거부 후 신고선수 제안을 받은 경우 포함)
+  if(choice==="pohang"){
+    if(pick&&!s.draftOutcome?.rejected)throw new Error("지명받은 구단 입단을 먼저 확인해 주세요.");
+    if(!pohangOffer(s))throw new Error("포항 웨일즈의 입단 제의가 없습니다.");
+    club=POHANG_CLUB;entry="pohang";
+  }
   if (choice === "developmental") {
     if(pick){
       if(s.draftOutcome?.rejected!==true||!developmentalClub||!rejectedDraftOffers(s).includes(developmentalClub))throw new Error("지명 거부 후 제안받은 세 구단 중에서 선택해 주세요.");
@@ -144,7 +148,7 @@ export function continueCareer(input: GameState, choice: CareerChoice, developme
   }
   if (club < 0) throw new Error("입단할 구단을 확인할 수 없습니다.");
   // Preserve the actual draft class, including its personal school records.
-  const rookies = board.filter(d=>entry!=="developmental"||d.playerId!==p.id).map(d => ({ pick:d, player:s.players.find(other => other.id === d.playerId) })).filter(row => row.player);
+  const rookies = board.filter(d=>entry!=="developmental"&&entry!=="pohang"||d.playerId!==p.id).map(d => ({ pick:d, player:s.players.find(other => other.id === d.playerId) })).filter(row => row.player);
   for (const row of rookies) archiveCareerSeason(s,row.player!);
   if(choice!=="direct")archiveCareerSeason(s,p);
   const year = s.calendar.seasonYear + 1, oldDate = s.date;

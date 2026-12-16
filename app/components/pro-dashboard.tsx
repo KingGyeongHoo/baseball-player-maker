@@ -12,7 +12,7 @@ import {farmPostseasonActive} from '../../lib/sim/pro-farm-postseason';
 import {squadLabel} from "../../lib/sim/pro-squads";
 import {allstarDates} from "../../lib/sim/pro-allstar-calendar";
 import {teamById} from "../../lib/sim/club-names";
-import {militaryProfileLabel,militaryTeamName} from "../../lib/military-display";
+import {militaryProfileStatus,militaryTeamName} from "../../lib/military-display";
 
 function ProWeekSchedule({state}:{state:GameState}) {
   const player=getPlayer(state);
@@ -38,11 +38,12 @@ export default function ProDashboard({state,onTab,onTraining,trainingDisabled,re
   const p=getPlayer(state),world=state.proWorld,pro=p.professional,contract=pro?.contract;
   const level=squadLabel(p.teamId);
   const year=pro?Math.max(1,(world?.year??state.calendar.seasonYear)-pro.rookieYear+1):null;
-  const registration=state.careerMode==="pro"?level:"대학",military=militaryProfileLabel(state,p);
+  const registration=state.careerMode==="pro"?level:"대학",military=militaryProfileStatus(state,p);
   const stages={camp:"스프링캠프",regular:"정규 시즌",postseason:"포스트시즌",summary:"시즌 결산",offseason:world?.stove?.closed?"1월 계약 마무리":"스토브리그",retired:"은퇴"};
   return <div className="pro-career-dashboard"><CareerDashboard state={state}
     onTab={tab=>onTab(tab==="games"?"league":tab)} onTraining={onTraining} trainingDisabled={trainingDisabled}
-    profileMeta={<>{militaryTeamName(state,p,teamById(state,p.teamId)?.name??"무소속")} · {p.age??19}세{year?` · 프로 ${year}년차`:""}{military&&<span className="overview-military"> · 병역: {military}</span>}</>}
+    profileMeta={<>{militaryTeamName(state,p,teamById(state,p.teamId)?.name??"무소속")} · {p.age??19}세{year?` · 프로 ${year}년차`:""}</>}
+    profileExtra={military&&<div className="overview-military"><span>병역</span><b>{military.status}</b>{military.detail&&<small>{military.detail}</small>}</div>}
     profileBadge={<span className={`pro-registration-badge ${registration==="1군"?"first":""}`}>{registration}{p.proContract?.status==="developmental"?" · 신고":""}</span>}
     teamActionLabel="선수·로스터 ↗" scheduleActionLabel="리그 순위 ↗" records={records} schedule={<ProWeekSchedule state={state}/>} abilities={<PlayerAbilities player={p} detailsOnly/>}
     summary={<><PostseasonView state={state} initialLevel={isLowerTeam(p.teamId)?"second":"first"}/> {world&&<div className="pro-dashboard-summary" aria-label="프로 목표와 계약 요약">

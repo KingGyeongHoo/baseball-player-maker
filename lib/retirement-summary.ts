@@ -1,5 +1,5 @@
 import {careerHonors,lifetimeRecords,isNationalSelection,nationalHonorTitles,type CareerHonor} from "./career-summary";
-import {teamClub} from "./sim/team-ids";
+import {POHANG_CLUB,teamClub} from "./sim/team-ids";
 import {getPlayer} from "./sim/engine";
 import {clubName} from "./sim/pro-world";
 import {allstarDates} from "./sim/pro-allstar-calendar";
@@ -138,8 +138,9 @@ export function retirementSummary(state:GameState){
     if(!["FA 잔류","FA 이적","트레이드","계약","방출"].includes(move.kind))continue;
     const route=move.from===move.to?clubName(state,move.to):move.from===null?clubName(state,move.to):`${clubName(state,move.from)} → ${clubName(state,move.to)}`;
     // FA는 몇 번째 FA인지로 적고 잔류·이적은 설명에 붙인다(예: 2차 FA · 서울 베어스 → 부산 자이언츠 이적)
-    const fa=move.kind==="FA 잔류"||move.kind==="FA 이적";
-    add(`move-${index}`,move.date,fa?`${++faCount}차 FA`:move.kind,fa?`${route} ${move.kind==="FA 잔류"?"잔류":"이적"}`:route,"transfer");
+    // 포항 웨일즈에서 프로 구단으로 간 FA 영입은 FA 자격을 쓴 것이 아니라 N차 FA로 세지 않는다
+    const fa=move.kind==="FA 잔류"||move.kind==="FA 이적",pohangFa=move.kind==="FA 이적"&&move.from===POHANG_CLUB;
+    add(`move-${index}`,move.date,pohangFa?"FA 이적":fa?`${++faCount}차 FA`:move.kind,pohangFa?`${route} · 포항 웨일즈에서 프로 구단 입단`:fa?`${route} ${move.kind==="FA 잔류"?"잔류":"이적"}`:route,"transfer");
   }
   // 병역: 입대·전역(상무는 문경 피닉스, 현역은 원소속 구단 잔류군)
   const military=player.military,terms=[...(military?.history??[]),...(military?.status==="serving"&&military.enlist&&military.discharge?[{cohort:military.cohort??0,kind:military.kind??"sangmu",enlist:military.enlist,discharge:military.discharge,club:military.club??-1,serving:true}]:[])];

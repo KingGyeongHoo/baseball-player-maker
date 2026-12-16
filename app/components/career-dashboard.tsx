@@ -18,9 +18,9 @@ function Section({ title, eyebrow, className, action, children }: { title: React
   return <section className={`panel ${className}`}><div className="panel-heading"><div><span className="eyebrow">{eyebrow}</span><h2>{title}</h2></div>{action}</div>{children}</section>;
 }
 
-export default function CareerDashboard({ state, onTab, onTraining, records, schedule, abilities, profileMeta, profileBadge, summary, teamActionLabel = "선수·로스터 ↗", scheduleActionLabel = "전체 일정 ↗", trainingDisabled = false }: {
+export default function CareerDashboard({ state, onTab, onTraining, records, schedule, abilities, profileMeta, profileBadge, profileExtra, summary, teamActionLabel = "선수·로스터 ↗", scheduleActionLabel = "전체 일정 ↗", trainingDisabled = false }: {
   state: GameState; onTab: (tab: DashboardTab) => void; onTraining: () => void; records: ReactNode; schedule: ReactNode; abilities: ReactNode;
-  profileMeta?: ReactNode; profileBadge?: ReactNode; summary?: ReactNode; teamActionLabel?: string; scheduleActionLabel?: string; trainingDisabled?: boolean;
+  profileMeta?: ReactNode; profileBadge?: ReactNode; /** 포지션·투타 아래 줄(프로: 병역 상태) */ profileExtra?: ReactNode; summary?: ReactNode; teamActionLabel?: string; scheduleActionLabel?: string; trainingDisabled?: boolean;
 }) {
   const player = getPlayer(state);
   const team = teamById(state,player.teamId);
@@ -39,7 +39,7 @@ export default function CareerDashboard({ state, onTab, onTraining, records, sch
     <section className="dashboard-overview" aria-label="선수와 팀 요약">
       <div className="overview-profile">
         <div className="overview-profile-heading"><span className="overview-label">PLAYER PROFILE</span><PlayerEvaluationButton state={state}/></div>
-        <div className="overview-identity"><div><p className="overview-school">{profileMeta ?? <>{team?.name ?? "무소속"} · {player.grade}학년</>}</p><h1>{player.name}{player.jerseyNumber!==undefined&&<small className="overview-jersey">NO. {player.jerseyNumber}</small>}{profileBadge}</h1><div className="overview-position"><span>{positionLabel(player)}</span><small>{handednessLabel(player)}</small></div></div><div className="overview-ovr overview-grade"><span>{state.careerMode==="pro"?"출전 등급":"평판 등급"}</span><PlayerGrade player={player} pro={state.careerMode==="pro"} state={state}/></div></div>
+        <div className="overview-identity"><div><p className="overview-school">{profileMeta ?? <>{team?.name ?? "무소속"} · {player.grade}학년</>}</p><h1>{player.name}{player.jerseyNumber!==undefined&&<small className="overview-jersey">NO. {player.jerseyNumber}</small>}{profileBadge}</h1><div className="overview-position"><span>{positionLabel(player)}</span><small>{handednessLabel(player)}</small></div>{profileExtra}</div><div className="overview-ovr overview-grade"><span>{state.careerMode==="pro"?"출전 등급":"평판 등급"}</span><PlayerGrade player={player} pro={state.careerMode==="pro"} state={state}/></div></div>
         {player.transferAdaptation && <p className="overview-caption">전학 적응 · 훈련 효율 90% · {player.transferAdaptation.weeksRemaining}훈련 주 남음</p>}
         {state.careerOpportunities?.pendingTransfer && <p className="overview-caption">{teamById(state,state.careerOpportunities.pendingTransfer.toTeamId)!.name} · {dateLabel(state.careerOpportunities.pendingTransfer.effectiveDate)} 합류 예정</p>}
       </div>

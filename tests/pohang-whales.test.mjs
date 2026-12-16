@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
 const e=require('../.test-build/lib/sim/engine.js'),pc=require('../.test-build/lib/sim/pro-career.js');
-const {revealDraftResult}=require('../.test-build/lib/sim/draft-outcome.js');
+const outcome=require('../.test-build/lib/sim/draft-outcome.js'),{revealDraftResult}=outcome;
+const d=require('../.test-build/lib/sim/draft.js');
+const Continuation=require('../.test-build/app/components/career-continuation.js').default;
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
 const market=require('../.test-build/lib/sim/pro-market.js'),life=require('../.test-build/lib/sim/pro-season.js');
 const ph=require('../.test-build/lib/sim/pohang-whales.js'),ids=require('../.test-build/lib/sim/team-ids.js');
 const {proRegistrationStatus}=require('../.test-build/lib/sim/pro-registration-status.js');
@@ -11,8 +15,14 @@ const save=require('../.test-build/lib/career-save.js');
 e.params['pro_events.enabled']=0;e.params['events.focus_chance']=0;
 
 const inPohang=p=>p.teamId>=0&&ids.inClub(p.teamId,ids.POHANG_CLUB)&&p.professional?.employment==='active';
-function undrafted(seed='pohang-undrafted-user'){
-  const s=e.createGame(seed,'포항선수','SS'),p=e.getPlayer(s);p.grade=3;s.phase='ended';s.date=s.calendar.draftDate;s.draft=[];
+const draftPick=q=>({playerId:q.id,playerName:q.name,teamName:'고교',club:e.draftClubs[0],overall:1,round:1,slot:1,role:q.primaryRole,score:80,ability:60,abilityRank:1,reputation:50,talent:5,fit:60,components:{reputation:60,talent:10,fit:10}});
+/** 지명받지 못한 고3. offered면 마지막 지명자와 평가가 같아(신고선수·포항 제의 기준 충족), 아니면 기준에 크게 못 미친다 */
+function undrafted(seed='pohang-undrafted-user',offered=true){
+  const s=e.createGame(seed,'포항선수','SS'),p=e.getPlayer(s);p.grade=3;s.phase='ended';s.date=s.calendar.draftDate;
+  const last=s.players.find(q=>q.id!==p.id);last.grade=3;
+  if(offered)p.reputation+=(d.draftAssessment(last,s.date)-d.draftAssessment(p,s.date))/e.params['draft.reputation_weight'];
+  else{for(const key of Object.keys(p.stats))p.stats[key]=1;p.reputation=0;}
+  s.draft=[draftPick(last)];
   return revealDraftResult(s);
 }
 const pohangTemplate=pc.acknowledgeCareer(pc.continueCareer(undrafted(),'pohang'));
@@ -35,8 +45,25 @@ test('an undrafted high-school player can join the Pohang Whales instead of reti
   assert.doesNotMatch(proRegistrationStatus(s,p),/1군 등록 심사|1군에 올라가려면/);
   // A drafted player must join the drafting club.
   const drafted=undrafted('pohang-drafted');const q=e.getPlayer(drafted);
-  drafted.draft=[{playerId:q.id,playerName:q.name,teamName:'고교',club:e.draftClubs[0],overall:1,round:1,slot:1,role:q.primaryRole,score:80,ability:60,abilityRank:1,reputation:50,talent:5,fit:60,components:{reputation:60,talent:10,fit:10}}];
+  drafted.draft=[draftPick(q)];
   assert.throws(()=>pc.continueCareer(drafted,'pohang'),/지명받은 구단/);
+});
+
+test('Pohang offers follow the developmental-offer criteria: no offer for a player far below the draft cutoff',()=>{
+  const offered=undrafted('pohang-offer-yes');
+  assert.ok(outcome.developmentalOffer(offered));assert.equal(outcome.pohangOffer(offered),true);
+  const html=renderToStaticMarkup(createElement(Continuation,{state:offered,onChange(){},onRetire(){}}));
+  assert.match(html,/신고선수 입단/);assert.match(html,/포항 웨일즈 입단/);
+  const missed=undrafted('pohang-offer-no',false);
+  assert.equal(outcome.developmentalOffer(missed),null);assert.equal(outcome.pohangOffer(missed),false);
+  assert.throws(()=>pc.continueCareer(missed,'pohang'),/입단 제의가 없습니다/);
+  const none=renderToStaticMarkup(createElement(Continuation,{state:missed,onChange(){},onRetire(){}}));
+  assert.ok(!none.includes('포항 웨일즈'));assert.match(none,/은퇴/);
+  // 지명을 거부해 신고선수 제안을 받은 선수는 포항도 고를 수 있고, 지명 구단 신인으로 남지 않는다
+  const source=undrafted('pohang-rejected');source.draft=[draftPick(e.getPlayer(source))];
+  const rejected=outcome.rejectDraftPick(source);assert.equal(outcome.pohangOffer(rejected),true);
+  const joined=pc.continueCareer(rejected,'pohang'),p=e.getPlayer(joined);
+  assert.equal(ids.teamClub(p.teamId),ids.POHANG_CLUB);assert.equal(joined.players.filter(q=>q.id===p.id).length,1);
 });
 
 test('Pohang signs released free agents and keeps a 45-55 roster with positional coverage',()=>{
@@ -110,10 +137,15 @@ test('the user on Pohang sees pro-club offers with a starting level and can acce
   const offers=s.proWorld.market.offers;
   const scout=offers.filter(o=>o.pohang==='scout'),renewal=offers.find(o=>o.pohang==='renewal');
   assert.ok(scout.length>=1,'scout offer');assert.ok(renewal,'pohang renewal');assert.equal(renewal.club,ids.POHANG_CLUB);
-  assert.ok(scout.every(o=>ids.hasFirstTeam(o.club)&&['first','second'].includes(o.startingLevel)&&o.years===1));
+  // FA처럼 여러 구단이 경쟁한다: 구단마다 FA 플랜이 있고 다년 계약도 가능하며 재협상할 수 있다
+  assert.ok(scout.length>=2&&scout.length<=3,`bidders ${scout.length}`);assert.equal(new Set(scout.map(o=>o.club)).size,scout.length);
+  assert.ok(scout.every(o=>ids.hasFirstTeam(o.club)&&['first','second'].includes(o.startingLevel)&&o.kind==='fa'&&o.faTerms&&o.years>=1&&o.years<=3&&!o.negotiated));
   const moved=life.actOnProCareer(s,{type:'accept',id:scout[0].id}),q=e.getPlayer(moved);
   assert.equal(q.professional.contract.club,scout[0].club);assert.equal(ids.teamClub(q.teamId),scout[0].club);assert.equal(moved.postSchool.pro.club,scout[0].club);
+  assert.equal(q.professional.contract.endYear,year+scout[0].years-1);
   assert.ok(moved.proWorld.farmClub.log.find(r=>r.year===year).proSignings.some(r=>r.playerId===q.id));
+  // 이동 기록은 FA 이적이지만 FA 자격을 쓴 계약은 아니다(재FA 기간 없음, N차 FA에 세지 않음)
+  assert.equal(q.professional.movements.at(-1).kind,'FA 이적');assert.equal(q.professional.lastFaTerm,undefined);assert.notEqual(q.professional.contract.source,'fa');
   const stayed=life.actOnProCareer(s,{type:'accept',id:renewal.id}),r=e.getPlayer(stayed);
   assert.equal(r.professional.contract.club,ids.POHANG_CLUB);assert.equal(r.professional.contract.endYear,year);assert.ok(life.canEnterNextProCamp(stayed));
   assert.throws(()=>market.careerRequest(structuredClone(s),'trade'),/트레이드/);

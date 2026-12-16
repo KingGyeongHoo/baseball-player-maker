@@ -3,7 +3,7 @@
 // - 무소속(방출) 선수 영입, 고교 미지명 선수 입단 제의, 은퇴 대신 현역을 잇는 베테랑
 // - 드물게 열리는 2차 드래프트(포항 ↔ 일반 구단)
 // - 시즌 후 프로 구단 제안(시즌당 평균 0.6~0.8명, 0명인 해가 흔하고 드물게 3~4명)
-// 포항은 FA 경쟁 입찰·트레이드·1군 운영에 참여하지 않는다.
+// 포항은 FA 경쟁 입찰·트레이드·1군 운영에 참여하지 않는다. 포항 선수가 프로 구단으로 갈 때는 FA처럼 경쟁 영입된다.
 import {addDays,hash,isPitcher,reputationScore,roleScore,selectionScore} from "./engine";
 import {BASE_SALARY,clubName,contractFor,initializeProfessional,proNews} from "./pro-world";
 import {MIN_PRO_SALARY} from "./pro-contract-rules";
@@ -15,6 +15,10 @@ import {farmLeagueActive,isServingMilitary,pohangBudget} from "./farm-clubs";
 import type {ContractOffer,PohangYearLog,SalaryContract} from "./pro-types";
 import type {GameState,Player,Position,ProSquad} from "./types";
 import {POHANG_CLUB,developmentalTeamOf,hasFirstTeam,inClub,isFirstTeam,isSecondTeam,secondTeamOf,teamClub,thirdTeamOf} from "./team-ids";
+import {draftAssessment} from "./draft";
+import {undraftedOfferBasis} from "./draft-outcome";
+import {faProposal} from "./pro-fa-terms";
+import {faPackageFor} from "./pro-fa-package";
 
 const PH2=()=>secondTeamOf(POHANG_CLUB),PH3=()=>thirdTeamOf(POHANG_CLUB),PH4=()=>developmentalTeamOf(POHANG_CLUB);
 const active=(s:GameState)=>s.careerMode==="pro"&&!!s.proWorld&&farmLeagueActive(s);
@@ -204,8 +208,10 @@ export function signUndraftedForPohang(s:GameState,year:number,candidates:Player
   if(!active(s))return [];
   const count=3+hash(`${s.seed}:pohang-undrafted:${year}`)%4;
   const need=(p:Player)=>pohangMembers(s).filter(q=>q.position===p.position).length<(pohangCap[p.position]??3)?2:0;
-  // 미지명 상위권은 대학 진학·입단 테스트를 택한다. 포항은 그 다음 순위에서 제의한다.
-  const pool=candidates.filter(p=>!drafted.has(p.id)).sort((a,b)=>roleScore(b)-roleScore(a)||a.id.localeCompare(b.id)).slice(6).sort((a,b)=>roleScore(b)+need(b)-roleScore(a)-need(a)||a.id.localeCompare(b.id));
+  // 신고선수 제의와 같은 기준(마지막 지명자와 평가 2점 이내 또는 능력치 TOP5)을 넘은 미지명 선수에게만 제의한다
+  const cutoff=Math.min(...candidates.filter(p=>drafted.has(p.id)).map(p=>draftAssessment(p,s.date)));
+  const pool=Number.isFinite(cutoff)?candidates.filter(p=>!drafted.has(p.id)&&undraftedOfferBasis(p,cutoff,candidates,s.date))
+    .sort((a,b)=>roleScore(b)+need(b)-roleScore(a)-need(a)||a.id.localeCompare(b.id)):[];
   const picked:Player[]=[];const per=new Map<Position,number>();
   for(const p of pool){if(picked.length>=count)break;if((per.get(p.position)??0)>=2)continue;picked.push(p);per.set(p.position,(per.get(p.position)??0)+1);}
   picked.forEach((p,i)=>{
@@ -301,13 +307,37 @@ export function pohangOfferSlots(seed:string,year:number){
   const r=roll(`${seed}:pohang-scout-slots:${year}`);
   return r<.42?0:r<.79?1:r<.92?2:r<.97?3:4;
 }
-function scoutOffer(s:GameState,p:Player,club:number,year:number,level:"first"|"second"):ContractOffer|null{
+/**
+ * 포항 선수 영입 제안. 포항 선수는 계약이 1년이고 이적 보상이 없어 FA처럼 영입한다:
+ * 구단마다 FA 플랜(주전 보장·높은 연봉·우승 도전 등)·다년 계약·계약금이 다르다.
+ * 단, FA 자격을 쓴 계약이 아니므로 N차 FA·재FA 기간에는 넣지 않는다(signContract 참고).
+ */
+function scoutOffer(s:GameState,p:Player,club:number,year:number,level:"first"|"second",merit:number):ContractOffer|null{
   let start:ProSquad=level;
-  const salary=()=>start==="first"?70_000_000:BASE_SALARY;
   let placement=contractPlacement(s,p,club,false,[],start);
   if(!placement&&start==="first"){start="second";placement=contractPlacement(s,p,club,false,[],start);}
-  if(!placement||!canAfford(s,club,salary(),year,1,[p.id]))return null;
-  return {id:`${year}:pohang-scout:${p.id}:${club}`,club,year,years:1,salary:salary(),role:`포항 웨일즈 활약으로 영입 제안 · ${start==="first"?"1군":"2군"}에서 시작`,kind:"renewal",pohang:"scout",startingLevel:start,negotiated:true,final:true,competition:[]};
+  if(!placement)return null;
+  const over=Math.max(0,merit-PRO_OFFER_THRESHOLD),key=`${s.seed}:pohang-fa:${year}:${p.id}:${club}`;
+  // 공로가 높고 젊을수록 다년 계약(최대 3년)
+  const baseYears=age(p)<=27&&over>=6?2+hash(`${key}:years`)%2:over>=3&&age(p)<=30?1+hash(`${key}:years`)%2:1;
+  const proposal=faProposal(s,p,club,year,roleScore(p),baseYears);
+  const base=start==="first"?70_000_000:BASE_SALARY;
+  const quote=(years:number)=>Math.max(MIN_PRO_SALARY,Math.min(3*base,Math.floor(base*(1+.04*over)*proposal.multiplier/100_000)*100_000));
+  let years=Math.min(3,proposal.years);const salary=quote(years);
+  while(years>1&&!canAfford(s,club,salary,year,years,[p.id]))years--;
+  if(!canAfford(s,club,salary,year,years,[p.id]))return null;
+  const competition=s.players.filter(q=>inClub(q.teamId,club)&&q.position===p.position&&q.professional?.employment==="active").sort((a,b)=>roleScore(b)-roleScore(a)).slice(0,3).map(q=>q.name);
+  const offer:ContractOffer={id:`${year}:pohang-scout:${p.id}:${club}`,club,year,years,salary,role:`포항 웨일즈 출신 FA 영입 · ${proposal.terms.title}`,kind:"fa",faRetention:false,pohang:"scout",
+    faTerms:{...proposal.terms,startingLevel:start},startingLevel:start,negotiated:false,final:false,competition};
+  const pack=faPackageFor(s.seed,p,offer);if(pack)offer.faPackage=pack;
+  return offer;
+}
+/** 제안 가치(연봉 총액 + 계약금). NPC는 가장 큰 제안을 받아들인다 */
+const offerValue=(o:ContractOffer)=>o.salary*o.years+(o.faPackage?.signingBonus??0);
+/** 영입 경쟁에 나서는 구단 수: 공로가 높을수록 많다(1~4개 구단) */
+function bidderCount(s:GameState,p:Player,year:number,merit:number){
+  const over=merit-PRO_OFFER_THRESHOLD;
+  return Math.min(4,1+(over>=3?1:0)+(over>=7?1:0)+(hash(`${s.seed}:pohang-bidders:${year}:${p.id}`)%3===0?1:0));
 }
 /** 포지션 수요가 큰 구단부터(같은 포지션 1·2군 최고 평가가 낮은 순) */
 function clubsByNeed(s:GameState,p:Player,year:number){
@@ -334,14 +364,18 @@ export function reviewPohangScouting(s:GameState,year:number){
     const pick=pool.find(r=>(target-=weight(r))<0)??pool.at(-1)!;
     chosen.push(pick);pool.splice(pool.indexOf(pick),1);
   }
-  for(const {p} of chosen){
+  // 선정된 선수마다 여러 구단이 FA처럼 경쟁 입찰한다. NPC는 가장 큰 제안을, 사용자는 직접 고른다.
+  for(const {p,merit} of chosen){
     const level=roleScore(p)>=(pitches(p)?bench.arm:bench.bat)&&p.teamId===PH2()?"first":"second";
-    for(const id of clubsByNeed(s,p,year)){
-      const offer=scoutOffer(s,p,id,year,level);if(!offer)continue;
-      if(p.id===s.playerId){userOffers.push(offer);if(userOffers.length>=2)break;continue;}
+    // 사용자 선수의 계약 화면은 제안을 최대 3개까지 보여 준다
+    const want=Math.min(p.id===s.playerId?3:4,bidderCount(s,p,year,merit)),bids:ContractOffer[]=[];
+    for(const id of clubsByNeed(s,p,year)){if(bids.length>=want)break;const offer=scoutOffer(s,p,id,year,level,merit);if(offer)bids.push(offer);}
+    if(p.id===s.playerId){userOffers.push(...bids);continue;}
+    for(const offer of [...bids].sort((a,b)=>offerValue(b)-offerValue(a)||a.club-b.club)){
       try{signContract(s,p,offer);}catch{continue;}
-      log.proSignings.push({playerId:p.id,name:p.name,club:id,level:offer.startingLevel==="first"?"first":"second"});
-      proNews(s,`포항 웨일즈 ${p.name} · ${clubName(s,id)} 입단 · ${offer.startingLevel==="first"?"1군":"2군"}에서 시작`,`${year}:pohang-scout:${p.id}`);
+      log.proSignings.push({playerId:p.id,name:p.name,club:offer.club,level:offer.startingLevel==="first"?"first":"second"});
+      const total=Math.round(offerValue(offer)/10_000_000)/10;
+      proNews(s,`포항 웨일즈 ${p.name} · FA ${bids.length>1?`${bids.length}개 구단 경쟁 끝에 `:""}${clubName(s,offer.club)} 입단 · ${offer.years}년 총액 ${total}억 원 · ${offer.startingLevel==="first"?"1군":"2군"}에서 시작`,`${year}:pohang-scout:${p.id}`);
       break;
     }
   }

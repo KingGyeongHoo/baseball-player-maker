@@ -58,6 +58,10 @@
 .overview-position { display: flex; align-items: center; gap: 8px; font-size: 10px; }
 .overview-position > span { background: #ffffff18; padding: 1px 6px; border-radius: 2px; }
 .overview-position small { color: #b5c4dc; font-size: 10px; }
+.overview-military { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 10px; }
+.overview-military > span { color: #b5c4dc; }
+.overview-military > b { background: #ffffff18; padding: 1px 6px; border-radius: 2px; font-weight: 700; }
+.overview-military small { color: #b5c4dc; font-size: 10px; }
 .overview-ovr { display: grid; text-align: right; }
 .overview-ovr > span:not(.player-grade):not(.tooltip-trigger) { font: 9px Arial,sans-serif; letter-spacing: 1px; color: #aebfda; }
 .overview-ovr strong { font: 700 35px/1.15 Arial,sans-serif; }

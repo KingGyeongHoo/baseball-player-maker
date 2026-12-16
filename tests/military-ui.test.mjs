@@ -12,6 +12,7 @@ const {retirementSummary}=require('../.test-build/lib/retirement-summary.js');
 const SeasonRecords=require('../.test-build/app/components/season-records.js').default;
 const TrainingCenter=require('../.test-build/app/components/training-center.js').default;
 const Dialog=require('../.test-build/app/components/career-event-dialog.js').default;
+const ProDashboard=require('../.test-build/app/components/pro-dashboard.js').default;
 e.params['pro_events.enabled']=0;e.params['events.focus_chance']=0;
 
 const template=pc.acknowledgeCareer(pc.createProfessionalDemo('military-ui','병역화면','SS'));
@@ -34,6 +35,17 @@ test('신청 기간 선택 이벤트: 나이에 따른 선택지(27세 4월 상�
   assert.deepEqual(s.careerEvent.choices.map(c=>c.label),['문경 피닉스(상무) 지원','현역 입대','입영 연기']);
   for(const text of ['미필','만 22세','상무 지원 마감: 만 27세 4월','입영 연기 마감: 만 29세 10월',`${win.cohort.cohort}기`,`입대일 ${win.cohort.enlist}`,`전역일 ${win.cohort.discharge}`,'상무 점수',`${win.year-1} 시즌을 "1년" 열`])
     assert.ok(s.careerEvent.description.includes(text),text);
+  // 이번 기수 → 날짜 → 내 포지션 예상 모집 인원 → 내 상무 점수와 포지션 내 순위 순서
+  const head=s.careerEvent.description.split('\n').slice(0,4);
+  assert.equal(head[0],`이번 기수: ${win.cohort.cohort}기`);assert.equal(head[1],`입대일 ${win.cohort.enlist} | 전역일 ${win.cohort.discharge} | 결과 발표 ${win.result}`);
+  assert.match(head[2],/^.+ 모집 인원: \d+명/);assert.match(head[3],/^나의 상무 점수: \d+점 \(\d+위 \/ \d+명\)$/);
+  // 예상 계산은 선수 상태를 바꾸지 않는다
+  const before=JSON.stringify(s.players.map(q=>q.military)),look=M.sangmuOutlook(s,e.getPlayer(s),win);
+  assert.equal(JSON.stringify(s.players.map(q=>q.military)),before);assert.ok(look.rank>=1&&look.rank<=look.applicants);
+  // 이미 열려 있던(옛 문구로 저장된) 모달도 현재 상태로 다시 그린다
+  const stale={...s.careerEvent,description:'옛 문구'};assert.equal(M.liveMilitaryDescription(s,stale),s.careerEvent.description);
+  const shown=renderToStaticMarkup(createElement(Dialog,{state:s,event:stale,outcome:null,disabled:false,onChoose(){},onDone(){},onRecover(){}}));
+  assert.ok(shown.includes('모집 인원')&&!shown.includes('옛 문구'));
   assert.ok(!s.careerEvent.military.forced);
   // 같은 신청 기간에는 한 번만 묻는다
   s.careerEvent=null;assert.ok(!M.presentMilitaryWindow(s));
@@ -145,4 +157,17 @@ test('병역 상태 표기: 미필 단계별, 군필, 면제', ()=>{
   s.date=`${year}-12-10`;assert.equal(MD.militaryProfileLabel(s,p),'미필 · 입영 연기 기한 초과');
   p.military={status:'done'};assert.equal(MD.militaryProfileLabel(s,p),'군필');
   p.military={status:'exempt',exemptReason:'2028 올림픽 동메달'};assert.equal(MD.militaryProfileLabel(s,p),'면제(올림픽 동메달)');
+});
+
+test('프로필 카드 병역 줄: 포지션·투타 아래에 미필 / 군필 / 면제(올림픽·WBC) / 복무 중', ()=>{
+  const s=structuredClone(template),p=e.getPlayer(s),year=Number(s.date.slice(0,4));
+  s.date=`${year}-02-10`;
+  p.military={status:'pending'};p.age=24;assert.deepEqual(MD.militaryProfileStatus(s,p),{status:'미필',detail:'상무 지원 가능(27세 4월까지)'});
+  p.military={status:'done'};assert.deepEqual(MD.militaryProfileStatus(s,p),{status:'군필'});
+  p.military={status:'exempt',exemptReason:'2028 올림픽 동메달'};assert.equal(MD.militaryProfileStatus(s,p).status,'면제(올림픽)');
+  p.military={status:'exempt',exemptReason:'2030 WBC 4강'};assert.equal(MD.militaryProfileStatus(s,p).status,'면제(WBC)');
+  p.military={status:'serving',kind:'sangmu',discharge:'2031-01-08'};assert.deepEqual(MD.militaryProfileStatus(s,p),{status:'복무 중(상무)',detail:'2031-01-08 전역'});
+  p.military={status:'done'};
+  const html=renderToStaticMarkup(createElement(ProDashboard,{state:s,onTab(){},onTraining(){},records:null}));
+  assert.match(html,/overview-position.*?<\/div><div class="overview-military"><span>병역<\/span><b>군필<\/b><\/div>/);
 });

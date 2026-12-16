@@ -211,11 +211,18 @@ const choiceText:Record<MilitaryChoice,string>={sangmu:"문경 피닉스(상무)
 /** 신청 기간 선택 이벤트. 마감(만 29세 10월)의 연기는 병역 비리 연루 위험을 경고한다 */
 export function militaryWindowEvent(s:GameState,p:Player,options:NonNullable<ReturnType<typeof militaryOptions>>):CareerEvent{
   const win=options.window,c=win.cohort,age=ageOf(p),recent=militaryRecentYear(win),sangmu=options.choices.includes("sangmu");
+  const outlook=sangmu?sangmuOutlook(s,p,win):undefined,label=positions[p.position];
   const lines=[
+    `이번 기수: ${c.cohort}기`,
+    `입대일 ${c.enlist} | 전역일 ${c.discharge} | 결과 발표 ${win.result}`,
+    ...(outlook?[
+      `${label} 모집 인원: ${outlook.quota}명 (현재 지원 현황 기준 예상)`,
+      `나의 상무 점수: ${outlook.score}점 (${outlook.rank}위 / ${outlook.applicants}명)`,
+    ]:[`나의 상무 점수: ${options.score}점 (상무 지원 기한이 지났습니다)`]),
+    "",
     `병역 상태: ${militaryStatusLabel(p)??"미필"} · 만 ${age}세 · ${win.year}년 ${win.kind==="april"?"4월":"10월"} 신청 기간`,
     `상무 지원 마감: 만 ${militaryRules.sangmuMaxAge}세 4월 신청${sangmu?"":" (지원 기한이 지났습니다)"} / 입영 연기 마감: 만 ${militaryRules.deferMaxAge}세 10월 신청${options.forced?" (이번이 마지막 신청 기간입니다)":""}`,
-    `이번 기수: ${c.cohort}기 · 입대일 ${c.enlist} · 전역일 ${c.discharge} · 결과 발표 ${win.result}`,
-    `나의 상무 점수: ${options.score}점 / 80점 (${recent} 시즌을 "1년" 열, ${recent-1} 시즌을 "1~2년" 열로 계산해 높은 점수)`,
+    `상무 점수 계산: 80점 만점 · ${recent} 시즌을 "1년" 열, ${recent-1} 시즌을 "1~2년" 열로 계산해 높은 점수 · 순위는 같은 포지션 지원자 기준`,
     "현역 입대: 원소속 구단 잔류군에 남아 경기에 나가지 않고, 훈련은 본인 분야·피지컬 티켓 2로 고정됩니다. 입대·전역 연도에는 MVP·골든글러브·올스타·개인 타이틀 자격이 없습니다.",
     ...(options.forced?[`경고: 입영 연기 기한입니다. 연기를 고르면 병역 비리에 연루될 위험이 있습니다(${Math.round(militaryRules.scandalChance*100)}% 강제 은퇴·은퇴 예우 박탈, 그 밖에는 ${c.enlist} 강제 현역 입대).`]:[]),
   ];
@@ -227,6 +234,15 @@ export function militaryWindowEvent(s:GameState,p:Player,options:NonNullable<Ret
   return {id:`military:${win.key}:${p.id}`,definitionId:MILITARY_EVENT_ID,rewardVersion:3,kind:"special",date:s.date,title:"입대 여부 결정",description:lines.join("\n"),
     military:{window:win.key,cohort:c.cohort,...(options.forced?{forced:true as const}:{})},
     choices:options.choices.map(choice=>({id:choice,label:choice==="defer"&&options.forced?"입영 연기 (병역 비리 연루 위험)":choiceText[choice],outcomes:[{weight:100,message:message[choice]}]}))};
+}
+/**
+ * 열려 있는 입대 결정 모달의 설명을 현재 상태로 다시 만든다(저장된 설명은 이벤트가 열린 시점의 문구라
+ * 화면 개편·지원 현황 변화가 반영되지 않는다). 같은 신청 기간이 아니면 저장된 설명을 쓴다.
+ */
+export function liveMilitaryDescription(s:GameState,event:CareerEvent){
+  if(event.definitionId!==MILITARY_EVENT_ID||!s.proWorld?.military)return event.description;
+  const p=getPlayer(s),options=militaryOptions(s,p);
+  return options&&options.window.key===event.military?.window?militaryWindowEvent(s,p,options).description:event.description;
 }
 /**
  * 신청 기간이 열리면 사용자 선수에게 한 번 묻는다(입단 첫 시즌·대상 아님이면 묻지 않는다).
@@ -304,7 +320,7 @@ function noticeMilitaryResult(s:GameState,win:MilitaryWindow,applicants:Player[]
   const code=`military-result:${c.cohort}`,dates=`${c.enlist} 입대 · ${c.discharge} 전역 예정`;
   if(application.choice==="sangmu"){
     const score=scores.get(p.id)??militaryScore(s,p,win);
-    const peers=applicants.filter(q=>q.position===p.position).sort((a,b)=>(scores.get(b.id)??0)-(scores.get(a.id)??0)||selectionScore(b)-selectionScore(a)||a.id.localeCompare(b.id));
+    const peers=applicants.filter(q=>q.position===p.position).sort(sangmuOrder(scores));
     const rank=peers.findIndex(q=>q.id===p.id)+1;
     const quota=peers.filter(q=>q.military?.application?.result==="accepted").length,label=positions[p.position];
     const detail=rank?`상무 점수 ${score}점 · ${label} 지원자 ${peers.length}명 중 ${rank}위 · ${quota?`${label} 합격 ${quota}명`:`이번 기수는 ${label} 복무 인원이 충분해 ${label}를 뽑지 않았습니다`}`:`상무 점수 ${score}점 · 1년 이상 걸리는 장기 부상으로 선발 대상에서 빠졌습니다`;
@@ -332,8 +348,16 @@ function fallbackCandidates(s:GameState,position:Position,win:Pick<MilitaryWindo
  * 포지션별 점수순 합격. 최소 인원을 지원자로 못 채우면 몰수패 방지 후보에서 뽑는다. 포지션별 남은 순위는 예비 합격자다.
  */
 export function selectSangmuCohort(s:GameState,win:MilitaryWindow,applicants:Player[]){
+  const plan=planSangmuCohort(s,win,applicants);
+  for(const p of plan.accepted)accept(p,win,"sangmu",plan.drafted.includes(p)?{drafted:true}:{});
+  return plan;
+}
+/** 상무 지원자 순위: 상무 점수, 같으면 출전평가 */
+const sangmuOrder=(scores:Map<string,number>)=>(a:Player,b:Player)=>(scores.get(b.id)??0)-(scores.get(a.id)??0)||selectionScore(b)-selectionScore(a)||a.id.localeCompare(b.id);
+/** 상무 기수 선발 계산(선수 상태는 바꾸지 않는다). selectSangmuCohort와 신청 화면의 예상 모집 인원이 함께 쓴다 */
+function planSangmuCohort(s:GameState,win:MilitaryWindow,applicants:Player[]){
   const staying=stayingAt(s,win.cohort.enlist),scores=new Map(applicants.map(p=>[p.id,militaryScore(s,p,win)]));
-  const rank=(a:Player,b:Player)=>(scores.get(b.id)??0)-(scores.get(a.id)??0)||selectionScore(b)-selectionScore(a)||a.id.localeCompare(b.id);
+  const rank=sangmuOrder(scores);
   const accepted:Player[]=[],drafted:Player[]=[],taken=new Set<string>();
   const roster=()=>[...staying,...accepted],count=(pos:Position)=>roster().filter(p=>p.position===pos).length;
   const pool=(pos?:Position)=>applicants.filter(p=>!taken.has(p.id)&&(!pos||p.position===pos)).sort(rank);
@@ -347,10 +371,20 @@ export function selectSangmuCohort(s:GameState,win:MilitaryWindow,applicants:Pla
     const arms=roster().filter(p=>isPitchingSlot(p.position)).length,bats=roster().length-arms;
     const p=pool().find(q=>arms<13?isPitchingSlot(q.position):bats<13?!isPitchingSlot(q.position):arms>=16?!isPitchingSlot(q.position):bats>=16?isPitchingSlot(q.position):true);if(!p)break;take(p);
   }
-  for(const p of accepted)accept(p,win,"sangmu",drafted.includes(p)?{drafted:true}:{});
   const reserves:Partial<Record<Position,string[]>>={};
   for(const p of pool())(reserves[p.position]??=[]).length<6&&reserves[p.position]!.push(p.id);
   return {accepted,drafted,reserves,scores};
+}
+/**
+ * 신청 화면용 상무 예상: 지금까지 상무에 지원한 선수에 사용자 선수를 더해 선발을 미리 돌린다(상태는 바꾸지 않는다).
+ * quota=내 포지션 예상 모집 인원, rank/applicants=내 포지션 지원자 중 순위와 인원(나 포함). NPC는 신청 기간 시작 때 이미 지원을 마친다.
+ */
+export function sangmuOutlook(s:GameState,p:Player,win:MilitaryWindow){
+  const applicants=s.players.filter(q=>{const m=q.military,a=m?.application;
+    return q.id!==p.id&&m?.status==="pending"&&!m.next&&a?.cohort===win.cohort.cohort&&a.choice==="sangmu"&&a.result==="pending"&&q.professional?.employment==="active"&&q.teamId>=0&&!longInjured(q,win.cohort.enlist);});
+  applicants.push(p);
+  const plan=planSangmuCohort(s,win,applicants),peers=applicants.filter(q=>q.position===p.position).sort(sangmuOrder(plan.scores));
+  return {quota:plan.accepted.filter(q=>q.position===p.position).length,rank:peers.indexOf(p)+1,applicants:peers.length,score:plan.scores.get(p.id)??0};
 }
 
 // ---- 입대 ----
