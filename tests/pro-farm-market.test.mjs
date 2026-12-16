@@ -92,7 +92,7 @@ test('FA offers have real club-specific salary, role or length terms; contender 
 });
 
 test('FA duration follows annual and cumulative assessment bands with distinct club offers',()=>{
- for(const [score,min,max] of [[71,1,1],[73,1,2],[75,2,3],[77,2,4],[79,3,4]]){
+ for(const [score,min,max] of [[71,2,2],[73,2,2],[75,2,3],[77,2,4],[79,3,4]]){
   const s=faFixture(),p=e.getPlayer(s),row=p.professional.assessments[0];
   row.score=score;row.cumulative=score;
   const offers=s.proWorld.clubs.flatMap(c=>market.offerFor(s,p,c.id,2029,'fa')??[]);
@@ -112,18 +112,16 @@ test('FA duration follows annual and cumulative assessment bands with distinct c
 });
 
 test('FA duration applies age and future budget caps after club-specific terms',()=>{
- for(const [age,limit] of [[35,4],[36,3],[38,2],[40,1]]){
+ for(const [age,limit] of [[35,4],[36,3],[38,2],[40,2]]){
   const s=faFixture(),p=e.getPlayer(s);p.age=age;
   const offers=s.proWorld.clubs.flatMap(c=>market.offerFor(s,p,c.id,2029,'fa')??[]);
-  assert.ok(offers.length>0);assert.ok(offers.every(o=>o.years<=limit));
+  assert.ok(offers.length>0);assert.ok(offers.every(o=>o.years<=limit&&o.years>=2),`FA는 최소 2년: ${age}세 ${offers.map(o=>o.years)}`);
  }
  const s=faFixture(),p=e.getPlayer(s),club=p.teamId%10;
  assert.ok(market.offerFor(s,p,club,2029,'fa').years>=3);
  s.proWorld.clubs[club].deadMoney['2030']=s.proWorld.clubs[club].budget;
- const constrained=market.offerFor(s,p,club,2029,'fa');
- assert.equal(constrained.years,1);
- assert.ok(market.canAfford(s,club,constrained.salary,2029,1,[p.id]));
- assert.equal(market.canAfford(s,club,constrained.salary,2029,2,[p.id]),false);
+ // FA는 최소 2년: 2년째 예산이 없으면 1년 FA로 줄이지 않고 제안하지 않는다
+ assert.equal(market.offerFor(s,p,club,2029,'fa'),null);
 });
 
 test('v4 refreshes unsigned legacy FA durations once and preserves signed contracts',()=>{

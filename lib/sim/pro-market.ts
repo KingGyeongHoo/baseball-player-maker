@@ -50,11 +50,13 @@ export function salaryQuote(p:Player,year:number,s?:GameState) {
 }
 function nominalFaContractYears(p:Player,score:number,year:number,club:number){
   const band=rules.faDurationBands.find(([minimum])=>score>=minimum)??rules.faDurationBands.at(-1)!;
-  const years=score<rules.multiYearScore?1:band[1]+hash(`${year}:${p.id}:${club}`)%(band[2]-band[1]+1);
-  return Math.min(faContractYearLimit(p),years);
+  const years=band[1]+hash(`${year}:${p.id}:${club}`)%(band[2]-band[1]+1);
+  return Math.max(MIN_FA_YEARS,Math.min(faContractYearLimit(p),years));
 }
-export function faContractYears(p:Player,score:number,year:number,club:number,date=`${year}-12-31`){return Math.max(1,nominalFaContractYears(p,score,year,club)-injuryRiskAssessment(p,date).yearsLost);}
-const faContractYearLimit=(p:Player)=>(p.age??19)>=40?1:(p.age??19)>=38?2:(p.age??19)>=36?3:6;
+export function faContractYears(p:Player,score:number,year:number,club:number,date=`${year}-12-31`){return Math.max(MIN_FA_YEARS,nominalFaContractYears(p,score,year,club)-injuryRiskAssessment(p,date).yearsLost);}
+// FA 계약은 1년 없이 최소 2년이다(고령 선수가 1년 FA를 해마다 반복해 N차 FA가 쌓이지 않게)
+export const MIN_FA_YEARS=2;
+const faContractYearLimit=(p:Player)=>(p.age??19)>=38?2:(p.age??19)>=36?3:6;
 export function clubInterest(s:GameState,p:Player,club:number,year:number){
   const direction=s.proWorld!.clubs[club].direction,age=p.age??19;
   return contractValue(p,year,s.date)+(direction==="rebuild"?Math.max(-8,Math.min(8,27-age)):direction==="contend"?(roleScore(p)-60)*.15-Math.max(0,age-36):0);
@@ -152,9 +154,9 @@ export function releasePlayer(s:GameState,p:Player,reason:string,year:number){
 }
 export function signContract(s:GameState,p:Player,offer:ContractOffer){
   const pro=p.professional!;
-  if(!Number.isInteger(offer.years)||offer.years<1||offer.years>(offer.kind==='fa'?6:1))throw new Error('계약 기간을 확인해 주세요.');
+  if(!Number.isInteger(offer.years)||offer.years<(offer.kind==='fa'&&!offer.pohang?MIN_FA_YEARS:1)||offer.years>(offer.kind==='fa'?6:1))throw new Error('계약 기간을 확인해 주세요.');
   if(offer.kind==="released"&&releaseRecruitmentBlocked(p,offer.club,clubRoster(s,offer.club)))throw new Error("같은 포지션의 상위 출전평가 선수가 많아 구단이 영입 제안을 철회했습니다. 다음 계약 제안을 확인해 주세요.");
-  if(offer.lastChance&&(offer.kind!=="fa"||offer.club!==pro.contract?.club||offer.years!==1||![MIN_PRO_SALARY,BASE_SALARY].includes(offer.salary)||offer.registration))throw new Error("원소속팀의 마지막 제안은 1년 최저 연봉 계약입니다.");
+  if(offer.lastChance&&(offer.kind!=="fa"||offer.club!==pro.contract?.club||offer.years!==MIN_FA_YEARS||![MIN_PRO_SALARY,BASE_SALARY].includes(offer.salary)||offer.registration))throw new Error("원소속팀의 마지막 제안은 2년 최저 연봉 계약입니다.");
   if(requiresDevelopmentalOffer(p,offer.year-1)&&(offer.registration!=="developmental"||offer.club===pro.nonRenewal?.club||offer.years!==1))throw new Error("정식 재계약 불가 판정으로 다른 구단의 1년 신고 계약만 검토할 수 있습니다.");
   if(offer.registration==="developmental"){
     if(offer.years!==1||![MIN_PRO_SALARY,30_000_000].includes(offer.salary))throw new Error("신고 재영입은 1년 기본 신고 연봉으로 계약합니다.");
@@ -218,11 +220,12 @@ export function offerFor(s:GameState,p:Player,club:number,year:number,kind:Contr
   const baseSalary=trial||p.proContract?.status==='developmental'?MIN_PRO_SALARY:adjustedSalary(p,year-1,s,proposal?.multiplier);
   const adjusted=kind==='released'?Math.floor(baseSalary*releaseTerms.salaryMultiplier/100_000)*100_000:baseSalary;
   const salary=Math.max(MIN_PRO_SALARY,adjusted);
-  let duration=Math.max(1,Math.min(kind==='fa'?faContractYearLimit(p):1,proposal?.years??years)-(kind==='fa'?injuryRiskAssessment(p,s.date).yearsLost:0));while(duration>1&&!canAfford(s,club,salary,year,duration,[p.id]))duration--;
+  const shortest=kind==='fa'?MIN_FA_YEARS:1;
+  let duration=Math.max(shortest,Math.min(kind==='fa'?faContractYearLimit(p):1,proposal?.years??years)-(kind==='fa'?injuryRiskAssessment(p,s.date).yearsLost:0));while(duration>shortest&&!canAfford(s,club,salary,year,duration,[p.id]))duration--;
   if(!canAfford(s,club,salary,year,duration,[p.id]))return null;
   if(proposal?.terms.plan==="security"){
-    proposal.terms.title=duration>1?"장기 계약":"계약 안정";
-    proposal.terms.description=duration>1?"연봉 일부를 조정해 계약기간과 고용 안정을 우선합니다.":"구단 예산 범위에서 1년 계약과 기존 역할의 안정을 우선합니다.";
+    proposal.terms.title=duration>MIN_FA_YEARS?"장기 계약":"계약 안정";
+    proposal.terms.description=duration>MIN_FA_YEARS?"연봉 일부를 조정해 계약기간과 고용 안정을 우선합니다.":"구단 예산 범위에서 2년 계약과 기존 역할의 안정을 우선합니다.";
   }
   const competitors=members.filter(q=>currentProPosition(q,p.position)).sort((a,b)=>roleScore(b)-roleScore(a));
   const role=roleScore(p)>Math.max(0,...competitors.map(q=>roleScore(q)))?"주전 경쟁 우선 검토":roleScore(p)>55?"1·2군 등록 경쟁":"2군 육성·평가 출전";
@@ -240,8 +243,8 @@ export function openContractMarket(s:GameState){
 }
 function lastChanceOffer(s:GameState,p:Player,club:number,year:number):ContractOffer|null{
   if(p.proContract?.status==="developmental"||requiresDevelopmentalOffer(p,year-1)||roleScore(p)<rules.lastChanceMinAbility||clubInterest(s,p,club,year-1)<rules.lastChanceMinInterest)return null;
-  if(contractDestination(s,p,club,false)===null||!canAfford(s,club,MIN_PRO_SALARY,year,1,[p.id]))return null;
-  return {id:`${year}:last-chance:${p.id}:${club}`,club,year,years:1,salary:MIN_PRO_SALARY,role:"원소속팀 1년 최저 연봉 계약",kind:"fa",faRetention:true,lastChance:true,negotiated:false,final:true,competition:[],assessment:assessmentValue(p,year-1)};
+  if(contractDestination(s,p,club,false)===null||!canAfford(s,club,MIN_PRO_SALARY,year,MIN_FA_YEARS,[p.id]))return null;
+  return {id:`${year}:last-chance:${p.id}:${club}`,club,year,years:MIN_FA_YEARS,salary:MIN_PRO_SALARY,role:"원소속팀 2년 최저 연봉 계약",kind:"fa",faRetention:true,lastChance:true,negotiated:false,final:true,competition:[],assessment:assessmentValue(p,year-1)};
 }
 export function refreshOffers(s:GameState){
   const w=s.proWorld!,market=w.market!,p=getPlayer(s),pro=p.professional!;
@@ -314,8 +317,11 @@ export function renewNPCs(s:GameState,year:number,stoveRound?:number){
       if(pro.faEligible&&p.proContract?.status!=='developmental'){
         const offer=offerFor(s,p,club,year,'fa');
         if(offer){signContract(s,p,offer);continue;}
-        pro.movements.push({date:s.date,from:club,to:club,kind:'FA 잔류',reason:'원소속팀 1년 계약'});
-        pro.contract=contractFor(club,year,affordable,1,'fa');pro.lastFaTerm={start:year,end:year};pro.faEligible=false;
+        if(canAfford(s,club,affordable,year,MIN_FA_YEARS,[p.id])){
+          pro.movements.push({date:s.date,from:club,to:club,kind:'FA 잔류',reason:`원소속팀 ${MIN_FA_YEARS}년 계약`});
+          pro.contract=contractFor(club,year,affordable,MIN_FA_YEARS,'fa');pro.lastFaTerm={start:year,end:year+MIN_FA_YEARS-1};pro.faEligible=false;
+        // 2년을 보장할 예산이 없으면 FA를 행사하지 않은 1년 재계약으로 남긴다
+        }else pro.contract=contractFor(club,year,affordable,1,"renewal");
       }else pro.contract=contractFor(club,year,affordable,1,"renewal");
     }
     else if(canRemove(s,p))releasePlayer(s,p,"구단 예산 조정",year);
@@ -485,7 +491,7 @@ export function applySeasonExitPolicies(s:GameState){
 export function needsContractUpgrade(s:GameState){
   if(s.careerMode!=="pro"||!s.proWorld)return false;
   const pending=s.proWorld.market;
-  return s.proWorld.contractRulesVersion!==8||s.players.some(p=>p.professional&&(p.professional.assessments===undefined||p.professional.assessments.some(row=>row.war&&row.war.version!==3||row.firstTeam===undefined||row.secondOnly===undefined||row.firstGames===undefined)))
+  return s.proWorld.contractRulesVersion!==9||s.players.some(p=>p.professional&&(p.professional.assessments===undefined||p.professional.assessments.some(row=>row.war&&row.war.version!==3||row.firstTeam===undefined||row.secondOnly===undefined||row.firstGames===undefined)))
     ||needsSeasonRankings(s)||s.players.some(p=>p.professional?.assessments?.some(row=>row.year===s.calendar.seasonYear&&row.war&&row.score!==null&&(!row.seasonEvaluation||row.seasonEvaluation.postseason!==0||row.seasonEvaluation.national!==0||row.seasonEvaluation.honors!==0)))
     ||!!pending&&pending.kind==="released"&&!pending.settled&&pending.offers.some(offer=>releaseRecruitmentBlocked(getPlayer(s),offer.club,clubRoster(s,offer.club)));
 }
@@ -501,5 +507,5 @@ export function upgradeContractRules(s:GameState){
     const p=getPlayer(s);if(p.professional?.employment!=="active")world.market.kind="released";
     refreshOffers(s);
   }
-  world.contractRulesVersion=8;return true;
+  world.contractRulesVersion=9;return true;
 }

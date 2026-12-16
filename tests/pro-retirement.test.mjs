@@ -25,16 +25,16 @@ function fixture(ability=50){
 }
 function scores(p,values){const row=p.professional.assessments.at(-1),expanded=values.flatMap(value=>Array(21).fill(value)),club=p.professional.contract?.club??p.professional.firstClub;p.professional.rookieYear=row.year-expanded.length+1;p.professional.service=[{club,from:p.professional.rookieYear,to:row.year}];p.professional.assessments=expanded.map((score,i)=>{const copy={...row,year:p.professional.rookieYear+i,score,cumulative:score,grade:'S',cumulativeGrade:'S',firstWarByClub:{[club]:score>=79?2.5:0},honorRegistration:{seasonDays:100,firstDaysByClub:{[club]:90}}};delete copy.war;delete copy.seasonEvaluation;return copy;});attachTestRanks(p);}
 
-test('declining veteran without outside FA demand gets only a final one-year minimum-salary home offer',()=>{
+test('declining veteran without outside FA demand gets only a final two-year minimum-salary home offer',()=>{
  const s=fixture(),p=e.getPlayer(s),before=structuredClone(p.professional.contract),service=structuredClone(p.professional.service);
  market.openContractMarket(s);const m=s.proWorld.market,offer=m.offers[0];
- assert.equal(m.retentionOnly,true);assert.equal(m.offers.length,1);assert.equal(offer.club,before.club);assert.equal(offer.lastChance,true);assert.equal(offer.final,true);assert.equal(offer.years,1);assert.equal(offer.salary,33_000_000);
+ assert.equal(m.retentionOnly,true);assert.equal(m.offers.length,1);assert.equal(offer.club,before.club);assert.equal(offer.lastChance,true);assert.equal(offer.final,true);assert.equal(offer.years,2);assert.equal(offer.salary,33_000_000);
  assert.deepEqual(p.professional.contract,before);assert.deepEqual(p.professional.service,service);assert.equal(p.professional.employment,'active');
  assert.throws(()=>market.negotiateOffer(s,offer.id),/재협상할 수 없습니다/);
  assert.throws(()=>life.actOnProCareer(s,{type:'unattached'}),/마지막 계약 제안/);
  const restored=save.decodeCareerSave(JSON.stringify(save.encodeCareerSave(s))).state;assert.deepEqual(restored.proWorld.market,m);
  const signed=life.actOnProCareer(restored,{type:'accept',id:offer.id}),q=e.getPlayer(signed);
- assert.equal(signed.proWorld.market.settled,true);assert.equal(q.professional.contract.salary,offer.salary);assert.equal(q.professional.contract.startYear,offer.year);assert.equal(q.professional.contract.endYear,offer.year);
+ assert.equal(signed.proWorld.market.settled,true);assert.equal(q.professional.contract.salary,offer.salary);assert.equal(q.professional.contract.startYear,offer.year);assert.equal(q.professional.contract.endYear,offer.year+1);
  assert.deepEqual(q.professional.service,service);assert.equal(q.professional.movements.at(-1).kind,'FA 잔류');assert.equal(life.canEnterNextProCamp(signed),true);
 });
 

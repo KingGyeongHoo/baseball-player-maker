@@ -593,7 +593,7 @@ test("compact contract history includes separate availability adjustment without
 
 function joinFreshClub(s,club=1,year=2030,kind='fa'){
  const p=e.getPlayer(s);s.players=[p];for(const c of s.proWorld.clubs)c.budget=1e12;
- m.signContract(s,p,{id:`fresh:${club}:${year}`,club,year,years:1,salary:50_000_000,role:'경쟁',kind,negotiated:false,final:true,competition:[]});
+ m.signContract(s,p,{id:`fresh:${club}:${year}`,club,year,years:kind==='fa'?2:1,salary:50_000_000,role:'경쟁',kind,negotiated:false,final:true,competition:[]});
  return p;
 }
 test('club changes retain evaluation history and low appearances never bypass the F requirement',()=>{

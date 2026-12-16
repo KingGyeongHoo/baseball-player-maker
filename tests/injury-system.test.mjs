@@ -144,7 +144,7 @@ test('contract salary, duration and club priority carry separate bounded health 
  const s=pc.createProfessionalDemo('injury-contract','계약검증','SS'),p=e.getPlayer(s);s.date=`${s.calendar.seasonYear}-10-01`;p.teamId=p.professional.contract.club;p.proContract.status='regular';p.age=25;for(const key of Object.keys(p.stats))p.stats[key]=85;
  p.professional.assessments=[{year:s.calendar.seasonYear,score:90,cumulative:90,grade:'S',cumulativeGrade:'S',firstTeam:true,role:p.primaryRole}];for(const club of s.proWorld.clubs)club.budget=1e12;
  const healthy=structuredClone(p),salary=market.salaryQuote(p,s.calendar.seasonYear,s),duration=market.faContractYears(p,90,s.calendar.seasonYear+1,p.teamId,s.date),value=evaluation.contractValue(p,s.calendar.seasonYear,s.date);
- inj(s,p,365,'hand');const risk=i.injuryRiskAssessment(p,s.date);assert(market.salaryQuote(p,s.calendar.seasonYear,s)<salary);assert(market.salaryQuote(p,s.calendar.seasonYear,s)>=33_000_000);assert.equal(market.faContractYears(p,90,s.calendar.seasonYear+1,p.teamId,s.date),Math.max(1,duration-1));
+ inj(s,p,365,'hand');const risk=i.injuryRiskAssessment(p,s.date);assert(market.salaryQuote(p,s.calendar.seasonYear,s)<salary);assert(market.salaryQuote(p,s.calendar.seasonYear,s)>=33_000_000);assert.equal(market.faContractYears(p,90,s.calendar.seasonYear+1,p.teamId,s.date),Math.max(2,duration-1));
  // Remove only the permanent loss from the comparison, so this measures health risk itself.
  p.stats={...healthy.stats};close(value-evaluation.contractValue(p,s.calendar.seasonYear,s.date),risk.interestPenalty);
  const offer=market.offerFor(s,p,p.teamId,s.calendar.seasonYear+1,'fa');assert(offer,'injury history does not exclude every offer');assert(offer.years>=1);assert(offer.salary>=33_000_000);
