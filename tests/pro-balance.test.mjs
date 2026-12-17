@@ -99,6 +99,11 @@ test('five-man rotation uses rested pitchers with fewer actual starts instead of
  s.proWorld.stage='regular';const snapshot=JSON.stringify(s.calendar.events);
  assert.equal(b.proRotationStarter(s,starters,'2028-04-08').id,starters[4].id);
  starters[4].lastPitched='2028-04-07';
+ // 4경기 기준으로 쉰 선발이 없으면 몰수 대신 휴식일(4일)을 채운 선발이 임시 선발로 나온다
+ assert.ok(starters.slice(0,4).includes(b.proRotationStarter(s,starters,'2028-04-08')));
+ for(const p of starters.slice(0,4))p.lastPitched='2028-04-06';
+ assert.equal(b.proRotationStarter(s,starters,'2028-04-08').id,starters[0].id,'then anyone who did not pitch yesterday');
+ for(const p of starters.slice(0,4))p.lastPitched='2028-04-07';
  assert.equal(b.proRotationStarter(s,starters,'2028-04-08'),undefined);
  s.proWorld.stage='postseason';assert.equal(b.proRotationStarter(s,starters,'2028-04-08'),undefined);
  assert.equal(JSON.stringify(s.calendar.events),snapshot);

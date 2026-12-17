@@ -8,12 +8,12 @@ const balance=require('../.test-build/lib/sim/pro-balance.js');
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,`${a} != ${b}`);
 
 test('shared pitch cost gives the agreed starter and bullpen budgets',()=>{
-  for(const [stamina,rate,starter,relief] of [[50,.95,84,21],[75,.7125,112,28],[100,.475,168,42]]){
+  for(const [stamina,rate,starter,relief] of [[50,.865,92,23],[75,.64875,123,30],[100,.4325,184,46]]){
     close(f.proPitchFatigueRate(stamina),rate);
     assert.equal(f.proPitchStint(0,f.proPitchFatigueRate(stamina),true).budget,starter);
     assert.equal(f.proPitchStint(0,f.proPitchFatigueRate(stamina),false).budget,relief);
   }
-  close(f.proPitchFatigueRate(25),1.1875);
+  close(f.proPitchFatigueRate(25),1.08125);
   assert.equal(f.proPitchStint(8,1,false).budget,12);
   assert.equal(f.proPitchStint(0,.5,false).budget,40);
 });
@@ -83,4 +83,22 @@ test('pro batters: positional game fatigue and ability decline from fatigue 50',
   const pitcher=e.previewPlayer('pitcher-decline','투수','SP');pitcher.careerMode='pro';pitcher.injury=null;delete pitcher.offseasonShop;
   for(const key of Object.keys(pitcher.stats))pitcher.stats[key]=60;
   pitcher.fatigue=75;close(e.effective(pitcher).velocity,60);
+});
+test('starters leave before the next batter once they reach their rotation pitch cap',()=>{
+  const caps=f.proPitchingFatigueRules.rotationLeash.map(row=>row.pitches);
+  assert.deepEqual(caps,[105,100,95,95,90]);
+  assert.equal(f.proRotationLeash(9).pitches,90);
+  const pc=require('../.test-build/lib/sim/pro-career.js');
+  const s=pc.acknowledgeCareer(pc.createProfessionalDemo('pitch-cap','투구수','SP'));
+  s.careerNotice=undefined;s.noticeQueue=[];s.careerEvent=null;
+  const games=s.calendar.events.filter(g=>g.competitionId==='pro-first').slice(0,10);
+  let starts=0;
+  for(const game of games){
+    const rosters=[game.homeTeamId,game.awayTeamId].map(id=>s.players.filter(p=>p.teamId===id));
+    assert.equal(e.simulateGame(s,game,rosters),true);
+    for(const side of game.lineup){const line=game.boxScore[side[9]];if(!line)continue;starts++;
+      // 한도 직전 타석이 길어도 한 타석(최대 10구)만 더 던진다
+      assert.ok(line.pitching.pitches<=caps[0]+10,`${line.pitching.pitches} pitches`);}
+  }
+  assert.ok(starts>=15);
 });

@@ -43,6 +43,8 @@ test('second-team registration outranks a stronger third-team player at the same
 test('a third-team player gets real second-league game records and pitcher rest without becoming second-team registered',()=>{
  const s=fixture(),home=roster(s,0),away=roster(s,1),third=player(s,'third-actual','3B',20,80);
  home.find(p=>p.position==='3B').trainingPolicy.mode='rest';
+ // 선발 투구수 한도로 불펜을 더 쓰므로 연장전에 불펜이 바닥나 몰수되지 않게 구원 투수를 더 둔다
+ for(const [club,list] of [[0,home],[1,away]])for(let i=0;i<3;i++)list.push(player(s,`club-${club}-extra-rp-${i}`,'RP',club+10,55));
  s.players=[...home,...away,third];s.playerId=third.id;s.date='2028-04-01';s.proWorld.stage='regular';s.careerNotice=undefined;s.noticeQueue=[];
  const game={id:'joint-game',date:s.date,homeTeamId:10,awayTeamId:11,competitionId:'pro-second',status:'scheduled',score:[0,0],innings:[[],[]],lineup:[],boxScore:{},rulesetId:'test'};
  s.calendar.events=[game];

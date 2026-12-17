@@ -114,6 +114,8 @@ test('idle evaluation opportunities rotate second, third and developmental hitte
 });
 test('a developmental starter receives a real evaluated start and retains real rest rules',()=>{
   const {s,dev}=fixture('SP');delete dev.professional.lastAppearance;
+  // 선발 투구수 한도로 불펜을 더 쓰므로 연장전에 불펜이 바닥나 몰수되지 않게 구원 투수를 더 둔다
+  for(const club of [0,1])for(let i=0;i<3;i++)s.players.push(player(s,`${club}-RP-extra-${i}`,'RP',club+10));
   const g=game(s);s.calendar.events=[g];world.prepareEvaluationOpportunities(s,[g.id]);assert.ok(g.evaluationPlayers.includes(dev.id));
   assert.equal(world.professionalLineup(s,farmGameRoster(s,10),s.date,g.evaluationPlayers).starter.id,dev.id);
   e.simulateGame(s,g,[]);assert.ok(dev.seasonByLevel.second.pitching.BF>0);assert.equal(g.lineup[0][9],dev.id);assert.equal(dev.teamId,30);assert.equal(proStarterReady(s,dev,e.addDays(s.date,1)),false);

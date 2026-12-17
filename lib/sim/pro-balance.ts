@@ -105,7 +105,13 @@ export function proRotationStarter(s:GameState,pitchers:Player[],date:string){
   if(ready.length)return ready.sort((a,b)=>farmSelectionTier(a)-farmSelectionTier(b)||(starts.get(a.id)??0)-(starts.get(b.id)??0)||score(b)-score(a)||a.id.localeCompare(b.id))[0];
   // A vacancy must be covered by a genuine reserve starter. Neither an opener
   // nor a closer can bypass the rotation's role and rest requirements.
-  return undefined;
+  // 다만 '팀 최근 4경기' 기준만으로 쉰 선발이 하나도 없으면(부상으로 선발이 4명뿐이거나, 구원 등판 직후 선발로
+  // 전환된 투수만 남은 경우) 몰수 대신 임시 선발을 낸다. 몰수 경기는 팀 경기로 세지 않아 그대로 두면 몰수가 이어진다.
+  //  1) 휴식일(4일)을 채운 선발 보직 투수  2) 없으면 전날·당일 등판하지 않은 선발 보직 투수. 가장 오래 쉰 투수부터
+  const fit=starters.filter(p=>proStarterEligible(p)&&available(p,date)&&p.fatigue<params['coach.starter_fatigue']);
+  const restedDays=(p:Player)=>!p.lastPitched||date>=addDays(p.lastPitched,params['coach.starter_rest']+1);
+  const yesterday=addDays(date,-1),oldest=(a:Player,b:Player)=>(a.lastPitched??'').localeCompare(b.lastPitched??'')||a.fatigue-b.fatigue||a.id.localeCompare(b.id);
+  return fit.filter(restedDays).sort(oldest)[0]??fit.filter(p=>!p.lastPitched||p.lastPitched<yesterday).sort(oldest)[0];
 }
 // 포스트시즌은 선발 기량 상위 4명으로 로테이션을 줄인다.
 export const proPostseasonRotationSize=4;

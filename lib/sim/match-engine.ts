@@ -138,6 +138,8 @@ export function simulateGame(s: GameState, game: Game, rosters: Player[][]): boo
       const limit=pro?Infinity:game.exhibition?(m.usedPitchers[pitchingSide].length<=3?3:6):starter?params['coach.starter_outs']:pitchingRole(current)==='마무리'?params['coach.closer_outs']:params['coach.relief_outs'];
       const fatigueLimit=pro?(starter?proPitchingFatigueRules.starterLimit*starterLeash[pitchingSide].limitRatio:proPitchingFatigueRules.relieverLimit):params['coach.replace_fatigue'];
       const collapse=pro&&proPitcherCollapsed(starter,currentLine?.R??0,currentLine?.BF??0,starterLeash[pitchingSide].runs);
+      // 선발 투구수 한도는 바꿀 투수가 있을 때만 적용한다(불펜이 비면 계속 던진다)
+      const pitchCap=pro&&starter&&(currentLine?.pitches??0)>=starterLeash[pitchingSide].pitches;
       const proMustExit=pro&&(collapse||starter&&!proStarterEligible(current)||!starter&&pitchStint(current,false).mustExit);
       const saveEntry=!game.exhibition&&!starter&&!!closerId&&current.id!==closerId&&(m.inning>=9||pro&&earlyCloser&&m.inning===8)&&m.pa===1&&m.outs===0&&game.score[pitchingSide]>game.score[side]&&game.score[pitchingSide]-game.score[side]<=3&&proReliefReady(player(closerId),game.date,undefined,recentTeamGames[pitchingSide],true);
       // A farm evaluation must produce a real outing even without a save chance.
@@ -149,7 +151,7 @@ export function simulateGame(s: GameState, game: Game, rosters: Player[][]): boo
           &&available(p,game.date)&&p.fatigue<proPitchingFatigueRules.relieverLimit
           &&(!p.professional?.managedUntil||game.date>p.professional.managedUntil)
           &&proReliefReady(p,game.date,undefined,recentTeamGames[pitchingSide],p.id===closerId)):undefined;
-      if (evaluationReliever || saveEntry || proMustExit || m.pitchOuts[pitchingSide] >= limit || current.fatigue+1e-9 >= fatigueLimit || !available(current, game.date)) {
+      if (evaluationReliever || saveEntry || proMustExit || pitchCap || m.pitchOuts[pitchingSide] >= limit || current.fatigue+1e-9 >= fatigueLimit || !available(current, game.date)) {
         const unused=m.sides[pitchingSide].pitchers.map(player).filter(p=>!m.usedPitchers[pitchingSide].includes(p.id)&&(!m.sides[pitchingSide].field.includes(p.id)||!!p.twoWay&&m.sides[pitchingSide].field[8]===p.id)&&available(p,game.date)&&p.fatigue<(pro?proPitchingFatigueRules.relieverLimit:params['coach.replace_fatigue'])&&(!pro||['중간계투','마무리'].includes(pitchingRole(p)))&&(game.exhibition||p.id!==mainCloserId||closerId===mainCloserId));
         // Keep the designated closer out of middle innings even when he is
         // the only rested option. Other relievers cover first; an exhausted
@@ -162,12 +164,14 @@ export function simulateGame(s: GameState, game: Game, rosters: Player[][]): boo
           const closing=!game.exhibition&&p.id===closerId?(m.inning>=9&&lead>=1&&lead<=3?100:-100):0;
           return closing+(game.exhibition==='spring'?springSelectionScore(p,p.position,game.date):gameSelectionScore(p,pitchingRole(p),game.date));
         };
-        const next = evaluationReliever??(saveEntry?unused.find(p=>p.id===closerId):(rested.length?rested:pool)
+        // 투구수 한도만으로 바꿀 때는 쉬고 나온 셋업·중계(마무리 제외)가 있을 때만 바꾼다
+        const capOnly=pitchCap&&!evaluationReliever&&!saveEntry&&!proMustExit&&current.fatigue+1e-9<fatigueLimit&&available(current,game.date);
+        const next = evaluationReliever??(saveEntry?unused.find(p=>p.id===closerId):(capOnly?rested.filter(p=>p.id!==closerId):rested.length?rested:pool)
           .sort((a, b) => Number(game.evaluationPlayers?.includes(b.id)??false)-Number(game.evaluationPlayers?.includes(a.id)??false)||(pro?tier(a)-tier(b):0)||priority(b)-priority(a)||a.id.localeCompare(b.id))[0]);
         if (next) { pitcherEntered(m,game,next.id,pitchingSide);m.pitchers[pitchingSide] = next.id; m.usedPitchers[pitchingSide].push(next.id); m.pitchOuts[pitchingSide] = 0;if(pro)pitchStint(next,false); }
         else if(!saveEntry||proMustExit||current.fatigue+1e-9>=fatigueLimit||!available(current,game.date)){
           const canContinue=available(current,game.date)&&(!pro&&!!game.national||
-            pro&&!starter&&!proMustExit&&current.fatigue+1e-9<fatigueLimit);
+            pro&&(!starter||capOnly)&&!proMustExit&&current.fatigue+1e-9<fatigueLimit);
           if(!canContinue)return forfeit(pitchingSide);
         }
       }
