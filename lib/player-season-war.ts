@@ -1,5 +1,5 @@
 import {emptyRecord} from './sim/engine';
-import {proWarAssessment,type ProWarContext} from './sim/pro-war';
+import {positionPlayerWar,proWarAssessment,type ProWarContext} from './sim/pro-war';
 import type {PlayerSeason} from './player-records';
 import type {Player} from './sim/types';
 import type {ProWarLine} from './sim/pro-types';
@@ -16,5 +16,5 @@ export function playerSeasonWar(player:Player,season:PlayerSeason,scope:string,c
   const lines=scope==='all'?[calculated.first,calculated.second]:[second?calculated.second:calculated.first];
   const sum=(fn:(line:ProWarLine)=>number)=>lines.reduce((total,line)=>total+fn(line),0);
   // 시즌 표시·리더보드는 실제 WAR만 쓴다. 구원 3배는 누적 커리어 평가 전용이다.
-  return {batting:sum(r=>r.batting+r.fielding+r.positional),pitching:sum(r=>r.pitching)};
+  return {batting:sum(positionPlayerWar),pitching:sum(r=>r.pitching)};
 }

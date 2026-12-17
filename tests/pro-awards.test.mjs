@@ -148,6 +148,8 @@ function dismissSeasonAwards(s){
 test('season MVP weighs core titles, then the overall WAR gap, within the selected league',()=>{
  const s=fixture(),pitcher=s.players.find(p=>p.id==='award-SP'),batter=e.getPlayer(s);
  s.players=[pitcher,batter];
+ // 리그 기준(평균 선수 집단)은 은퇴 합계로 넣어 MVP 후보에는 들어오지 않게 한다
+ const league=e.emptyRecord();Object.assign(league.batting,{PA:16500,AB:15000,H:3900,'2B':750,'3B':70,HR:420,BB:1500});Object.assign(league.pitching,{BF:16500,outs:13200,H:3900,BB:1500,SO:3300,HR:420,ER:2000});s.proWorld.retiredRecords={'2028:first':league};
  pitcher.seasonByLevel.first=e.emptyRecord();batter.seasonByLevel.first=e.emptyRecord();
  pitcher.seasonByLevel.first.pitching.BF=1;
  Object.assign(batter.seasonByLevel.first.batting,{PA:1,AB:1,H:1});
@@ -166,11 +168,11 @@ test('season MVP weighs core titles, then the overall WAR gap, within the select
  // 타자 트리플 크라운은 투수 2개 핵심 타이틀보다 우선
  assert.equal(winner(['wins','era','holds'],['avg','HR','RBI']),batter.id);
  const batting=(H,HR)=>{batter.seasonByLevel.first=e.emptyRecord();Object.assign(batter.seasonByLevel.first.batting,{PA:550,AB:500,BB:50,H,HR});};
- // WAR 차이 1 미만(약 0.96)이면 타이틀 점수가 우선
- batting(120,12);assert.equal(winner(['wins','era'],['SB']),pitcher.id);
- // WAR 차이 1 이상 2 미만(약 1.25): 타이틀이 1개라도 있어야 무조건 MVP
- batting(125,14);assert.equal(winner(['wins','era'],[]),pitcher.id);assert.equal(winner(['wins','era'],['SB']),batter.id);
- // WAR 차이 2 이상(약 2.54): 타이틀 없이도, 트리플 크라운보다도 우선
+ // WAR 차이 1 미만(약 0.95)이면 타이틀 점수가 우선
+ batting(130,15);assert.equal(winner(['wins','era'],['SB']),pitcher.id);
+ // WAR 차이 1 이상 2 미만(약 1.44): 타이틀이 1개라도 있어야 무조건 MVP
+ batting(135,16);assert.equal(winner(['wins','era'],[]),pitcher.id);assert.equal(winner(['wins','era'],['SB']),batter.id);
+ // WAR 차이 2 이상(약 3.03): 타이틀 없이도, 트리플 크라운보다도 우선
  batting(150,20);assert.equal(winner(['wins','era','SO'],[]),batter.id);
  // 시즌 WAR 기준 이상이면 2위와 차이가 작아도 무조건 MVP(기준값을 낮춰 검사)
  pitcher.seasonByLevel.first=structuredClone(fixture().players.find(p=>p.id==='award-SP').seasonByLevel.first);

@@ -85,10 +85,13 @@ test("season WAR uses actual workload while career relief credit keeps the multi
   p.position = "RP"; p.primaryRole = "중간계투";
   p.seasonByLevel.first = pitching("good", 1 / 3);
   const relief = war.proWarAssessment(p, context);
-  close(relief.first.pitching * 3, starter.first.pitching);
-  close(relief.equivalentWins * 3, starter.equivalentWins);
-  close(war.levelWarValue(relief.first,true),war.levelWarValue(starter.first,false));
+  assert.ok(relief.first.pitching > 0 && relief.first.pitching < starter.first.pitching);
+  close(war.levelWarValue(relief.first,true),relief.first.pitching*3);
   assert.ok(relief.score < starter.score);
+  // 같은 기록이면 선발 대체 수준(.380 승률)이 구원(.470)보다 낮아 선발 WAR이 9이닝당 .09승 크다
+  p.position = "SP";
+  close(war.proWarAssessment(p, context).first.pitching - relief.first.pitching, (war.proWarRules.starterReplacementPerNine - war.proWarRules.relieverReplacementPerNine) * 60 / 9);
+  p.position = "RP";
   p.seasonByLevel.first = pitching("bad", 1 / 3);
   assert.ok(war.proWarAssessment(p, context).score < 71);
   p.seasonByLevel.first = e.emptyRecord();
@@ -153,11 +156,11 @@ test('old discounted season saves upgrade to raw WAR and re-rank once without ch
  const records=structuredClone(p.seasonByLevel),skills={...p.stats};
  assert.equal(market.needsContractUpgrade(s),true,'an already open career must detect the old discounted WAR');
  const inMemory=life.upgradeProfessionalState(s);
- assert.notStrictEqual(inMemory,s);assert.equal(e.getPlayer(inMemory).professional.assessments[0].war.version,3);
+ assert.notStrictEqual(inMemory,s);assert.equal(e.getPlayer(inMemory).professional.assessments[0].war.version,4);
  close(e.getPlayer(inMemory).professional.assessments[0].war.equivalentWins,first+second);
  assert.equal(p.professional.assessments[0].war.version,1,'the original state remains untouched');
  const loaded=save.decodeCareerSave(JSON.stringify(save.encodeCareerSave(s))).state,q=e.getPlayer(loaded),fixed=q.professional.assessments[0];
- assert.equal(fixed.war.version,3);close(fixed.war.equivalentWins,first+second);
+ assert.equal(fixed.war.version,4);close(fixed.war.equivalentWins,first+second);
  assert.deepEqual(q.seasonByLevel,records);assert.deepEqual(q.stats,skills);
  const again=save.decodeCareerSave(JSON.stringify(save.encodeCareerSave(loaded))).state;
  assert.deepEqual(e.getPlayer(again).professional.assessments,q.professional.assessments);
@@ -346,4 +349,87 @@ test("defensive ability changes actual recorded fielding results rather than bei
   };
   const strong=result(100),weak=result(1);
   assert.ok(strong>weak,`${strong} should exceed ${weak}`);
+});
+
+const re = require("../.test-build/lib/sim/run-expectancy.js");
+
+test("RE24 batting weights come from this season's state transitions and fall back to defaults on thin samples", () => {
+  const s = fixture(), big = 1e6, year = s.calendar.seasonYear;
+  assert.deepEqual(re.hitWeights(s, "first"), re.runExpectancyRules.defaultHitWeights);
+  const zeros = n => Array(n).fill(0), tally = { states: zeros(24), runs: zeros(24), events: {} };
+  for (const event of re.runEvents) tally.events[event] = { n: 0, runs: 0, start: zeros(24), end: zeros(25) };
+  // 무사 주자 없음 RE .481, 1사 주자 없음 RE .254로 맞춘다
+  tally.states[0] = big; tally.runs[0] = big * .481; tally.states[8] = big; tally.runs[8] = big * .254;
+  Object.assign(tally.events.HR, { n: big, runs: big }); tally.events.HR.start[0] = big; tally.events.HR.end[0] = big;
+  tally.events.out.n = big; tally.events.out.start[0] = big; tally.events.out.end[8] = big;
+  s.proWorld.runExpectancy = { version: 1, year, levels: { first: tally } };
+  const weights = re.hitWeights(s, "first");
+  // 홈런 가치 1점, 아웃 가치 .254-.481 → 아웃 대비 1.227
+  assert.ok(Math.abs(weights.HR - 1.227) < 1e-3, `${weights.HR}`);
+  assert.equal(weights["1B"], re.runExpectancyRules.defaultHitWeights["1B"], "no singles observed: default weight");
+  assert.deepEqual(re.hitWeights(s, "second"), re.runExpectancyRules.defaultHitWeights);
+  s.proWorld.runExpectancy.year = year - 1;
+  assert.deepEqual(re.hitWeights(s, "first"), re.runExpectancyRules.defaultHitWeights, "last season's tally is not reused");
+  assert.equal(save.validateCareerState(s), undefined);
+  s.proWorld.runExpectancy = { version: 1, year, levels: { first: { states: [1] } } };
+  assert.throws(() => save.validateCareerState(s), /RE24/);
+});
+
+test("regular-season pro games tally innings 1-8 for RE24 once per completed half inning", () => {
+  const s = structuredClone(template), game = s.calendar.events.find(g => g.competitionId === "pro-first");
+  s.careerNotice = undefined; s.noticeQueue = []; s.careerEvent = null; delete s.proWorld.runExpectancy;
+  const rosters = [game.homeTeamId, game.awayTeamId].map(id => s.players.filter(p => p.teamId === id));
+  assert.equal(e.simulateGame(s, game, rosters), true);
+  const tally = s.proWorld.runExpectancy.levels.first, events = Object.values(tally.events);
+  const count = events.reduce((n, row) => n + row.n, 0);
+  assert.ok(count > 40);
+  assert.equal(tally.states.reduce((n, x) => n + x, 0), count);
+  assert.equal(events.reduce((n, row) => n + row.end[re.INNING_OVER], 0), 16, "8 innings x 2 halves end with the third out");
+  assert.equal(s.proWorld.runExpectancy.levels.second, undefined);
+  assert.equal(s.matchProgress, undefined);
+});
+
+test("league WAR totals follow the FanGraphs replacement pool: 57% position players, 43% pitchers", () => {
+  const s = fixture(), base = s.players[1], kinds = ["average", "good", "bad"];
+  s.players = s.players.slice(0, 1);
+  for (let i = 0; i < 90; i++) {
+    const q = structuredClone(base); q.id = `league-${i}`; q.position = i % 2 ? "SP" : "RP";
+    q.seasonByLevel = { first: batting(kinds[i % 3]), second: e.emptyRecord() };
+    q.seasonByLevel.first.pitching = pitching(kinds[(i + 1) % 3]).pitching;
+    q.seasonByLevel.first.games.pitching = 30;
+    q.seasonByLevel.first.batting.SB = i % 5; q.seasonByLevel.first.batting.CS = i % 3;
+    s.players.push(q);
+  }
+  const context = war.createProWarContext(s), rows = s.players.map(p => war.proWarAssessment(p, context).first);
+  const ip = rows.reduce((n, r) => n + r.outs / 3, 0), pool = war.proWarRules.replacementWarPerGame * ip / 18;
+  const batters = rows.reduce((n, r) => n + war.positionPlayerWar(r), 0), pitchers = rows.reduce((n, r) => n + r.pitching, 0);
+  assert.ok(Math.abs(batters / (pool * .57) - 1) < .02, `${batters} vs ${pool * .57}`);
+  assert.ok(Math.abs(pitchers / (pool * .43) - 1) < .02, `${pitchers} vs ${pool * .43}`);
+  const p = e.getPlayer(s);
+  p.seasonByLevel.first = batting("average"); p.seasonByLevel.first.batting.SB = 30;
+  const steals = war.proWarAssessment(p, context).first;
+  p.seasonByLevel.first.batting.SB = 0; p.seasonByLevel.first.batting.CS = 30;
+  const caught = war.proWarAssessment(p, context).first;
+  assert.ok(steals.baserunning > 0 && caught.baserunning < 0);
+  close(steals.batting, caught.batting);
+});
+
+test("v3 saves recalculate only seasons whose whole league is still on record and keep older seasons", () => {
+  const upgrade = require("../.test-build/lib/sim/pro-war-upgrade.js");
+  const s = fixture(), p = e.getPlayer(s), year = s.calendar.seasonYear;
+  const legacy = (y) => {
+    const w = war.emptyProWarAssessment();
+    for (const line of [w.first, w.second]) { delete line.baserunning; delete line.adjustment; }
+    Object.assign(w, { version: 3, equivalentWins: 1, score: 73 }); w.first.batting = 1; w.first.pa = 600;
+    return { year: y, date: `${y}-10-31`, score: 74, grade: "C", cumulative: 74, cumulativeGrade: "C", ability: 75, role: p.primaryRole, squad: "first", developmental: false, reserveSeason: false, firstTeam: true, secondOnly: false, firstGames: 140, source: "season-end", war: w };
+  };
+  for (const y of [year - 1, year - 5]) p.career.push({ year: y, careerMode: "pro", grade: 0, records: batting("good"), byLevel: { first: batting("good"), second: e.emptyRecord() } });
+  p.professional.assessments = [legacy(year - 5), legacy(year - 1)];
+  s.proWorld.retiredRecords = { [`${year - 1}:first`]: batting("average", 30) };
+  assert.equal(upgrade.upgradeRawSeasonWar(s), true);
+  const [old, recent] = p.professional.assessments;
+  assert.equal(old.war.version, 4); assert.equal(old.war.equivalentWins, 1); assert.equal(old.war.first.baserunning, 0);
+  assert.equal(recent.war.version, 4); assert.ok(recent.war.equivalentWins > 1, `${recent.war.equivalentWins}`);
+  assert.ok(war.validProWarAssessment(old.war) && war.validProWarAssessment(recent.war));
+  assert.equal(upgrade.upgradeRawSeasonWar(s), false);
 });

@@ -30,10 +30,10 @@ test('Mr All-Star uses single-game WAR, then HR, SO, RBI and hits, and shares ex
  right.batting.H=0;assert.deepEqual(pick(),['a'],'WAR takes precedence over RBI');
 
  batting(left,{pa:5,hit:1,hr:1});batting(right,{pa:4,hit:2});
- context.first.woba=2.1-2*.89+proWarRules.battingScale*proWarRules.replacementBattingRunsPerPA;
+ context.first.batterAdjustment=0;context.first.battingRate=context.first.weights.HR-2*context.first.weights['1B'];
  assert.deepEqual(pick(),['a'],'home runs precede hits at equal WAR');
  batting(left,{pa:5,hit:3});batting(right,{pa:4,hit:2,rbi:5});
- context.first.woba=.89+proWarRules.battingScale*proWarRules.replacementBattingRunsPerPA;
+ context.first.battingRate=context.first.weights['1B'];
  assert.deepEqual(pick(),['b'],'RBI precede hits at equal WAR');
  right.batting.RBI=0;assert.deepEqual(pick(),['a'],'hits break a tie after equal RBI');
 
@@ -149,7 +149,7 @@ test('pregame technical exchanges remain optional while the postgame result only
 
 test('official farm All-Star finalization enables developmental conversion even with no required pitching wins',()=>{
  const s=fixture(),p=e.getPlayer(s);e.assignRole(p,'선발');p.position='SP';p.eligiblePositions=['SP'];p.teamId=p.professional.contract.club+10;p.proContract.status='developmental';
- p.seasonByLevel={first:e.emptyRecord(),second:e.emptyRecord()};Object.assign(p.seasonByLevel.second.pitching,{BF:100,outs:60,H:8,BB:0,SO:50,ER:0});p.seasonByLevel.second.games={wins:0};
+ p.seasonByLevel={first:e.emptyRecord(),second:e.emptyRecord()};Object.assign(p.seasonByLevel.second.pitching,{BF:100,outs:60,H:8,BB:0,SO:30,ER:0});p.seasonByLevel.second.games={wins:0};
  for(const key of Object.keys(p.stats))p.stats[key]=60;for(const q of s.players.filter(q=>q.id!==p.id&&q.teamId>=10&&q.teamId<20&&q.position==='SP'))for(const key of Object.keys(q.stats))q.stats[key]=30;
  assert.equal(pc.developmentProgress(p,s.calendar.seasonYear).qualified,false);
  for(const date of a.allstarVotingDates(s.calendar.seasonYear)){s.date=date;a.updateAllstarVotes(s,true);}

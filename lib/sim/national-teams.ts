@@ -2,7 +2,7 @@ import {syncCareerHonorBonuses} from './pro-career-evaluation';
 import {available,getPlayer,isPitcher,ovr,roleFor,roleScore,selectionScore} from './engine';
 import {nationalSelectionScore,wildcardDeclineSelectionBonus} from './pro-selection';
 import {canPlayPosition} from './position-eligibility';
-import {createProWarContext,proWarAssessment,proWarRules} from './pro-war';
+import {createProWarContext,positionPlayerWar,proWarAssessment,proWarRules} from './pro-war';
 import {createProEvent} from './pro-event-catalog';
 import {ensureProEvents,proDayFree,proEventsEnabled,recordProChoice} from './pro-event-ledger';
 import type {CareerEvent,GameState,Player,Position,RecordLine} from './types';
@@ -60,7 +60,7 @@ export function nationalRoster(s:GameState,records:(p:Player)=>RecordLine|undefi
     const context=createProWarContext(s);
     const senior=pool.filter(row=>(row.p.age??19)>25&&(row.qualified||options?.preferred.has(row.p.id))).map(row=>{
       const line=proWarAssessment(row.p,context).first;
-      const merit=row.pitching?line.pitching*(['RP','CP'].includes(row.position)?proWarRules.relieverWinScale:1):line.batting+line.fielding+line.positional;
+      const merit=row.pitching?line.pitching*(['RP','CP'].includes(row.position)?proWarRules.relieverWinScale:1):positionPlayerWar(line);
       return {...row,merit};
     }).sort((a,b)=>Number(!!options?.preferred.has(b.p.id))-Number(!!options?.preferred.has(a.p.id))||b.merit-a.merit||b.score-a.score||a.p.id.localeCompare(b.p.id));
     for(const pitching of [true,false])for(const row of senior.filter(row=>row.pitching===pitching).slice(0,pitching?1:2)){

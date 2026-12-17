@@ -25,6 +25,7 @@ import {stolenBaseAttempt} from './base-stealing';
 import {openFinalGameEvent} from './final-game-event';
 import {teamPostseasonCondition,withPostseasonCondition} from './postseason-condition';
 import {isFirstTeam,teamClub} from './team-ids';
+import {baseOutState,recordHalfInning,runExpectancyRules,runEvents} from './run-expectancy';
 
 // Every cursor and runner is serializable: returning at a choice never replays
 // an inning, consumes a match draw early, or commits a partial game twice.
@@ -107,7 +108,11 @@ export function simulateGame(s: GameState, game: Game, rosters: Player[][]): boo
     return true;
   };
   let ended = false;
+  // RE24 집계: 1·2군 정규시즌 1~8회 타석만
+  const runLevel=pro&&!game.exhibition&&(game.competitionId==="pro-first"||game.competitionId==="pro-second")?(game.competitionId==="pro-first"?"first" as const:"second" as const):undefined;
   const finishHalf = () => {
+    if(runLevel&&m.runTrail?.length&&m.outs>=3)recordHalfInning(s,runLevel,m.runTrail,m.runs);
+    delete m.runTrail;
     if(pro){const side=1-m.battingSide;finishProPitchingInning(pitchStint(player(m.pitchers[side]),m.usedPitchers[side].length===1),m.usedPitchers[side].length===1);}
     game.innings[m.battingSide].push(m.runs);
     if (m.battingSide === 0) {
@@ -238,6 +243,7 @@ export function simulateGame(s: GameState, game: Game, rosters: Player[][]): boo
       const appearance=m.proStarts[batter.id]??={teamId:gameTeams[side],level:game.competitionId.startsWith('pro-playoffs-')?'postseason':game.competitionId==='pro-first'?'first':'second',position:'DH',startedField:false,startedPitching:false};
       appearance.dhPA=(appearance.dhPA??(bat.PA-1))+1;
     }
+    const runStart=runLevel&&m.inning<=runExpectancyRules.lastTrackedInning?baseOutState(m.bases,m.outs):-1,runsBefore=m.runs;
     let walkoff = false;
     const score = (runner: { playerId: string; pitcherId: string }, hr = false) => {
       if (walkoff && !hr) return;
@@ -270,6 +276,10 @@ export function simulateGame(s: GameState, game: Game, rosters: Player[][]): boo
         if(m.fieldingVersion===1)recordFieldingOuts(m.sides[pitchingSide].field.map(player),line);
         if(!pro)pitcher.fatigue = clamp(pitcher.fatigue + params["fatigue.pitch_out"] * accumulation(equipmentStats(pitcher).stamina)*conditioningMultiplier(pitcher,s.calendar.seasonYear));
       }
+    }
+    if(runStart>=0){
+      const event=bat.BB>batBefore.BB?"BB":bat.HR>batBefore.HR?"HR":bat["3B"]>batBefore["3B"]?"3B":bat["2B"]>batBefore["2B"]?"2B":bat.H>batBefore.H?"1B":"out";
+      (m.runTrail??=[]).push([runStart,runsBefore,runEvents.indexOf(event),baseOutState(m.bases,m.outs),m.runs-runsBefore]);
     }
     if(pro){
       const result=pit.BB>pitBefore.BB?'walk':pit.SO>pitBefore.SO?'strikeout':'inPlay';

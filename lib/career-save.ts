@@ -12,6 +12,7 @@ import {validFaTerms} from "./sim/pro-positions";
 import {validFaPackage} from "./sim/pro-fa-package";
 import {MIN_PRO_SALARY} from './sim/pro-contract-rules';
 import {validProWarAssessment} from "./sim/pro-war";
+import {validRunExpectancyBook} from "./sim/run-expectancy";
 import {validSeasonEvaluation} from './sim/pro-season-evaluation';
 import {validSeasonRank} from './sim/pro-season-ranking';
 import {clearProfessionalReputation} from "./sim/pro-selection";
@@ -128,6 +129,8 @@ export function validateCareerState(value:unknown):asserts value is GameState {
   if(s.proWorld?.market?.offers.some(offer=>offer.salaryBeforeMinimum!==undefined&&(!Number.isSafeInteger(offer.salaryBeforeMinimum)||offer.salaryBeforeMinimum<0||offer.salaryBeforeMinimum>=MIN_PRO_SALARY||offer.salary!==MIN_PRO_SALARY)))throw new Error('연봉 제안 기록을 복원할 수 없습니다.');
   if(s.weekProgress&&(!Number.isInteger(s.weekProgress.remainingDays)||s.weekProgress.remainingDays<0||s.weekProgress.remainingDays>7))throw new Error("주간 중단 위치가 올바르지 않습니다.");
   if(s.matchProgress&&!s.calendar.events.some(g=>g.id===s.matchProgress!.gameId))throw new Error("진행 중인 경기를 찾을 수 없습니다.");
+  if(s.proWorld?.runExpectancy!==undefined&&!validRunExpectancyBook(s.proWorld.runExpectancy))throw new Error("시즌 득점 기대값(RE24) 집계를 복원할 수 없습니다.");
+  if(s.matchProgress?.runTrail!==undefined&&(!Array.isArray(s.matchProgress.runTrail)||s.matchProgress.runTrail.some(row=>!Array.isArray(row)||row.length!==5||!row.every(n=>Number.isInteger(n)&&n>=0))))throw new Error("진행 중인 경기의 RE24 기록을 복원할 수 없습니다.");
   if(s.matchProgress?.proPitchWorkload&&!validProPitchWorkload(s.matchProgress.proPitchWorkload))throw new Error('진행 중인 경기의 투구 피로 기록을 복원할 수 없습니다.');
   if(s.proEvents&&(s.proEvents.version!==1||!Array.isArray(s.proEvents.history)||!Array.isArray(s.proEvents.attemptedGames)||!Array.isArray(s.proEvents.cancellations)||!s.proEvents.national||Object.values(s.proEvents.national).some(row=>!Array.isArray(row.roster)||row.roster.length>30||new Set(row.roster.map(p=>p.id)).size!==row.roster.length)))throw new Error("프로 이벤트 저장 상태가 손상됐거나 지원하지 않는 버전입니다.");
   if(s.proEvents?.wbc&&Object.entries(s.proEvents.wbc).some(([year,row])=>Number(year)<2026||(Number(year)-2026)%4!==0||row.sourceYear!==Number(year)-1||typeof row.evaluatedAt!=="string"||typeof row.offered!=="boolean"||typeof row.settled!=="boolean"||!Array.isArray(row.roster)||row.roster.length>30||row.roster.some(p=>!p||typeof p.id!=="string"||!Number.isFinite(p.selectionScore??p.reputation)||!Number.isFinite(p.roleScore))||new Set(row.roster.map(p=>p.id)).size!==row.roster.length))throw new Error("WBC 국가대표 명단을 복원할 수 없습니다.");

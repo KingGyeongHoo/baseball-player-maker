@@ -389,6 +389,8 @@ export type MatchProgress = {
   inning: number; battingSide: number; outs: number; pa: number; runs: number;
   bases: ({ playerId: string; pitcherId: string } | null)[]; ready: boolean; eventFatigue: number;
   stealPending?: boolean;
+  /** 현재 반이닝의 RE24 집계용 타석 기록(1~8회 정규시즌만) */
+  runTrail?: import("./run-expectancy").RunTrailEntry[];
 };
 export type GameState = {
   schoolAwardSeasons?: import('./school-awards').SchoolAwardSeason[];

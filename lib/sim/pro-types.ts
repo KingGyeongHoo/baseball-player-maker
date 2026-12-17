@@ -66,6 +66,8 @@ export type RetirementHonor={club:number;playerId:string;playerName:string;date:
 export type ProFarmPostseason={format?:'final-v1';seeds:number[];series:ProSeries[];champion?:number};
 export type ProPostseason={format?:"kbo-v1";rosterVersion?:1;seeds:number[];series:ProSeries[];champion?:number};
 export type ProWorld = {
+  /** 이번 시즌 RE24 집계(WAR 타격 가중치) */
+  runExpectancy?:import("./run-expectancy").RunExpectancyBook;
   retiredInjuries?:Record<string,{name:string;history:import('./injury-system').InjuryEpisode[];retirement?:Player['injuryRetirement']}>;
   careerHonorRulesVersion?:1|2|3|4|5|6|7;
   offseasonContinuation?:'national'|'market'|'wait'|'nextSeason';
@@ -102,8 +104,10 @@ export type ProWorld = {
 
 /** 포항 웨일즈 비시즌 기록(year = 다음 시즌) */
 export type PohangYearLog={year:number;joined:{freeAgent:number;undrafted:number;veteran:number;draft:number};proSignings:{playerId:string;name:string;club:number;level:'first'|'second'}[];draftIn:string[];draftOut:string[];released:number;retired:number};
-export type ProWarLine={batting:number;pitching:number;fielding:number;positional:number;pa:number;outs:number;bf:number;fieldingChances:number;fieldingOuts:number};
-export type ProWarAssessment={version:1|2|3;score:number;equivalentWins:number;first:ProWarLine;second:ProWarLine};
+export type ProWarLine={batting:number;pitching:number;fielding:number;positional:number;
+  /** v4: 도루·도루실패(wSB), 리그·대체 선수 보정(야수). v3 이전 기록에는 없다 */
+  baserunning?:number;adjustment?:number;pa:number;outs:number;bf:number;fieldingChances:number;fieldingOuts:number};
+export type ProWarAssessment={version:1|2|3|4;score:number;equivalentWins:number;first:ProWarLine;second:ProWarLine};
 export type ProSeasonEvaluation={version:1;regular:number;postseason:number;national:number;honors:number;score:number;injury?:import('./injury-system').InjurySeasonAdjustment};
 export type ProSeasonAssessment={
   noAppearances?:true;

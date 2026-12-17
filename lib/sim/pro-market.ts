@@ -491,7 +491,7 @@ export function applySeasonExitPolicies(s:GameState){
 export function needsContractUpgrade(s:GameState){
   if(s.careerMode!=="pro"||!s.proWorld)return false;
   const pending=s.proWorld.market;
-  return s.proWorld.contractRulesVersion!==9||s.players.some(p=>p.professional&&(p.professional.assessments===undefined||p.professional.assessments.some(row=>row.war&&row.war.version!==3||row.firstTeam===undefined||row.secondOnly===undefined||row.firstGames===undefined)))
+  return s.proWorld.contractRulesVersion!==9||s.players.some(p=>p.professional&&(p.professional.assessments===undefined||p.professional.assessments.some(row=>row.war&&row.war.version!==4||row.firstTeam===undefined||row.secondOnly===undefined||row.firstGames===undefined)))
     ||needsSeasonRankings(s)||s.players.some(p=>p.professional?.assessments?.some(row=>row.year===s.calendar.seasonYear&&row.war&&row.score!==null&&(!row.seasonEvaluation||row.seasonEvaluation.postseason!==0||row.seasonEvaluation.national!==0||row.seasonEvaluation.honors!==0)))
     ||!!pending&&pending.kind==="released"&&!pending.settled&&pending.offers.some(offer=>releaseRecruitmentBlocked(getPlayer(s),offer.club,clubRoster(s,offer.club)));
 }
