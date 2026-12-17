@@ -23,7 +23,7 @@ export default function TeamStrengthView({ state, onRecords }: { state: GameStat
   const rank = rankings.findIndex(t => t.teamId === selected);
   const power = rankings[rank];
   return <>
-    <div className="section-intro"><div><span className="eyebrow">TEAM STRENGTH</span><h1>선수들이 만드는 팀의 힘.</h1><p>주전 1 · 후보 0.5의 가중치로 소속 선수의 능력치를 합산합니다.</p></div><button className="secondary" onClick={() => setSelected(mine)}>우리 학교 보기</button></div>
+    <div className="section-intro"><div><span className="eyebrow">TEAM STRENGTH</span><h1>선수들이 만드는 팀의 힘.</h1></div><button className="secondary" onClick={() => setSelected(mine)}>우리 학교 보기</button></div>
     <section className="panel team-strength-panel">
       <div className="panel-heading"><div><span className="eyebrow">{selected === mine ? "OUR TEAM" : "SCOUTING REPORT"}</span><h2>{power.team.name}</h2></div><span className="position-tag">전국 {rank + 1}위 / {rankings.length}팀</span></div>
       <div className="team-power-metrics">{([

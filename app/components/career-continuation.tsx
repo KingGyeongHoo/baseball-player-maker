@@ -9,6 +9,7 @@ import {regularSeasonFinishNotice,professionalSeasonFinishNotice} from "../../li
 import StoveChanges from './stove-changes';
 import {reconcileStoveReport} from '../../lib/sim/stove-report';
 import RegistrationChanges from './registration-changes';
+import MilitaryIntake from './military-intake';
 import {IndividualAwardsTable} from './individual-awards-table';
 
 export function CareerNoticeDialog({ state, onChange }: { state: GameState; onChange: (state: GameState) => void }) {
@@ -41,7 +42,7 @@ export function CareerNoticeDialog({ state, onChange }: { state: GameState; onCh
   const registration=state.careerMode==='pro'&&['promoted','demoted'].includes(notice.kind),converted=state.careerMode==='pro'&&notice.kind==='registered';
   return <dialog ref={dialog} className={`modal career-event-modal${trophy||titles?' award-celebration-modal':''}${titles?' individual-titles-modal':''}${converted?' regular-conversion-modal':''}${clubAward?' club-award-modal':''}`} aria-labelledby="career-notice-title" onCancel={e=>{e.preventDefault();onChange(acknowledgeCareer(state));}}>
     <div className="modal-header"><h2 id="career-notice-title" tabIndex={-1} ref={title}>{trophy?<>{trophy.year}년{' '}<span className="award-celebration-title">{trophy.title}</span>{trophy.title==='신인왕'?'을':'를'} 획득했다!!</>:seasonYear!==undefined&&notice.title.endsWith('우승!')?<>{notice.title.slice(0,-3)}<span className="season-victory-text">우승!</span></>:converted?'정식 선수 전환!':noticeTitle}</h2><span className="position-tag">{trophy||titles?'SEASON HONORS':'CAREER LIFE'}</span></div>
-    <div className="guide-content">{titles?<><p className="individual-titles-context">{titles.year}년 · {titles.level==='second'?'2군 · ':''}{titles.field==='batting'?'타자':'투수'}</p><IndividualAwardsTable state={state} season={titleSeason} level={titles.level} field={titles.field}/></>:trophy?<div className="award-celebration-body"><span className="eyebrow">A SEASON TO REMEMBER</span><p>한 시즌의 활약이 커리어에 새겨졌습니다.</p><div className="award-rating-gain"><span>시즌 평가 수상 보너스</span><b>+{trophy.bonus}</b><p>시즌 평가에 반영</p></div></div>:notice.stoveReport?<StoveChanges key={notice.id} report={reconcileStoveReport(state,notice.stoveReport,notice.date)} players={state.players} playerId={state.playerId}/>:registration?<RegistrationChanges state={state} notice={notice}/>:converted?<div className="regular-conversion"><span className="regular-conversion-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 4 4L19 6"/></svg></span><p>정식 전환 요건을 충족하여<br/>정식 선수로 전환되었습니다.</p></div>:message.split("\n\n").filter(Boolean).map((paragraph,index)=><p key={index}>{paragraph}</p>)}<div className="modal-actions"><button className="primary" onClick={()=>onChange(acknowledgeCareer(state))}>{pendingTrophies?'다음 수상 확인':(trophy||titles)&&state.proWorld?.resumeCampAfterAwards?'시상식 마치고 캠프로':'확인'}</button></div></div>
+    <div className="guide-content">{titles?<><p className="individual-titles-context">{titles.year}년 · {titles.level==='second'?'2군 · ':''}{titles.field==='batting'?'타자':'투수'}</p><IndividualAwardsTable state={state} season={titleSeason} level={titles.level} field={titles.field}/></>:trophy?<div className="award-celebration-body"><span className="eyebrow">A SEASON TO REMEMBER</span><p>한 시즌의 활약이 커리어에 새겨졌습니다.</p><div className="award-rating-gain"><span>시즌 평가 수상 보너스</span><b>+{trophy.bonus}</b><p>시즌 평가에 반영</p></div></div>:notice.stoveReport?<StoveChanges key={notice.id} report={reconcileStoveReport(state,notice.stoveReport,notice.date)} players={state.players} playerId={state.playerId}/>:notice.militaryIntake?<><p>{message}</p><MilitaryIntake intake={notice.militaryIntake} playerId={state.playerId}/></>:registration?<RegistrationChanges state={state} notice={notice}/>:converted?<div className="regular-conversion"><span className="regular-conversion-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 4 4L19 6"/></svg></span><p>정식 전환 요건을 충족하여<br/>정식 선수로 전환되었습니다.</p></div>:message.split("\n\n").filter(Boolean).map((paragraph,index)=><p key={index}>{paragraph}</p>)}<div className="modal-actions"><button className="primary" onClick={()=>onChange(acknowledgeCareer(state))}>{pendingTrophies?'다음 수상 확인':(trophy||titles)&&state.proWorld?.resumeCampAfterAwards?'시상식 마치고 캠프로':'확인'}</button></div></div>
   </dialog>;
 }
 export default function CareerContinuation({ state, onChange, onRetire }: { state:GameState;onChange:(state:GameState)=>void;onRetire?:()=>void }) {
@@ -56,10 +57,9 @@ export default function CareerContinuation({ state, onChange, onRetire }: { stat
   return <div className="draft-result-summary draft-next-chapter">
     <div className="draft-next-copy"><span className="eyebrow">THE NEXT CHAPTER</span>
       <div className="draft-pick-heading"><h3>{rejected ? "신고선수 입단 제안" : pick ? `${pick.club} · 전체 ${pick.overall}순위 지명` : offer ? "드래프트 지명은 받지 못했지만, 신고선수로 입단 제의를 받았습니다." : "이번 드래프트에서는 지명받지 못했습니다."}</h3>{pick&&!rejected&&<ScoutingReportButton state={state} pick={pick} year={state.calendar.seasonYear}/>}</div>
-      {rejected ? <><p>{pick!.club}의 지명을 거부했습니다. 입단할 구단을 선택하세요.</p><p>육성선수로 시작 · 성장 90% · 시즌 성과에 따라 정식 선수 전환</p></> : pick ? <p>{pick.round}라운드 · {pick.slot}순번 · {pick.role}<br/>고교 기록과 능력치를 이어 {pick.club}의 신인 시즌을 시작합니다.</p>
-        : offer ? <><p><b>{offer.club}</b> · {offer.reason === "topSkill" ? `${labels[offer.stat!]} 전국 TOP${offer.rank}` : "지명권과 근소한 평가 차이로 가능성을 인정받았습니다."}</p><p>신고선수는 프로 입단은 가능하지만, 성장과 기회가 제한적입니다.</p><p>성장 90% · 출전 기회 감소 · 2군 경기 성과를 쌓으면 정식 선수 전환과 제한 해제</p></>
-        : <p>고교에서 쌓은 기록은 아래에서 확인할 수 있습니다.<br/>은퇴를 선택하면 첫 화면으로 돌아갑니다.</p>}
-      {pohang&&<p className="micro muted">2군 전용 구단 포항 웨일즈도 입단을 제의했습니다 · 1년 계약 · 2군 리그에서만 출전 · 활약하면 시즌 후 프로 구단 영입 제안</p>}
+      {rejected ? <><p>{pick!.club}의 지명을 거부했습니다. 입단할 구단을 선택하세요.</p></> : pick ? <p>{pick.round}라운드 · {pick.slot}순번 · {pick.role}</p>
+        : offer ? <><p><b>{offer.club}</b> · {offer.reason === "topSkill" ? `${labels[offer.stat!]} 전국 TOP${offer.rank}` : "지명권 근소 차이"}</p></>
+        : <p>고교에서 쌓은 기록은 아래에서 확인할 수 있습니다.</p>}
       {error&&<p className="error" role="alert">{error}</p>}
     </div>
     <div className={`draft-next-actions${rejected?' draft-developmental-offers':''}`}>{rejected ? <>{offers.map(club=><button key={club} className="primary" onClick={()=>act("developmental",club)}>{club} 신고선수 입단 →</button>)}{pohang&&<button className="secondary" onClick={()=>act("pohang")}>포항 웨일즈 입단 →</button>}</> : pick ? <><button className="primary" onClick={()=>act("join")}>프로 입단 →</button><button className="secondary" onClick={()=>act("reject")}>지명 거부 · 신고선수 제안</button></> : <>
@@ -83,7 +83,7 @@ function CollegeContinuation({ state, onChange }: { state:GameState;onChange:(st
         <button className="secondary" disabled={years>=4} onClick={()=>act("college")}>{years===0?"대학 진학 후 다시 도전":"다음 대학 육성 시즌 시작"}</button>
         {pohang&&<button className="secondary" onClick={()=>act("pohang")}>포항 웨일즈 입단 (2군 전용 구단)</button>}
       </>}</div>
-      {!pick&&<p className="micro muted">입단 테스트 연 1회 · 대학 육성 최대 4시즌{pohang?" · 포항 웨일즈가 입단을 제의했습니다(1년 계약 · 2군 리그 전용)":""}</p>}
+      {!pick&&<p className="micro muted">입단 테스트 연 1회 · 대학 육성 최대 4시즌</p>}
       {error&&<p role="alert" className="error">{error}</p>}
     </div>{state.careerNotice&&<CareerNoticeDialog state={state} onChange={onChange}/>}</section>;
 }

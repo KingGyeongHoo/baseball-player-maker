@@ -69,7 +69,6 @@ export default function PlayerSetup({ onStart }: { onStart: (state: GameState) =
           <PositionPicker kind={kind} value={position} onKindChange={setKind} onChange={value => { if (kind) setChoices(previous => ({ ...previous, [kind]: value })); }} disabled={busy} mode={mode}/>
           {error && <p role="alert" className="error">{error}</p>}
           <div className="creation-start"><button className="primary start-button" type="submit" disabled={busy || !name.trim() || !position}><span>{busy ? "나의 선수와 소속을 배정하는 중…" : "나의 커리어 시작하기"}</span><span aria-hidden="true">→</span></button>
-            <p className="micro muted center">커리어는 이 브라우저에 자동 저장됩니다. 저장·불러오기에서 이어갈 수 있습니다.</p>
           </div>
         </form>
       </section>

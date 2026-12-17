@@ -89,7 +89,6 @@ export default function OffseasonShop({state,player,disabled,onAction}:{
   }
   return <section className="offseason-shop panel" aria-labelledby="shop-heading">
     <div className="offseason-shop-heading"><h2 id="shop-heading">상점</h2><span>잔고 {priceText(balance)}</span></div>
-    <p>구매 즉시 효과가 적용됩니다. 시즌 결산 때 보유한 종류마다 하나씩 차감합니다.</p>
     <div className="offseason-shop-catalog">{groups.map(group=><section className="offseason-shop-group" aria-label={group.label} key={group.label}>
       <h3>{group.label}</h3>
       <div className="offseason-shop-grid">{group.items.map(itemCard)}</div>

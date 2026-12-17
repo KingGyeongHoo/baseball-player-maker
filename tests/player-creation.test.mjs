@@ -30,7 +30,7 @@ test('initial creation asks only for name, type and position without revealing a
 test('batter selection contains eight defensive positions and explains the open DH role', () => {
   const html = picker('batter', 'SS');
   for (const position of ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF']) assert.ok(html.includes(`value="${position}"`), position);
-  assert.ok(!html.includes('value="DH"'));assert.ok(html.includes('경기마다 맡습니다.'));
+  assert.ok(!html.includes('value="DH"'));assert.ok(!html.includes('경기마다 맡습니다.'));
   for (const position of ['SP', 'RP', 'CP']) assert.ok(!html.includes(`value="${position}"`));
   assert.equal((html.match(/type="radio"/g) || []).length, 10);
   assert.ok(html.includes('selection-ballpark'));
@@ -45,7 +45,7 @@ test('batter selection contains eight defensive positions and explains the open 
 
 test('school pitchers receive automatic roles while direct pro starts retain role choices', async () => {
   const school=picker('pitcher','RP');
-  assert.equal((school.match(/type="radio"/g)||[]).length,2);for(const pos of ['SP','RP','CP'])assert.ok(!school.includes(`value="${pos}"`));assert.ok(school.includes('능력치에 따라'));assert.ok(school.includes('고2·고3'));
+  assert.equal((school.match(/type="radio"/g)||[]).length,2);for(const pos of ['SP','RP','CP'])assert.ok(!school.includes(`value="${pos}"`));assert.ok(school.includes('능력치에 따라'));assert.ok(!school.includes('고2·고3'));
   const html = picker('pitcher', 'SP','pro');
   assert.equal((html.match(/type="radio"/g) || []).length, 5);
   assert.ok(!html.includes('selection-ballpark'));

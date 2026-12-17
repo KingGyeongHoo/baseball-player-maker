@@ -80,8 +80,10 @@ export function showStoveReport(s:GameState,stage:'review'|'final',club:number){
     const peers=rows.filter(row=>row.direction==='traded'&&row.date===move.date&&row.club===move.otherClub&&row.otherClub===club);
     if(peers.length===1){const {id,name,position}=peers[0];move.exchange={id,name,position};}
   }
+  // 스토브리그 마감(final) 선수 이동 모달은 띄우지 않는다. 방출 판정 등에 쓰도록 이동 목록만 돌려준다
+  if(stage==='final')return moves;
   const code=`stove-report:${year}:${stage}`;
-  proNotice(s,code,`${stage==='review'?year+' 시즌 결산':(year+1)+' 스토브리그'} 선수 이동`,`FA ${moves.filter(m=>m.direction==='fa').length}명 · 신규 입단 ${moves.filter(m=>m.direction==='joined').length}명 · 재계약 불가 ${moves.filter(m=>m.direction==='released').length}명 · 트레이드 ${moves.filter(m=>m.direction==='traded').length}건 · 은퇴 ${moves.filter(m=>m.direction==='retired').length}명`);
+  proNotice(s,code,`${year} 시즌 결산 선수 이동`,`FA ${moves.filter(m=>m.direction==='fa').length}명 · 신규 입단 ${moves.filter(m=>m.direction==='joined').length}명 · 재계약 불가 ${moves.filter(m=>m.direction==='released').length}명 · 트레이드 ${moves.filter(m=>m.direction==='traded').length}건 · 은퇴 ${moves.filter(m=>m.direction==='retired').length}명`);
   const notice=[s.careerNotice,...s.noticeQueue??[]].find(n=>n?.code===code);
   if(notice)notice.stoveReport={club,moves};
   return moves;

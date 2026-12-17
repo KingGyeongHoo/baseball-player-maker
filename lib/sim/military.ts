@@ -210,7 +210,7 @@ export const MILITARY_EVENT_ID="MILITARY-WINDOW";
 const choiceText:Record<MilitaryChoice,string>={sangmu:"문경 피닉스(상무) 지원",active:"현역 입대",defer:"입영 연기"};
 /** 신청 기간 선택 이벤트. 마감(만 29세 10월)의 연기는 병역 비리 연루 위험을 경고한다 */
 export function militaryWindowEvent(s:GameState,p:Player,options:NonNullable<ReturnType<typeof militaryOptions>>):CareerEvent{
-  const win=options.window,c=win.cohort,age=ageOf(p),recent=militaryRecentYear(win),sangmu=options.choices.includes("sangmu");
+  const win=options.window,c=win.cohort,age=ageOf(p),sangmu=options.choices.includes("sangmu");
   const outlook=sangmu?sangmuOutlook(s,p,win):undefined,label=positions[p.position];
   const lines=[
     `이번 기수: ${c.cohort}기`,
@@ -222,9 +222,7 @@ export function militaryWindowEvent(s:GameState,p:Player,options:NonNullable<Ret
     "",
     `병역 상태: ${militaryStatusLabel(p)??"미필"} · 만 ${age}세 · ${win.year}년 ${win.kind==="april"?"4월":"10월"} 신청 기간`,
     `상무 지원 마감: 만 ${militaryRules.sangmuMaxAge}세 4월 신청${sangmu?"":" (지원 기한이 지났습니다)"} / 입영 연기 마감: 만 ${militaryRules.deferMaxAge}세 10월 신청${options.forced?" (이번이 마지막 신청 기간입니다)":""}`,
-    `상무 점수 계산: 80점 만점 · ${recent} 시즌을 "1년" 열, ${recent-1} 시즌을 "1~2년" 열로 계산해 높은 점수 · 순위는 같은 포지션 지원자 기준`,
-    "현역 입대: 원소속 구단 잔류군에 남아 경기에 나가지 않고, 훈련은 본인 분야·피지컬 티켓 2로 고정됩니다. 입대·전역 연도에는 MVP·골든글러브·올스타·개인 타이틀 자격이 없습니다.",
-    ...(options.forced?[`경고: 입영 연기 기한입니다. 연기를 고르면 병역 비리에 연루될 위험이 있습니다(${Math.round(militaryRules.scandalChance*100)}% 강제 은퇴·은퇴 예우 박탈, 그 밖에는 ${c.enlist} 강제 현역 입대).`]:[]),
+    ...(options.forced?[`경고: 연기 시 병역 비리 위험(${Math.round(militaryRules.scandalChance*100)}% 강제 은퇴)`]:[]),
   ];
   const message:Record<MilitaryChoice,string>={
     sangmu:`${c.cohort}기 문경 피닉스(상무)에 지원했다. ${win.result} 합격자 발표 · 상무 점수 ${options.score}점.`,
@@ -442,9 +440,8 @@ function enlist(s:GameState,p:Player,kind:"sangmu"|"active",cohort:{cohort:numbe
   p.teamId=kind==="sangmu"?MUNGYEONG_TEAM:thirdTeamOf(club);delete pro.farmVacancyPosition;pro.lastRegistration=s.date;
   if(p.id===s.playerId&&s.postSchool?.pro)s.postSchool.pro.level=kind==="sangmu"?"second":"third";
   proNews(s,`${p.name} · ${clubLabel(s,club)} → ${kind==="sangmu"?"문경 피닉스(상무)":"현역"} 입대 · ${cohort.cohort}기 · ${cohort.discharge} 전역 예정`,`${s.date}:enlist:${p.id}`);
-  if(p.id===s.playerId)proNotice(s,`military-enlist:${cohort.cohort}`,kind==="sangmu"?"문경 피닉스 입대":"현역 입대",kind==="sangmu"
-    ?`${cohort.cohort}기 · ${clubLabel(s,club)} → 문경 피닉스(상무) · ${cohort.discharge} 전역 예정.\n복무 중에는 문경 피닉스 소속으로 2군 리그에 출전합니다. 연봉·FA 일수·계약 기간은 멈췄다가 전역 후 원소속 구단 2군에서 다시 시작합니다.`
-    :`${cohort.cohort}기 · 현역 입대 · 원소속 구단 잔류군, 경기 출전 불가, 훈련 티켓 고정 · ${cohort.discharge} 전역 예정.\n훈련은 본인 분야와 피지컬 티켓 2로 고정되고 부상 위험이 높아집니다. 입대·전역 연도에는 MVP·골든글러브·올스타·개인 타이틀 자격이 없습니다.`);
+  // 상무 입대 통보는 기수 입대 명단(presentMungyeongIntake)으로 띄운다
+  if(p.id===s.playerId&&kind==="active")proNotice(s,`military-enlist:${cohort.cohort}`,"현역 입대",`${cohort.cohort}기 · 현역 입대 · 원소속 구단 잔류군, 경기 출전 불가, 훈련 티켓 고정 · ${cohort.discharge} 전역 예정.\n훈련은 본인 분야와 피지컬 티켓 2로 고정되고 부상 위험이 높아집니다. 입대·전역 연도에는 MVP·골든글러브·올스타·개인 타이틀 자격이 없습니다.`);
 }
 function enlistCohort(s:GameState,book:MilitaryCohortBook){
   book.enlisted=true;
@@ -463,6 +460,27 @@ function enlistCohort(s:GameState,book:MilitaryCohortBook){
   }
   const drafted=fillMungyeongMinimum(s,book,win,taken);
   if(log){log.drafted+=drafted;log.enlisted=(log.enlisted??0)+count+drafted;}
+  presentMungyeongIntake(s,book);
+}
+export type MungyeongIntakePlayer={playerId:string;name:string;position:Position;club:string};
+/** 문경 피닉스 기수 입대 명단: 이번 입대 기수와 다음 전역 예정 기수(이름·포지션·원소속) */
+export type MungyeongIntake={cohort:number;enlisted:MungyeongIntakePlayer[];discharge?:{cohort:number;date:string;players:MungyeongIntakePlayer[]}};
+// engine과 순환 참조라 모듈 로드 시점이 아니라 호출 때 순서를 읽는다
+const positionIndex=(pos:Position)=>Object.keys(positions).indexOf(pos);
+/** 사용자가 문경 피닉스에서 복무 중(이번 기수 입대 포함)이면 반기 입대 때 입대·전역 예정 명단을 띄운다 */
+function presentMungyeongIntake(s:GameState,book:MilitaryCohortBook){
+  const me=s.players.find(p=>p.id===s.playerId);
+  if(me?.military?.status!=="serving"||me.military.kind!=="sangmu"||me.teamId!==MUNGYEONG_TEAM)return;
+  const serving=s.players.filter(p=>p.teamId===MUNGYEONG_TEAM&&p.military?.status==="serving"&&p.military.kind==="sangmu");
+  const row=(p:Player):MungyeongIntakePlayer=>({playerId:p.id,name:p.name,position:p.position,club:p.military?.club===undefined?"—":clubLabel(s,p.military.club)});
+  const sorted=(list:Player[])=>list.sort((a,b)=>positionIndex(a.position)-positionIndex(b.position)||a.name.localeCompare(b.name,"ko")).map(row);
+  const enlisted=serving.filter(p=>p.military!.cohort===book.cohort),staying=serving.filter(p=>p.military!.cohort!==book.cohort&&p.military!.discharge);
+  const date=staying.map(p=>p.military!.discharge!).sort()[0],leaving=staying.filter(p=>p.military!.discharge===date);
+  const intake:MungyeongIntake={cohort:book.cohort,enlisted:sorted(enlisted),...(date&&leaving.length?{discharge:{cohort:leaving[0].military!.cohort??0,date,players:sorted(leaving)}}:{})};
+  const code=`military-intake:${book.cohort}`,mine=me.military.cohort===book.cohort;
+  proNotice(s,code,mine?"문경 피닉스 입대":`문경 피닉스 ${book.cohort}기 입대`,`${book.cohort}기 입대 ${intake.enlisted.length}명${intake.discharge?` · ${intake.discharge.cohort}기 ${intake.discharge.date} 전역 예정 ${intake.discharge.players.length}명`:""}`);
+  const notice=[s.careerNotice,...s.noticeQueue??[]].find(n=>n?.code===code);
+  if(notice)notice.militaryIntake=intake;
 }
 /** 몰수패 방지: 최소 인원이 모자라면 지원하지 않은 미필 NPC를 그 기수로 바로 입대시킨다 */
 // bootstrap=true(첫 선수단): 첫 선수단 선발처럼 원소속 구단에 같은 포지션 보충 선수를 넣는다

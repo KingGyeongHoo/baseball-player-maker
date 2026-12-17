@@ -3,6 +3,7 @@ import {canAssignProSquad,currentProPosition,guaranteedProSquad} from './pro-pos
 import type {GameState,Player} from './types';
 import {teamLevel,teamClub,secondTeamOf,isFarmOnlyClub,POHANG_CLUB} from './team-ids';
 import {pohangRegistrationStatus} from './pohang-whales';
+import {nextStarterReviewDate} from './pro-starter-review';
 
 export function proRegistrationStatus(s:GameState,p:Player){
   if(p.teamId<0)return '구단에 입단한 뒤 등록 심사를 받습니다.';
@@ -12,7 +13,11 @@ export function proRegistrationStatus(s:GameState,p:Player){
   if(level>=2)return '1군에 올라가려면 먼저 2군 등록 심사를 통과해야 합니다. 3군의 2군 경기 출전은 등록 승격과 구분합니다.';
   const promised=guaranteedProSquad(p,s.date);
   if(promised==='first')return level===0?'FA 주전·보직 보장 계약으로 1군 등록을 유지합니다. 부상·휴식 시에는 경기에 쉬면서 1군에 남습니다.':'FA 1군 보장 계약이 남아 있어 다음 진행에서 잘못된 등록을 복구합니다.';
-  const review=s.proWorld?.clubs[club]?.nextReview,when=review&&review>s.date?review:s.date;
+  const review=s.proWorld?.clubs[club]?.nextReview,regularWhen=review&&review>s.date?review:s.date;
+  // 선발투수는 시즌 시작·중간 두 번만 심사한다
+  const clubRow=s.proWorld?.clubs[club],starter=p.position==='SP'&&!!clubRow&&!!s.proWorld;
+  const starterWhen=starter?nextStarterReviewDate(s,clubRow!,s.proWorld!.year):undefined;
+  const when=starter?(starterWhen?`${starterWhen}(선발투수는 시즌 시작·중간 2회 심사)`:'다음 시즌 시작(선발투수는 시즌 시작·중간 2회 심사)'):regularWhen;
   if(level===0)return `같은 현재 포지션의 출전평가로 1·2군을 비교합니다. 다음 등록 심사: ${when}.`;
   if(p.proContract?.status==='developmental')return '정식 선수 전환 후 1군 승격이 가능합니다.';
   if(!available(p,s.date))return '현재 부상·강제 휴식·휴식 훈련으로 출전할 수 없어 승격 심사를 기다립니다.';

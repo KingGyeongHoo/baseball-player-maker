@@ -10,11 +10,9 @@ const calendar=require('../.test-build/lib/sim/pro-calendar.js'),storage=require
 const {ProContractPanel}=require('../.test-build/app/components/pro-career-panels.js');
 const ProgressControls=require('../.test-build/app/components/progress-controls.js').default;
 function confirmReport(state){
- const report=state.careerNotice?.stoveReport;
- assert.ok(report);assert.equal(report.club,e.getPlayer(state).teamId%10);
- assert.ok(report.moves.some(row=>row.direction==='joined'&&row.id.startsWith('pro-rookie-')));
- assert.ok(report.moves.every(row=>row.club===report.club));
- return pc.acknowledgeCareer(state);
+ // 스토브리그 마감 선수 이동 모달은 띄우지 않는다
+ assert.ok(![state.careerNotice,...(state.noticeQueue??[])].some(n=>n?.code?.startsWith('stove-report:')));
+ return state;
 }
 let template;
 

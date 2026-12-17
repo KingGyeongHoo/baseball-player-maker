@@ -50,7 +50,7 @@ test('an individual national top-5 skill earns an offer even far below the draft
   s.draft[0].playerId=p.id;assert.equal(outcome.developmentalOffer(s),null);
 });
 test('result summary exposes exactly drafted entry, developmental entry plus retirement, or retirement only',()=>{
-  const near=render(shown(graduate()));assert.match(near,/신고선수 입단/);assert.match(near,/은퇴/);assert.match(near,/성장과 기회가 제한적/);
+  const near=render(shown(graduate()));assert.match(near,/신고선수 입단/);assert.match(near,/은퇴/);assert.ok(!near.includes('성장과 기회가 제한적'));
   assert.ok(!near.includes('대학 진학')&&!near.includes('입단 테스트'));
   const missed=render(shown(graduate(20)));assert.match(missed,/은퇴/);assert.ok(!missed.includes('신고선수 입단'));
   const s=graduate();s.draft[0].playerId=s.playerId;const picked=render(shown(s));assert.match(picked,/프로 입단/);assert.ok(!picked.includes('은퇴'));

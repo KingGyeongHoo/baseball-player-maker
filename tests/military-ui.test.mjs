@@ -33,8 +33,9 @@ test('신청 기간 선택 이벤트: 나이에 따른 선택지(27세 4월 상�
   assert.ok(M.presentMilitaryWindow(s));
   assert.equal(s.careerEvent.title,'입대 여부 결정');assert.deepEqual(ids(s),['sangmu','active','defer']);
   assert.deepEqual(s.careerEvent.choices.map(c=>c.label),['문경 피닉스(상무) 지원','현역 입대','입영 연기']);
-  for(const text of ['미필','만 22세','상무 지원 마감: 만 27세 4월','입영 연기 마감: 만 29세 10월',`${win.cohort.cohort}기`,`입대일 ${win.cohort.enlist}`,`전역일 ${win.cohort.discharge}`,'상무 점수',`${win.year-1} 시즌을 "1년" 열`])
+  for(const text of ['미필','만 22세','상무 지원 마감: 만 27세 4월','입영 연기 마감: 만 29세 10월',`${win.cohort.cohort}기`,`입대일 ${win.cohort.enlist}`,`전역일 ${win.cohort.discharge}`,'상무 점수'])
     assert.ok(s.careerEvent.description.includes(text),text);
+  assert.ok(!s.careerEvent.description.includes('상무 점수 계산'));
   // 이번 기수 → 날짜 → 내 포지션 예상 모집 인원 → 내 상무 점수와 포지션 내 순위 순서
   const head=s.careerEvent.description.split('\n').slice(0,4);
   assert.equal(head[0],`이번 기수: ${win.cohort.cohort}기`);assert.equal(head[1],`입대일 ${win.cohort.enlist} | 전역일 ${win.cohort.discharge} | 결과 발표 ${win.result}`);
@@ -55,12 +56,12 @@ test('신청 기간 선택 이벤트: 나이에 따른 선택지(27세 4월 상�
   assert.deepEqual(ids(at(29,'april')),['active','defer']);assert.ok(!at(29,'april').careerEvent.military.forced);
   const last=at(29,'october');
   assert.deepEqual(ids(last),['active','defer']);assert.ok(last.careerEvent.military.forced);
-  assert.match(last.careerEvent.choices[1].label,/병역 비리 연루 위험/);assert.match(last.careerEvent.description,/경고: 입영 연기 기한/);
+  assert.match(last.careerEvent.choices[1].label,/병역 비리 연루 위험/);assert.match(last.careerEvent.description,/경고: 연기 시 병역 비리 위험/);
   // 입단 첫 시즌에는 묻지 않는다
   const rookie=windowFixture(22,'april',0);assert.ok(!M.presentMilitaryWindow(rookie.s));assert.equal(rookie.s.careerEvent,null);
   // 선택 화면: 마감 경고는 따로 강조한다
   const html=renderToStaticMarkup(createElement(Dialog,{state:last,event:last.careerEvent,outcome:null,disabled:false,onChoose(){return true;},onDone(){}}));
-  assert.match(html,/military-event-description/);assert.match(html,/role="alert"[^>]*><b>경고: 입영 연기 기한/);assert.match(html,/입영 연기 \(병역 비리 연루 위험\)/);
+  assert.match(html,/military-event-description/);assert.match(html,/role="alert"[^>]*><b>경고: 연기 시 병역 비리 위험/);assert.match(html,/입영 연기 \(병역 비리 연루 위험\)/);
 });
 
 test('선택은 신청에 반영되고, 스토브리그(시즌 종료 뒤)에도 고를 수 있으며 세이브에 남는다', ()=>{
@@ -121,7 +122,7 @@ test('현역 복무 중 훈련 화면: 본인 분야·피지컬 2로 고정, 편
   const fixed=MR.militaryTrainingPolicy(p);
   assert.deepEqual(fixed.tickets,{contact:2,power:2,speed:2,defense:2,velocity:0,control:0,movement:0,physical:2});
   const html=renderToStaticMarkup(createElement(TrainingCenter,{state:s,policy:p.trainingPolicy,setPolicy(){},onSave(){}}));
-  assert.match(html,/현역 복무 중: 본인 분야 훈련과 피지컬 티켓이 2로 고정되고 부상 위험이 높아집니다/);
+  assert.match(html,/현역 복무 중 · \d{4}-\d{2}-\d{2} 전역까지 훈련 배분 고정/);
   assert.match(html,/<button class="primary" disabled="">훈련 설정 저장<\/button>/);
   // 전역하면 저장해 둔 기존 배분을 다시 쓴다
   p.military.status='done';assert.equal(MR.militaryTrainingPolicy(p),undefined);
@@ -170,4 +171,46 @@ test('프로필 카드 병역 줄: 포지션·투타 아래에 미필 / 군필 /
   p.military={status:'done'};
   const html=renderToStaticMarkup(createElement(ProDashboard,{state:s,onTab(){},onTraining(){},records:null}));
   assert.match(html,/overview-position.*?<\/div><div class="overview-military"><span>병역<\/span><b>군필<\/b><\/div>/);
+});
+
+test('문경 피닉스 반기 입대 명단: 입대 선수(기수) | 전역 예정 선수(기수) · 이름·포지션·원소속', ()=>{
+  const farm=require('../.test-build/lib/sim/farm-clubs.js');
+  const {CareerNoticeDialog}=require('../.test-build/app/components/career-continuation.js');
+  const run=(mine)=>{
+    const s=structuredClone(template);s.careerNotice=null;s.noticeQueue=[];s.careerEvent=null;delete s.weekProgress;delete s.matchProgress;
+    const year=s.proWorld.year,win=M.militaryWindow(year,'april'),p=e.getPlayer(s);
+    for(const q of s.players)if(q.military?.status==='pending'&&q.id!==s.playerId)q.professional.rookieYear=Math.min(q.professional.rookieYear,year-1);
+    s.date=win.open;M.reviewMilitaryCalendar(s);s.careerEvent=null;
+    s.date=win.result;M.reviewMilitaryCalendar(s);s.careerNotice=null;s.noticeQueue=[];
+    const club=ids().teamClub(p.teamId);
+    if(mine){const book=s.proWorld.military.cohorts.find(c=>c.cohort===win.cohort.cohort);book.accepted.push({id:p.id,position:p.position});
+      p.military.status='pending';p.military.next={cohort:win.cohort.cohort,kind:'sangmu',enlist:win.cohort.enlist,discharge:win.cohort.discharge};}
+    else p.military={...p.military,status:'serving',kind:'sangmu',cohort:win.cohort.cohort-1,enlist:'2000-01-01',discharge:e.addDays(win.cohort.discharge,-180),club,level:'second'},p.teamId=farm.MUNGYEONG_TEAM;
+    s.date=win.cohort.enlist;M.reviewMilitaryCalendar(s);
+    return {s,win,p,club};
+  };
+  const ids=()=>require('../.test-build/lib/sim/team-ids.js');
+  // 복무 중인 사용자: 새 기수 입대 때 명단을 받는다
+  const {s,win}=run(false),notices=[s.careerNotice,...s.noticeQueue],notice=notices.find(n=>n?.militaryIntake);
+  assert.ok(notice);const intake=notice.militaryIntake;
+  assert.equal(notice.title,`문경 피닉스 ${win.cohort.cohort}기 입대`);assert.equal(intake.cohort,win.cohort.cohort);
+  assert.ok(intake.enlisted.length>0&&intake.enlisted.every(r=>s.players.find(p=>p.id===r.playerId).military.cohort===win.cohort.cohort));
+  assert.ok(intake.discharge&&intake.discharge.players.length>0);
+  const leaving=intake.discharge.players.map(r=>s.players.find(p=>p.id===r.playerId));
+  assert.ok(leaving.every(p=>p.military.discharge===intake.discharge.date&&p.military.cohort===intake.discharge.cohort));
+  assert.ok(intake.enlisted.every(r=>r.club&&r.club!=='—'));
+  s.careerNotice=notice;
+  const html=renderToStaticMarkup(createElement(CareerNoticeDialog,{state:s,onChange(){}}));
+  assert.ok(html.includes(`입대 선수 (${win.cohort.cohort}기)`));assert.ok(html.includes(`전역 예정 선수 (${intake.discharge.cohort}기)`));
+  assert.ok(html.includes('<th scope="col">원소속</th>'));assert.ok(html.includes(intake.enlisted[0].name)&&html.includes(intake.enlisted[0].club));
+  // 이번 기수로 입대하는 사용자: 한 번의 "문경 피닉스 입대" 통보에 명단이 함께 나온다
+  const own=run(true),ownNotices=[own.s.careerNotice,...own.s.noticeQueue].filter(Boolean);
+  assert.equal(own.p.military.status,'serving');
+  const ownNotice=ownNotices.find(n=>n.militaryIntake);assert.equal(ownNotice.title,'문경 피닉스 입대');
+  assert.ok(ownNotice.militaryIntake.enlisted.some(r=>r.playerId===own.p.id));
+  assert.ok(!ownNotices.some(n=>n.code?.startsWith('military-enlist:')));
+  // 문경 피닉스와 무관한 사용자에게는 띄우지 않는다
+  const t=structuredClone(template);t.careerNotice=null;t.noticeQueue=[];const tw=M.militaryWindow(t.proWorld.year,'april');
+  t.date=tw.open;M.reviewMilitaryCalendar(t);t.careerEvent=null;t.date=tw.result;M.reviewMilitaryCalendar(t);t.date=tw.cohort.enlist;M.reviewMilitaryCalendar(t);
+  assert.ok(![t.careerNotice,...t.noticeQueue??[]].some(n=>n?.militaryIntake));
 });

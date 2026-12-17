@@ -191,7 +191,7 @@ test('saving and resuming midway preserves advantage, match cursor, RNG and adva
 });
 test('the same four-round bracket appears on the home and league pages, including waiting seeds',()=>{
  const s=fixture(),before=structuredClone(s);const html=renderToStaticMarkup(createElement(Bracket,{state:s}));
- assert.equal((html.match(/class="postseason-round /g)??[]).length,4);for(const word of ['와일드카드','준플레이오프','플레이오프','한국시리즈','4위 1승 선취','실제 최대 2경기'])assert.ok(html.includes(word));
+ assert.equal((html.match(/class="postseason-round /g)??[]).length,4);for(const word of ['와일드카드','준플레이오프','플레이오프','한국시리즈','4위 1승 선취'])assert.ok(html.includes(word));assert.ok(!html.includes('postseason-note'));
  for(const Component of [Dashboard,League]){const page=renderToStaticMarkup(createElement(Component,{state:s,onRecords(){},onTab(){},onTraining(){},trainingDisabled:false,records:null}));assert.ok(page.includes('포스트시즌 대진표'));}
  assert.deepEqual(s,before);s.proWorld.stage='regular';assert.equal(renderToStaticMarkup(createElement(Bracket,{state:s})), '');
 });

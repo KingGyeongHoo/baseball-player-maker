@@ -172,3 +172,25 @@ test('single-sided changes keep both columns, while regular conversion has its o
  s.careerNotice={id:'conversion',date:s.date,kind:'registered',title:'이전 정식 전환 제목',message:'성장 효율 100%라는 이전 설명'};
  html=renderToStaticMarkup(createElement(CareerNoticeDialog,{state:s,onChange(){}}));assert.ok(html.includes('정식 선수 전환!'));assert.ok(html.includes('정식 전환 요건을 충족하여'));assert.ok(html.includes('정식 선수로 전환되었습니다.'));assert.ok(!html.includes('registration-changes'));assert.ok(!html.includes('성장 효율'));
 });
+
+test('선발투수 1·2군 교체는 시즌 시작·중간 두 번만',()=>{
+ const SR=require('../.test-build/lib/sim/pro-starter-review.js');
+ const s=structuredClone(base),year=s.proWorld.year,club=s.proWorld.clubs[0];s.proWorld.stage='regular';
+ for(const q of s.players){q.fatigue=0;q.forcedRest=false;q.injury=null;delete q.professional?.lastRegistration;q.recentZ=0;}
+ const set=(q,v)=>{for(const k of Object.keys(q.stats))q.stats[k]=v;q.seasonByLevel={first:e.emptyRecord(),second:e.emptyRecord()};q.recentAppearances=[];};
+ const sp=team=>s.players.filter(q=>q.teamId===team&&q.position==='SP'&&!q.twoWay);
+ for(const q of sp(0))set(q,55);
+ const [ace,second]=sp(10);assert.ok(ace&&second);set(ace,95);for(const q of sp(10).slice(1))set(q,52);
+ const halfway=SR.proMidseasonDate(s);assert.ok(halfway&&halfway>`${year}-05-01`);
+ const review=date=>{s.date=date;club.nextReview=date;w.reviewLeagueRegistrations(s);};
+ // 시즌 시작 심사를 이미 마친 뒤(5월): 2군 에이스가 앞서도 올라가지 않는다
+ club.starterReviews={year,done:['opening']};
+ review(`${year}-05-01`);assert.equal(ace.teamId,10);
+ assert.ok(SR.nextStarterReviewDate(s,club,year)>=halfway);
+ // 시즌 중간 심사: 승격
+ review(halfway);assert.equal(ace.teamId,0);assert.deepEqual(club.starterReviews,{year,done:['opening','midseason']});
+ // 두 번 다 쓴 뒤에는 더 잘해도 교체하지 않는다
+ set(second,99);review(e.addDays(halfway,28));assert.equal(second.teamId,10);assert.equal(SR.nextStarterReviewDate(s,club,year),undefined);
+ // 새 시즌 첫 심사(3월 15일 이후)는 다시 열린다
+ assert.equal(SR.starterReviewWindow({...s,date:`${year+1}-03-15`},club,year+1),'opening');
+});

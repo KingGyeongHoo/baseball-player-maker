@@ -55,7 +55,6 @@ const PositionOfferCompetition=({state,player,target}:{state:GameState;player:Pl
   <div className="position-offer-competition">
     <CompetitionCard state={state} mine={player} position={player.position} offer={false}/>
     <CompetitionCard state={state} mine={player} position={target} offer/>
-    <p className="position-offer-note">구단 1·2·3군 전체 기준이며, 출전 등급은 각 포지션 기준 출전평가 점수입니다. 상위 {RIVAL_LIMIT}명과 내 순위를 표시합니다.</p>
   </div>;
 
 export default PositionOfferCompetition;

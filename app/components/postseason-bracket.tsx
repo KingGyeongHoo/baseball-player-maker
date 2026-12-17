@@ -26,8 +26,6 @@ export default function PostseasonBracket({state}:{state:GameState}){
         {result&&result.draws>0&&<p className="postseason-round-status">{result.drawAdvance?'무승부로 정규시즌 4위 우선 진출':`무승부 ${result.draws}경기`}</p>}
       </article>;
     })}</div>
-    {!legacy&&<p className="postseason-note">1위 한국시리즈 · 2위 플레이오프 · 3위 준플레이오프 직행. 와일드카드는 4위의 1승을 포함해 표시하며 실제 최대 2경기, 무승부 시 4위가 진출합니다.</p>}
-    {legacy&&<p className="postseason-note">이미 진행된 기존 시즌의 대진과 기록입니다. 다음 시즌부터 5팀 계단식 포스트시즌이 적용됩니다.</p>}
     {post.champion!==undefined&&<div className="postseason-champion"><span>한국시리즈 우승</span><b>{team(post.champion)}</b></div>}
   </section>;
 }

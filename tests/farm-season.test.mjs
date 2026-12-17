@@ -182,7 +182,7 @@ test('farm postseason entry includes all lower squads, excludes first team and p
   assert.equal(e.lineup(pool(),s.date).field[1].id,second.id);
   second.trainingPolicy.mode='rest';assert.equal(e.lineup(pool(),s.date).field[1].id,third.id);
   third.trainingPolicy.mode='rest';assert.equal(e.lineup(pool(),s.date).field[1].id,dev.id);
-  const html=renderToStaticMarkup(createElement(Bracket,{state:s}));assert.match(html,/2군 포스트시즌/);assert.match(html,/신고선수/);
+  const html=renderToStaticMarkup(createElement(Bracket,{state:s}));assert.match(html,/2군 포스트시즌/);assert.ok(!html.includes('postseason-note'));
 });
 
 test('farm postseason notices use the team name with one squad suffix, including saved notices',()=>{

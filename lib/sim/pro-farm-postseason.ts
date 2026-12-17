@@ -34,9 +34,9 @@ export function upgradeFarmPostseasonDates(s:GameState){
 export const isFarmFinalFormat=(s:GameState)=>s.proWorld?.farmPostseason?.format==='final-v1';
 export function farmRegularFinishNotice(s:GameState){
   const p=getPlayer(s),team=proGameTeam(p),rank=(s.proWorld?.farmPostseason?.seeds.indexOf(team)??-1)+1,name=teamById(s,team)?.name??'소속 2군';
-  if(isFarmFinalFormat(s))return rank?{title:`${name} 2군 챔피언결정전 진출!`,message:'지구 1위로 북부·남부 1위 단판 결승에 출전합니다. 무승부면 다음 날 다시 치릅니다. 포스트시즌 진행중에도 엔트리 변경이 있을 수 있습니다.'}:
+  if(isFarmFinalFormat(s))return rank?{title:`${name} 2군 챔피언결정전 진출!`,message:'지구 1위로 북부·남부 1위 단판 결승에 출전합니다.'}:
     {title:`${name} 정규시즌 종료`,message:'지구 1위를 차지하지 못해 2군 챔피언결정전에 나가지 못했습니다. 다른 구단의 남은 경기가 끝나면 시즌을 결산합니다.'};
-  return rank?{title:`${name} 포스트시즌 진출!`,message:`2군 정규시즌 ${rank}위로 준결승에 출전합니다. 준결승 3전 2선승·결승 5전 3선승입니다. 포스트시즌 진행중에도 엔트리 변경이 있을 수 있습니다.`}:
+  return rank?{title:`${name} 포스트시즌 진출!`,message:`2군 정규시즌 ${rank}위로 준결승에 출전합니다.`}:
     {title:`${name} 정규시즌 종료`,message:'2군 상위 4팀 포스트시즌 진출에 실패했습니다. 다른 구단의 남은 경기가 끝나면 시즌을 결산합니다.'};
 }
 function schedule(s:GameState,series:ProSeries,date:string){

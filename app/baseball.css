@@ -2488,6 +2488,12 @@ tbody tr:last-child td {
 .registration-player-name { font-size:14px; color:var(--navy); }
 .registration-player-position { font-size:11px; color:#8490a2; }
 .registration-column .registration-empty { padding:18px 14px; margin:0; text-align:center; color:#a2acba; }
+.military-intake-column table { width:100%; border-collapse:collapse; font-size:13px; }
+.military-intake-column th,.military-intake-column td { padding:8px 12px; text-align:left; border-bottom:1px solid #eef1f5; white-space:nowrap; }
+.military-intake-column thead th { font-size:11px; font-weight:700; color:#8490a2; }
+.military-intake-column tbody th { color:var(--navy); font-weight:800; }
+.military-intake-column td { color:#586578; }
+.military-intake-column tr.registration-mine { background:#f0f5ff; }
 .regular-conversion { display:flex; flex-direction:column; align-items:center; gap:20px; padding:16px 0 28px; text-align:center; }
 .regular-conversion-mark { display:flex; align-items:center; justify-content:center; width:68px; height:68px; border-radius:50%; background:#e4f4ed; color:#148260; }
 .regular-conversion>p { margin:0; font-size:15px; color:var(--navy); line-height:1.9; }

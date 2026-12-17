@@ -75,7 +75,7 @@ export type ProWorld = {
   stove?:{version:1;year:number;openedAt:string;closesAt:string;nextUpdate:string;round:number;closed:boolean;movedIds:string[];reported?:true};
   allstar?:ProAllstarSeason;
   version:1; contractRulesVersion?:1|2|3|4|5|6|7|8|9; year:number; stage:ProStage; regularEnd:string; seasonClosed:boolean;
-  clubs:{id:number;direction:"contend"|"balanced"|"rebuild";budget:number;deadMoney:Record<string,number>;nextReview?:string;closerId?:string}[];
+  clubs:{id:number;direction:"contend"|"balanced"|"rebuild";budget:number;deadMoney:Record<string,number>;nextReview?:string;closerId?:string;starterReviews?:{year:number;done:("opening"|"midseason")[]}}[];
   seasons:ProSeasonArchive[]; archive:Player[]; retiredRecords?:Record<string,RecordLine>; news:{id:string;date:string;text:string}[];
   postseason?:ProPostseason;
   farmPostseason?:ProFarmPostseason;

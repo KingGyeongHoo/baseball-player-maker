@@ -139,6 +139,8 @@ export function normalizeFirstTeamRoster(s:GameState,club:number){
   const sp=Math.max(5,Math.min(6,count('SP')));
   for(const pos of ['C','SS','CF','2B','1B','3B','LF','RF',...Array(sp).fill('SP'),...Array(desired-sp).fill('RP')] as Position[]){const p=ordered.find(p=>!chosen.has(p.id)&&firstTeamSlotPosition(p.position)===pos);if(p)chosen.add(p.id);}
   // Preserve the additional September/camp registrations after required slots.
+  // 남는 자리를 2군 선발투수로 먼저 채우지 않는다. 선발은 시즌 시작·중간 등록 심사로만 올린다(pro-starter-review)
+  for(const p of ordered)if(chosen.size<capacity&&!chosen.has(p.id)&&(p.teamId===club||p.position!=='SP'))chosen.add(p.id);
   for(const p of ordered)if(chosen.size<capacity&&!chosen.has(p.id))chosen.add(p.id);
   for(const p of ordered.filter(p=>p.teamId===club&&!chosen.has(p.id)))setProSquad(s,p,'second',true);
   for(const p of ordered.filter(p=>chosen.has(p.id)&&p.teamId!==club)){

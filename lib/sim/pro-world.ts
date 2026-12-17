@@ -1,3 +1,4 @@
+import {markStarterReview,proMidseasonDate,starterReviewWindow} from "./pro-starter-review";
 import {repairConversionRegistrations} from "./pro-conversion";
 import {upgradeRawSeasonWar} from './pro-war-upgrade';
 import {MIN_PRO_SALARY} from './pro-contract-rules';
@@ -103,10 +104,11 @@ export function recordProfessionalDay(s:GameState) {
 }
 export function reviewProMilestones(s:GameState){
   const w=s.proWorld;if(!w)return;
-  const halfway=s.calendar.events.filter(g=>g.competitionId==="pro-first")[360]?.date;
+  const halfway=proMidseasonDate(s);
   if(w.stage==="regular"&&halfway&&s.date>=halfway&&w.midseasonShown!==w.year){w.midseasonShown=w.year;proNotice(s,`midseason:${w.year}`,"시즌 중간 점검","전반기 기록·컨디션과 포지션 경쟁을 확인하세요. 커리어 화면에서 현 역할의 기회, 보직 평가, 몸 관리 또는 이적 검토를 요청할 수 있습니다. 중간 점검 이후에는 트레이드 시장이 닫힙니다.");}
 }
 const retentionScore=(p:Player,year:number)=>selectionScore(p)+firstTeamDemotionMargin(p,year);
+
 function designateCloser(s:GameState,club:NonNullable<GameState['proWorld']>['clubs'][number]){
   const relievers=s.players.filter(p=>p.teamId===club.id&&['중간계투','마무리'].includes(pitchingRole(p)));
   club.closerId=relievers.sort((a,b)=>Number(guaranteedProStarter(b,'CP',s.date))-Number(guaranteedProStarter(a,'CP',s.date))||compareClosers(a,b))[0]?.id;
@@ -144,6 +146,7 @@ export function reviewLeagueRegistrations(s:GameState) {
   for(const club of w.clubs){
     const regular=s.date>=(club.nextReview??`${w.year}-03-15`);if(regular)club.nextReview=addDays(s.date,14);
     if(regular)reviewNpcPitchingRoles(s,club.id);
+    const starterWindow=regular?starterReviewWindow(s,club,w.year):undefined;
     for(const pos of positions){
       const fits=(p:Player)=>currentProPosition(p,pos)||pos==='RP'&&currentProPosition(p,'CP');
       // Fill every earned place at this position in the same review, rather
@@ -164,6 +167,7 @@ export function reviewLeagueRegistrations(s:GameState) {
         const shortHanded=pos!=='SP'&&pos!=='RP'&&first.some(p=>p.forcedRest)&&lineup(s.players.filter(p=>p.teamId===club.id),s.date).field.length<9;
         const injured=adjustable.find(p=>!!p.injury&&p.injury.unavailableUntil>=addDays(s.date,14))??(shortHanded?adjustable.find(p=>p.forcedRest):undefined);
         if(!regular&&!injured)break;
+        if(pos==='SP'&&!injured&&!starterWindow)break;
         const down=injured??adjustable.find(p=>!p.forcedRest&&s.date>=addDays(p.professional?.lastRegistration??"1900-01-01",14));if(!down)break;
         const up=s.players.filter(p=>p.teamId===secondTeamOf(club.id)&&fits(p)&&p.proContract?.status!=="developmental"&&available(p,s.date)&&(!p.professional?.lastRegistration||s.date>=addDays(p.professional.lastRegistration,14)))
           .sort((a,b)=>score(b)-score(a)||a.id.localeCompare(b.id))[0];if(!up)break;
@@ -171,6 +175,7 @@ export function reviewLeagueRegistrations(s:GameState) {
         exchange(s,up,down,injured?(injured.injury?"부상으로 인한 등록 변경":"컨디션 회복을 위해 2군에서 재정비합니다."):"1군·2군 등록 변경");
       }
     }
+    if(starterWindow)markStarterReview(club,w.year,starterWindow);
     if(regular||!club.closerId||!s.players.some(p=>p.id===club.closerId&&p.teamId===club.id))designateCloser(s,club);
   }
   balanceSquadDepth(s);

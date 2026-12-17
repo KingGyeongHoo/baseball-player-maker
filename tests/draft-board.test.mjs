@@ -19,7 +19,7 @@ test('draft results group actual positions as infield, outfield, catcher and pit
 
 test('forecast displays this season senior top ten instead of the OVR top ten',()=>{
   const html=renderToStaticMarkup(createElement(DraftForecast,{state}));
-  assert.match(html,/2027년 예상 드래프트 TOP10/);assert.match(html,/평판 80%/);assert.ok(!html.includes('OVR TOP10'));
+  assert.match(html,/2027년 예상 드래프트 TOP10/);assert.ok(!html.includes('평판 80%'));assert.ok(!html.includes('OVR TOP10'));
   for(const pick of e.draftForecast(state)){assert.ok(html.includes(pick.playerName));assert.ok(html.includes(pick.club));}
 });
 
