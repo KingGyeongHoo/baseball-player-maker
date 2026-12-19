@@ -34,7 +34,9 @@ export function fillSecondTeamVacancies(s:GameState,clubs=farmRosterClubs(s)){
     for(const pos of positions){
       if(second().some(p=>currentProPosition(p,pos)))continue;
       const first=members.filter(p=>p.teamId===club&&currentProPosition(p,pos));
-      const candidates=first.length>=3?first:members.filter(p=>isReserveTeam(p.teamId)&&currentProPosition(p,pos));
+      // 잔류군에서 부상 재활 중인 선수는 건강한 선수가 없을 때만 올린다
+      const reserves=members.filter(p=>isReserveTeam(p.teamId)&&currentProPosition(p,pos)),healthyReserves=reserves.filter(p=>available(p,s.date));
+      const candidates=first.length>=3?first:healthyReserves.length?healthyReserves:reserves;
       const score=cachedScore((p:Player)=>selectionScore(p,roleFor(pos),pos));
       candidates.sort((a,b)=>(first.length>=3?score(a)-score(b):score(b)-score(a))||a.id.localeCompare(b.id));
       const move=candidates[0];if(!move)continue;

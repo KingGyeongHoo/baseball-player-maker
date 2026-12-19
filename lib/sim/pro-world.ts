@@ -5,7 +5,7 @@ import {MIN_PRO_SALARY} from './pro-contract-rules';
 import {seedNpcFaHistory} from './npc-fa-history';
 import {canAssignProSquad,currentProPosition,guaranteedProStarter} from "./pro-positions";
 import {registrationChangeNotice,summarizeRegistrationNotices} from '../pro-registration-notice';
-import {ensurePlayableFarmRosters} from "./pro-farm";
+import {ensurePlayableFarmRosters,farmMinimum} from "./pro-farm";
 import {farmAssignmentPosition,farmGameRoster,farmSelectionTier} from "./pro-farm-roster";
 import {canPromoteToFirst} from "./pro-squads";
 import {firstTeamDemotionMargin,hydrateAssessments,recordAssessmentDay} from "./pro-assessment";
@@ -16,7 +16,7 @@ import {initializeProTwoWay} from "./pro-two-way";
 import {enforceProStarterStamina,reviewNpcPitchingRoles} from './pro-role-evaluation';
 import {proPitchingFatigueRules} from './pro-pitching-fatigue';
 import {initializeAgingProfile} from "./pro-growth";
-import type {GameState,Player,Position} from "./types";
+import type {GameState,Player,Position,ProSquad} from "./types";
 import type {SalaryContract} from "./pro-types";
 import {discardRetiredPlayers} from "./retired-records";
 import {POHANG_CLUB,hasFirstTeam,inClub,isFirstTeam,isLowerTeam,isReserveTeam,regularClubCount,secondTeamOf,teamClub,thirdTeamOf} from "./team-ids";
@@ -125,14 +125,79 @@ export function prepareOpeningRegistrations(s:GameState){
   }
   return changes.length>0;
 }
-function exchange(s:GameState,up:Player,down:Player,reason:string) {
+// 부상으로 빠지는 선수는 2군이 아니라 잔류군(3군)에서 재활한다
+const rehabTarget=(s:GameState,p:Player)=>!!p.injury&&s.date<p.injury.unavailableUntil&&p.proContract?.status!=="developmental"&&canAssignProSquad(p,"third",s.date);
+function exchange(s:GameState,up:Player,down:Player,reason:string,rehab=false) {
   if(!canAssignProSquad(down,proSquad(up.teamId)!,s.date))return;
-  const club=down.teamId,old=up.teamId;markHonorInjuryLeave(s,down,old);up.teamId=club;down.teamId=old;
+  const club=down.teamId,old=up.teamId,from=proSquad(down.teamId)!,downTeam=rehab&&rehabTarget(s,down)?thirdTeamOf(club):old;
+  markHonorInjuryLeave(s,down,downTeam);up.teamId=club;down.teamId=downTeam;
   for(const p of [up,down])if(p.professional)p.professional.lastRegistration=s.date;
-  proNews(s,`${clubName(s,club)} · ${up.name} 1군 / ${down.name} 2군`,`${s.date}:registration:${up.id}:${down.id}`);
-  if(up.id===s.playerId||down.id===s.playerId){const p=getPlayer(s),info=s.postSchool!.pro!;info.level=!isLowerTeam(p.teamId)?"first":"second";
-    info.transactions.push({date:s.date,from:!isLowerTeam(p.teamId)?"second":"first",to:info.level,reason,exchangedPlayerId:p.id===up.id?down.id:up.id});
-    proNotice(s,`registration:${s.date}:${p.id}`,!isLowerTeam(p.teamId)?"1군 승격 통보":"2군 조정 통보",registrationChangeNotice([up],[down]),!isLowerTeam(p.teamId)?"promoted":"demoted");
+  if(downTeam!==old)down.professional!.injuryRehab={from,date:s.date};
+  proNews(s,`${clubName(s,club)} · ${up.name} 1군 / ${down.name} ${downTeam===old?"2군":"잔류군(부상 재활)"}`,`${s.date}:registration:${up.id}:${down.id}`);
+  if(up.id===s.playerId||down.id===s.playerId){const p=getPlayer(s),info=s.postSchool!.pro!,mineUp=p.id===up.id;info.level=proSquad(p.teamId)!;
+    info.transactions.push({date:s.date,from:mineUp?"second":"first",to:info.level,reason,exchangedPlayerId:mineUp?down.id:up.id});
+    proNotice(s,`registration:${s.date}:${p.id}`,mineUp?"1군 승격 통보":downTeam===old?"2군 조정 통보":"잔류군 재활 통보",registrationChangeNotice([up],[down]),mineUp?"promoted":"demoted");
+  }
+}
+// 내 선수가 움직였을 때만 등록 기록·통보를 남긴다. reserve 코드는 2군 경계 기준으로 통보 명단을 정리한다
+function rehabNotice(s:GameState,from:ProSquad,reason:string,calledUp:Player[],removed:Player[],exchanged?:Player){
+  const p=getPlayer(s),info=s.postSchool?.pro;if(!info||![...calledUp,...removed].some(q=>q.id===p.id))return;
+  const to=proSquad(p.teamId)!,up=calledUp.some(q=>q.id===p.id);info.level=to;
+  info.transactions.push({date:s.date,from,to,reason,exchangedPlayerId:exchanged?.id??""});
+  const title=up?(to==="first"?"1군 승격 통보":"2군 승격 통보"):to==="third"?"잔류군 재활 통보":"2군 조정 통보";
+  proNotice(s,`${to==="first"||from==="first"?"registration":"reserve"}:${s.date}:${p.id}:rehab`,title,registrationChangeNotice(calledUp,removed),up?"promoted":"demoted");
+}
+// 2군 선수도 2주 이상 빠지는 부상이면 잔류군에서 재활하고, 2군 자리는 건강한 잔류군 선수에게 넘긴다
+function sendInjuredFarmPlayersToRehab(s:GameState,club:number){
+  const covered=(p:Player)=>{
+    // 2군에 그 포지션을 맡을 다른 선수도, 올라올 건강한 잔류군 선수도 없으면 공백 보충이 다시 올려 보내므로 그대로 둔다
+    const others=s.players.filter(q=>q.id!==p.id&&inClub(q.teamId,club)&&q.professional?.employment==="active"&&(q.teamId===secondTeamOf(club)||isReserveTeam(q.teamId)&&available(q,s.date)));
+    return (Object.keys(farmMinimum) as Position[]).every(pos=>!farmMinimum[pos]||!currentProPosition(p,pos)||others.some(q=>currentProPosition(q,pos)));
+  };
+  for(const p of s.players.filter(p=>p.teamId===secondTeamOf(club)&&p.professional?.employment==="active"&&p.injury&&p.injury.unavailableUntil>=addDays(s.date,14)&&rehabTarget(s,p)&&covered(p))){
+    markHonorInjuryLeave(s,p,thirdTeamOf(club));p.teamId=thirdTeamOf(club);p.professional!.lastRegistration=s.date;p.professional!.injuryRehab={from:"second",date:s.date};
+    proNews(s,`${clubName(s,club)} · ${p.name} 잔류군(부상 재활)`,`${s.date}:rehab:${p.id}`);
+    rehabNotice(s,"second","부상 재활을 위해 잔류군으로 이동했습니다.",[],[p]);
+  }
+}
+// 2군 정원(30명)이 차 있으면 같은 포지션(없으면 여유 있는 포지션)의 가장 약한 건강한 선수를 잔류군으로 내린다
+function makeSecondTeamRoom(s:GameState,club:number,position:Position,keep:Player){
+  const second=s.players.filter(p=>p.teamId===secondTeamOf(club));if(second.length<30)return true;
+  const movable=second.filter(p=>p.id!==keep.id&&canAssignProSquad(p,"third",s.date)&&s.date>=addDays(p.professional?.lastRegistration??"1900-01-01",14)).sort((a,b)=>selectionScore(a)-selectionScore(b)||a.id.localeCompare(b.id));
+  const down=movable.find(p=>p.position===position)??movable.find(p=>second.filter(q=>q.position===p.position).length>(p.position==="SP"?5:p.position==="RP"?4:1));
+  if(!down)return false;
+  setProSquad(s,down,down.proContract?.status==="developmental"?"developmental":"third",true);
+  rehabNotice(s,"second","부상 복귀 선수에게 2군 자리를 내줬습니다.",[keep],[down]);
+  return true;
+}
+// 재활을 마친 선수는 정기 심사를 기다리지 않고 그날 바로 복귀한다.
+// 같은 포지션 1군 최약체보다 낫거나 1군에 빈자리가 있으면 1군, 아니면 2군.
+// 선발투수는 연 2회 심사 원칙을 지키되, 1군 로테이션에서 다쳐 내려간 경우에만 1군으로 바로 돌아갈 수 있다.
+function returnRehabPlayers(s:GameState,club:number){
+  const w=s.proWorld!;
+  for(const p of s.players.filter(p=>p.professional?.injuryRehab&&inClub(p.teamId,club))){
+    const pro=p.professional!,rehab=pro.injuryRehab!;
+    if(!isReserveTeam(p.teamId)||Number(rehab.date.slice(0,4))!==w.year||pro.employment!=="active"||p.proContract?.status==="developmental"){delete pro.injuryRehab;continue;}
+    if(!available(p,s.date))continue;
+    const pos=p.position,fits=(q:Player)=>currentProPosition(q,pos)||pos==='RP'&&currentProPosition(q,'CP');
+    const score=cachedScore((q:Player)=>selectionScore(q,roleFor(pos),pos));
+    const registered=s.players.filter(q=>q.teamId===club),vacancy=registered.length<firstTeamRosterCapacity(s,club);
+    // 복귀 선수가 더 나으면 최근에 올라온 대체 선수라도 바로 자리를 내준다(재등록 제한은 내려간 선수 쪽에만 적용)
+    const weakest=registered.filter(q=>fits(q)&&canAssignProSquad(q,"second",s.date))
+      .sort((a,b)=>score(a)-score(b)||a.id.localeCompare(b.id))[0];
+    const firstReady=canAssignProSquad(p,"first",s.date)&&(pos!=='SP'||rehab.from==="first")&&(vacancy||!!weakest&&score(p)>score(weakest));
+    if(firstReady&&(vacancy||makeSecondTeamRoom(s,club,pos,weakest!))){
+      markHonorInjuryLeave(s,p,club);p.teamId=club;pro.lastRegistration=s.date;delete pro.injuryRehab;
+      if(!vacancy){weakest!.teamId=secondTeamOf(club);weakest!.professional!.lastRegistration=s.date;}
+      proNews(s,`${clubName(s,club)} · ${p.name} 부상 복귀 1군${vacancy?"":` / ${weakest!.name} 2군`}`,`${s.date}:rehab-return:${p.id}`);
+      if(p.id===s.playerId)rehabNotice(s,"third","부상에서 회복해 바로 1군에 복귀했습니다.",[p],vacancy?[]:[weakest!],vacancy?undefined:weakest);
+      else if(!vacancy)rehabNotice(s,"first","부상에서 돌아온 선수에게 1군 자리를 내줬습니다.",[p],[weakest!],p);
+      continue;
+    }
+    if(!canAssignProSquad(p,"second",s.date)||!makeSecondTeamRoom(s,club,pos,p))continue;
+    p.teamId=secondTeamOf(club);pro.lastRegistration=s.date;delete pro.injuryRehab;
+    proNews(s,`${clubName(s,club)} · ${p.name} 부상 복귀 2군`,`${s.date}:rehab-return:${p.id}`);
+    rehabNotice(s,"third","부상에서 회복해 2군에 복귀했습니다.",[p],[]);
   }
 }
 export function reviewLeagueRegistrations(s:GameState) {
@@ -144,6 +209,7 @@ export function reviewLeagueRegistrations(s:GameState) {
   const previous=s.careerNotice?.id;
   const positions:Position[]=["C","1B","2B","3B","SS","LF","CF","RF","DH","SP","RP"];
   for(const club of w.clubs){
+    returnRehabPlayers(s,club.id);sendInjuredFarmPlayersToRehab(s,club.id);
     const regular=s.date>=(club.nextReview??`${w.year}-03-15`);if(regular)club.nextReview=addDays(s.date,14);
     if(regular)reviewNpcPitchingRoles(s,club.id);
     const starterWindow=regular?starterReviewWindow(s,club,w.year):undefined;
@@ -172,7 +238,7 @@ export function reviewLeagueRegistrations(s:GameState) {
         const up=s.players.filter(p=>p.teamId===secondTeamOf(club.id)&&fits(p)&&p.proContract?.status!=="developmental"&&available(p,s.date)&&(!p.professional?.lastRegistration||s.date>=addDays(p.professional.lastRegistration,14)))
           .sort((a,b)=>score(b)-score(a)||a.id.localeCompare(b.id))[0];if(!up)break;
         if(!injured&&score(up)<=score(down))break;
-        exchange(s,up,down,injured?(injured.injury?"부상으로 인한 등록 변경":"컨디션 회복을 위해 2군에서 재정비합니다."):"1군·2군 등록 변경");
+        exchange(s,up,down,injured?(injured.injury?"부상 재활을 위해 잔류군으로 이동했습니다.":"컨디션 회복을 위해 2군에서 재정비합니다."):"1군·2군 등록 변경",!!injured?.injury);
       }
     }
     if(starterWindow)markStarterReview(club,w.year,starterWindow);

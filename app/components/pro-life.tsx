@@ -43,7 +43,7 @@ import {needsAllstarScheduleUpgrade} from "../../lib/sim/pro-allstar-calendar";
 import {needsProSquadUpgrade,squadLabel} from "../../lib/sim/pro-squads";
 import { isLowerTeam } from "../../lib/sim/team-ids";
 import { DraftRoundTable } from "./draft-board";
-import {nationalOffseasonActionLabel} from '../../lib/sim/national-tournament';
+import {nationalOffseasonActionLabel,pendingNationalOffseason} from '../../lib/sim/national-tournament';
 import {needsNationalInvitationUpgrade} from '../../lib/sim/national-teams';
 import {cloneGameState} from "../../lib/sim/state-clone";
 import {teamById} from "../../lib/sim/club-names";
@@ -134,11 +134,22 @@ export default function ProLife({state,onChange,onReset}:{state:GameState;onChan
       worker.current.postMessage({requestId:id,state:workerStateInput(worker.current,state),policy,stance,span:getPlayer(state).professional?.employment==="freeAgent"?"month":undefined});
     }catch(e){fail(e instanceof Error?e.message:"주간 계산에 실패했습니다.");}
   },[state,policy,stance,outcome,onChange,stop]);
+  // 11월 국제대회(프리미어12·APBC)는 시즌 결산 뒤 열리므로 주간 계산 대신 대한민국 경기 한 경기씩 진행한다
+  const advanceNational=useCallback(()=>{
+    if(locked.current||autoWaitingForDecision(state,!!outcome))return;
+    if(state.proWorld?.pendingRetirement||!nationalOffseasonActionLabel(state)){stop();return;}
+    try{const next=actOnProCareer(state,{type:'national'});onChange(next);if(!pendingNationalOffseason(next))stop();}
+    catch(error){stop();setError(error instanceof Error?error.message:'국가대표 대회를 진행하지 못했습니다.');}
+  },[state,outcome,onChange,stop]);
   useEffect(()=>{
     if(autoWaitingForDecision(state,!!outcome)){autoProgress.cancelScheduled();if(locked.current||busy)cancelPendingSimulation({worker,request,locked,timer});if(busy){const settle=setTimeout(()=>setBusy(false),0);return ()=>clearTimeout(settle);}return;}
-    if(!auto||busy||ended)return;
+    if(!auto||busy)return;
+    if(ended){
+      if(!nationalAction){stop();return;}
+      autoProgress.schedule(advanceNational);return ()=>autoProgress.cancelScheduled();
+    }
     autoProgress.schedule(advance);return ()=>autoProgress.cancelScheduled();
-  },[auto,busy,ended,state,outcome,advance,autoProgress]);
+  },[auto,busy,ended,state,outcome,advance,advanceNational,nationalAction,autoProgress,stop]);
   const openRecords=useCallback((id=state.playerId)=>{setRecordId(id);setTab("records");},[state.playerId]);
   const openTraining=()=>setTab("training");
   const saveTraining=()=>{if(editing||!validPolicy(policy))return;const next=cloneGameState(state),saved=structuredClone(policy);getPlayer(next).trainingPolicy=saved;getPlayer(next).stance={...stance};setPolicy(structuredClone(saved));onChange(next);setTrainingMessage("훈련 설정을 저장했습니다.");};
@@ -173,7 +184,7 @@ export default function ProLife({state,onChange,onReset}:{state:GameState;onChan
     {<ProgressControls state={state} policy={policy} busy={busy} auto={auto} autoStartWeek={autoStartWeek} pendingOutcome={!!outcome} onContinue={()=>setTab(state.proWorld?.stage==="retired"?"home":"career")} onStove={state.proWorld?.seasonClosed&&!state.proWorld.stove&&!nationalAction?()=>onAction({type:pendingSeasonAwards(state)?"awards":"market"}):undefined} nationalAction={nationalAction?{...nationalAction,onClick:()=>onAction({type:'national'})}:undefined} onNextCamp={canEnterNextProCamp(state)?()=>onAction({type:"nextSeason"}):undefined} onAdvance={advance} onToggleAuto={()=>{if(auto)stop();else{setAutoStartWeek(state.week);autoProgress.start();setAuto(true);}}}/>}
     {!medicalReport&&state.careerNotice&&!(tab==="career"&&state.careerMode==="college"&&ended)&&<CareerNoticeDialog state={state} onChange={onChange}/>}
     {medicalReport&&<MedicalReport key={medicalReport.id} injury={medicalReport} returnDate={p.injury?.unavailableUntil} onClose={()=>onChange(acknowledgeMedicalReport(state,medicalReport.id))}/>}
-    {!medicalReport&&(state.careerEvent||outcome)&&<CareerEventDialog state={state} event={state.careerEvent??null} outcome={outcome} disabled={busy} onRecover={()=>{autoProgress.cancelScheduled();cancelPendingSimulation({worker,request,locked,timer});setBusy(false);}} onDone={finishEventOutcome} onChoose={id=>{if(locked.current||!state.careerEvent)return false;const next=answerCareerEvent(state,id);if(resultOnlyEvent(state.careerEvent.definitionId)){delete next.pendingEventOutcome;onChange(next);setOutcome(null);return true;}next.pendingEventOutcome=next.careerEventHistory!.at(-1)!;if(next.phase!=='ended'&&acceptedNationalInvitation(state,next)){setAutoStartWeek(next.week);autoProgress.start();setAuto(true);}onChange(next);setOutcome(next.pendingEventOutcome);return true;}}/>}
+    {!medicalReport&&(state.careerEvent||outcome)&&<CareerEventDialog state={state} event={state.careerEvent??null} outcome={outcome} disabled={busy} onRecover={()=>{autoProgress.cancelScheduled();cancelPendingSimulation({worker,request,locked,timer});setBusy(false);}} onDone={finishEventOutcome} onChoose={id=>{if(locked.current||!state.careerEvent)return false;const next=answerCareerEvent(state,id);if(resultOnlyEvent(state.careerEvent.definitionId)){delete next.pendingEventOutcome;onChange(next);setOutcome(null);return true;}next.pendingEventOutcome=next.careerEventHistory!.at(-1)!;if(acceptedNationalInvitation(state,next)){setAutoStartWeek(next.week);autoProgress.start();setAuto(true);}onChange(next);setOutcome(next.pendingEventOutcome);return true;}}/>}
 
     {draftPick&&<Dialog title={`${draftPick.playerName} 지명 평가`} onClose={()=>setDraftPick(null)}><p>{draftPick.club} · 전체 {draftPick.overall}순위</p><p>{draftPick.teamName} · {draftRoleLabel(draftPick.role)}</p><p>평판 {scoreText(draftPick.reputation)} · 재능 {draftPick.talent}/10 · 적합도 {scoreText(draftPick.fit)} · 평가 {scoreText(draftPick.score)}</p><ScoutingReportContent state={state} pick={draftPick}/></Dialog>}
     {reset&&<CareerRegenerationDialog busy={busy} onClose={()=>setReset(false)} onChoose={save=>void resetCurrentCareer(save)}/>}

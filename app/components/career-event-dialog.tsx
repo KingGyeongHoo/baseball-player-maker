@@ -23,7 +23,8 @@ function Scene({ scene }: { scene: EventScene }) {
     <span>{scene.bases.map((name, index) => `${index + 1}루 ${name ?? "없음"}`).join(" · ")}</span></section>;
 }
 function MatchChanges({ effect, batting }: { effect: MatchEffect; batting: boolean }) {
-  const names: Record<keyof MatchEffect, string> = { hit: "안타", hr: "홈런", bb: "볼넷", k: "삼진" };
+  // 투수 쪽 결과는 상대 타자 기준이므로 피안타·피홈런·볼넷 허용·탈삼진으로 표기한다
+  const names: Record<keyof MatchEffect, string> = batting ? { hit: "안타", hr: "홈런", bb: "볼넷", k: "삼진" } : { hit: "피안타", hr: "피홈런", bb: "볼넷 허용", k: "탈삼진" };
   if(!Object.keys(effect).length)return null;
   return <div className="event-match-effect"><b>{batting ? "이번 타석" : "이번 상대 타자"}에 적용</b><div className="event-changes">{(Object.entries(effect) as [keyof MatchEffect, number][]).map(([key, amount]) => <span key={key}>{names[key]} <b>{changeText(amount * 100)}</b></span>)}</div></div>;
 }
@@ -70,7 +71,7 @@ export default function CareerEventDialog({ event, outcome, disabled, onChoose, 
         {outcome.twoWay && <div className="info-box">투타 겸업 시작 · {positions[outcome.twoWay.pitchingPosition]} / {positions[outcome.twoWay.battingPosition]}</div>}
         {outcome.transfer && <div className="info-box">{outcome.transfer.from} → {outcome.transfer.to}<br />{outcome.transfer.status === "scheduled" ? `${dateLabel(outcome.transfer.effectiveDate)} 합류 예정 · 현재 학교에서 이번 시즌을 마무리합니다.` : "합류 완료 · 적응 기간은 실제 훈련에 참여한 첫 2주입니다."}</div>}
         {outcome.positionChange && <p>포지션 변경: {positions[outcome.positionChange.from]} → {positions[outcome.positionChange.to]}</p>}
-        {outcome.match && <MatchChanges effect={outcome.match} batting={outcome.scene?.batting ?? false} />}
+        {outcome.match && <MatchChanges effect={outcome.match} batting={outcome.scene?.batting ?? (outcome.definitionId === "NT-CLUTCH" && ["patient", "power"].includes(outcome.choiceId ?? ""))} />}
         <div className="modal-actions"><button className="primary" onClick={onDone}>확인</button></div>
       </> : <>{resultModal?resultView:event?.military?<MilitaryDescription text={state?liveMilitaryDescription(state,event):event.description}/>:<p>{event?.description}</p>}{event?.proEvent?.target&&event.proEvent.channel!=="followup"&&<div className="info-box event-trial-info"><b>평가 대상 · {positions[event.proEvent.target]} · 14일 평가</b></div>}{state&&event?.proEvent?.target&&!fieldlessTargets.has(event.proEvent.target)&&<PositionOfferCompetition state={state} player={getPlayer(state)} target={event.proEvent.target}/>}{event?.transferOffers?.map(offer => <section className="event-scene" key={offer.teamId}><b>{offer.name} · {offer.kind === "strong" ? "전력 상위권 학교" : "포지션 경쟁이 적은 학교"}</b><span>현재 팀 전력 {scoreText(offer.strength)} · 다음 학년 포지션 경쟁 선수 능력 {scoreText(offer.competition)}</span>{offer.twoWay && <span>투타 겸업을 검토할 수 있는 선수로 관심을 보이고 있습니다.</span>}</section>)}<div className={resultModal?"modal-actions":"career-event-choices"}>{(resultModal?[{id:event?.choices.find(choice=>choice.id==="remember")?.id??event?.choices[0]?.id??"remember",label:"확인"}]:event?.choices)?.map(choice => <button key={choice.id} disabled={disabled} onClick={() => { try { setChoiceError(""); submitChoice(choosing,disabled,()=>onChoose(choice.id)); } catch(error) { setChoiceError(error instanceof Error?error.message:"선택을 처리하지 못했습니다. 다시 선택해 주세요."); } }}><b>{choice.label}</b></button>)}</div></>}
     </div>

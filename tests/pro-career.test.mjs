@@ -84,7 +84,7 @@ test('unqualified prospects remain in the farm team; call-up exchanges roster me
   assert.equal(s.players.filter(p=>p.teamId===0).length,first);assert.equal(s.players.filter(p=>p.teamId===10).length,farm);assert.deepEqual(p.seasonStats,record);
   assert.equal(pc.reviewProRoster(s),false);assert.equal(s.postSchool.pro.transactions.length,1);
   delete s.careerNotice;s.date=s.postSchool.pro.nextReviewDate;p.injury={severity:'severe',startDate:s.date,unavailableUntil:e.addDays(s.date,20),originalPenalty:8,penaltyRemaining:8,penaltyRecoverDays:10};
-  assert.equal(pc.reviewProRoster(s),true);assert.equal(p.teamId,10);assert.equal(s.careerNotice.kind,'demoted');assert.equal(s.postSchool.pro.transactions.length,2);
+  assert.equal(pc.reviewProRoster(s),true);assert.equal(p.teamId,20);assert.equal(s.careerNotice.kind,'demoted');assert.equal(s.postSchool.pro.transactions.length,2);
 });
 
 test('registration notice pauses before games/training and resumes the same seven days without duplicate swaps',()=>{

@@ -126,7 +126,7 @@ test('one review fills all earned places at a position instead of promoting only
 });
 test('a sustained large ability gap or a long injury can still justify a real registration change',()=>{
  for(const injury of [false,true]){const s=fixture(),p=e.getPlayer(s);for(const q of s.players.filter(q=>q.teamId===10&&q.position==='SS')){for(const k of Object.keys(q.stats))q.stats[k]=injury?60:85;q.recentZ=0;q.proContract.status='regular';}
- if(injury)p.injury={startDate:s.date,unavailableUntil:e.addDays(s.date,30),penaltyRemaining:5};w.reviewLeagueRegistrations(s);assert.equal(p.teamId,10);assert.equal(s.careerNotice.kind,'demoted');}
+ if(injury)p.injury={startDate:s.date,unavailableUntil:e.addDays(s.date,30),penaltyRemaining:5};w.reviewLeagueRegistrations(s);assert.equal(p.teamId,injury?20:10);assert.equal(s.careerNotice.kind,'demoted');}
 });
 const assessment=require('../.test-build/lib/sim/pro-assessment.js');
 function history(p,score){p.professional.assessments=[{year:2027,score,grade:'',cumulative:score,cumulativeGrade:'',ability:score,role:p.primaryRole,squad:'first',developmental:false,reserveSeason:false,source:'season-end',date:'2027-10-31'}];}
@@ -144,12 +144,30 @@ test('past cumulative ratings do not hide an additional hurdle when the current 
 });
 test('elite history cannot block long-injury replacement and does not make a farm player automatically displace an incumbent',()=>{
  const s=fixture(),p=e.getPlayer(s);history(p,90);p.injury={startDate:s.date,unavailableUntil:e.addDays(s.date,30),penaltyRemaining:5};
- w.reviewLeagueRegistrations(s);assert.equal(p.teamId,10);
+ w.reviewLeagueRegistrations(s);assert.equal(p.teamId,20);
  const fresh=fixture(),mine=e.getPlayer(fresh);mine.teamId=10;history(mine,90);
  const incumbent=fresh.players.find(q=>q.id!==mine.id&&q.teamId===10&&q.position==='SS');incumbent.teamId=0;for(const k of Object.keys(incumbent.stats))incumbent.stats[k]=75;
  w.reviewLeagueRegistrations(fresh);assert.equal(mine.teamId,10);
 });
 
+
+// 부상으로 빠지면 2군이 아닌 잔류군(3군)에서 재활하고, 회복한 날 경쟁 상황에 따라 1군 또는 2군으로 바로 돌아온다
+for(const [label,rival,expected] of [['beats the weakest first-team rival',60,0],['trails the first-team rival',85,10]])test(`an injured first-team player rehabs in the third team and returns immediately when healthy: ${label}`,()=>{
+ const s=fixture(),p=e.getPlayer(s);p.injury={startDate:s.date,unavailableUntil:e.addDays(s.date,30),penaltyRemaining:5};
+ for(const q of s.players.filter(q=>q.id!==p.id&&q.position==='SS'&&[10,20].includes(q.teamId))){for(const k of Object.keys(q.stats))q.stats[k]=rival;q.recentZ=0;}
+ w.reviewLeagueRegistrations(s);assert.equal(p.teamId,20);assert.deepEqual(p.professional.injuryRehab,{from:'first',date:s.date});
+ assert.equal(s.careerNotice.title,'잔류군 재활 통보');assert.equal(s.postSchool.pro.level,'third');
+ const replacement=s.players.find(q=>q.teamId===0&&q.position==='SS');assert.ok(replacement);
+ delete s.careerNotice;s.noticeQueue=[];s.date=e.addDays(s.date,20);w.reviewLeagueRegistrations(s);assert.equal(p.teamId,20,'still injured');
+ delete s.careerNotice;s.noticeQueue=[];s.date=p.injury.unavailableUntil;p.injury=null;w.reviewLeagueRegistrations(s);
+ assert.equal(p.teamId,expected);assert.equal(p.professional.injuryRehab,undefined);assert.equal(s.careerNotice.kind,'promoted');
+ assert.equal(replacement.teamId,expected===0?10:0);assert.equal(s.postSchool.pro.transactions.at(-1).from,'third');
+});
+test('a second-team player with a long injury moves to the third team while a healthy reserve covers the position',()=>{
+ const s=fixture(),p=e.getPlayer(s);p.teamId=10;s.postSchool.pro.level='second';
+ p.injury={startDate:s.date,unavailableUntil:e.addDays(s.date,20),penaltyRemaining:5};w.reviewLeagueRegistrations(s);
+ assert.equal(p.teamId,20);assert.equal(p.professional.injuryRehab.from,'second');
+});
 
 test('legacy promotion and demotion dialogs show call-up/removal names instead of the stored score explanation',()=>{
  const {createElement}=require('react'),{renderToStaticMarkup}=require('react-dom/server');

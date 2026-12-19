@@ -16,6 +16,8 @@ export type RetiredNumberAchievement={mvp:number;goldGloves:number;titles:number
 export type RetirementHonorProgress={club?:number;cumulative:number|null;clubScore:number;clubWar:number;seasons:number;consecutive:number;longest:number;tradeException:boolean;debutClubSeasons:number;achievement?:RetiredNumberAchievement};
 export type ProfessionalPlayer = {
   farmVacancyPosition?:Position;
+  /** 부상으로 잔류군(3군) 재활 중. 회복하면 원래 있던 군(from) 대신 그날 경쟁 상황에 따라 1군 또는 2군으로 바로 복귀한다 */
+  injuryRehab?:{from:ProSquad;date:string};
   eventSelectionBonus?: number;
   retirementHonorStatus?:{rulesVersion?:2|3|4|5|6;year:number;debutSeasons:number;ceremony:boolean;tour:boolean;retiredNumber:boolean;progress?:RetirementHonorProgress};
   careerHonorBonuses?:{year:number;points:number}[];
