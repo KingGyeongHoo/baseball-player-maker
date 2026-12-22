@@ -399,6 +399,11 @@
 .pro-position-request { display:flex; align-items:center; gap:12px; margin-top:16px; flex-wrap:wrap; }
 .training-center .pro-position-request { margin:12px 16px 0; }
 .training-center .position-request-status { margin:8px 16px 14px; }
+.role-offer-refusal { display:flex; align-items:flex-start; gap:9px; margin:0 16px 14px; padding:11px 12px; border:1px solid #dce3ed; background:#f8fafc; color:#102147; font-size:12px; cursor:pointer; }
+.role-offer-refusal input { width:16px; height:16px; margin:1px 0 0; flex:none; accent-color:#0e2046; cursor:inherit; }
+.role-offer-refusal span { display:grid; gap:3px; }
+.role-offer-refusal small { font-size:10px; line-height:1.5; }
+.role-offer-refusal:has(input:disabled) { cursor:default; opacity:.6; }
 .pro-series-list > div { display:flex; align-items:center; gap:20px; padding:15px 0; border-bottom:1px solid #edf0f5; font-size:12px; color:#102147; }
 .pro-series-list small { color:#7b8ba2; }
 .pro-monthly-summary { padding:14px 20px; background:#edf2f9; color:#566b88; font-size:11px; line-height:1.8; }

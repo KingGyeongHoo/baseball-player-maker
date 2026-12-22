@@ -173,10 +173,37 @@ export function pohangIntakeScore(p:Player){
   if(a>=35)value-=(a-34)*2.5;
   return value;
 }
+/** 무소속 선수 영입 하한(영입 우선순위 점수): 포항 2군 중간 수준, 최소 56 */
+export const pohangStandard=(s:GameState)=>Math.max(56,pohangSecondCut(s));
+const hasPohangRoom=(members:Player[],same:Player[],position:Position)=>members.length<50&&same.length<(pohangCap[position]??3);
+const weakestPohang=(s:GameState,same:Player[],year:number)=>same.filter(q=>!committed(s,q,year)).sort((a,b)=>roleScore(a)-roleScore(b)||a.id.localeCompare(b.id))[0];
+const recovered=(p:Player,year:number)=>!(p.injury&&p.injury.unavailableUntil>`${year}-05-01`);
+/**
+ * 방출된 사용자 선수에게 입단을 제의할 만한가. NPC 무소속 영입처럼 하한을 넘고, 자리가 있거나 같은 포지션 최약체보다 8점 이상 나아야 한다.
+ * NPC는 영입 점수가 높은 순서로 연 6명까지만 뽑히므로, 사용자는 함께 시장에 나온 무소속 선수(10명 이상일 때)의 중앙값도 넘어야 한다.
+ */
+export function pohangWants(s:GameState,p:Player,year:number){
+  const value=pohangIntakeScore(p),market=freeAgentPool(s,year).filter(r=>r.p.id!==p.id);
+  if(releasedByPohang(p,year)||!recovered(p,year)||value<pohangStandard(s)||market.length>=10&&value<market[Math.floor(market.length/2)].value)return false;
+  const members=pohangMembers(s).filter(q=>q.id!==p.id),same=members.filter(q=>q.position===p.position),weakest=weakestPohang(s,same,year);
+  return hasPohangRoom(members,same,p.position)||!!weakest&&roleScore(p)>=roleScore(weakest)+8;
+}
+/**
+ * 사용자 선수 재계약 기준. 입단보다 낮은 포항 2군 하위 25% 선이며, 영입 점수에 그해 성적 보정을 더한 값을 동료의 같은 값과 비교한다.
+ * NPC 정리 기준(34세 이상 62 미만, 30세 이상 50 미만)도 똑같이 적용한다.
+ */
+export function pohangKeeps(s:GameState,p:Player){
+  const score=roleScore(p),a=age(p);if(a>=34&&score<62||a>=30&&score<50)return false;
+  const value=(q:Player)=>pohangIntakeScore(q)+selectionScore(q)-roleScore(q);
+  const values=s.players.filter(q=>q.id!==p.id&&q.teamId===PH2()&&q.professional?.employment==="active").map(value).sort((x,y)=>x-y);
+  return !values.length||value(p)>=values[Math.floor((values.length-1)/4)];
+}
+/** 이번 비시즌에 포항에서 방출됐는가(같은 겨울에 다시 입단 제의를 받지 않는다) */
+const releasedByPohang=(p:Player,year:number)=>!!p.professional?.movements.some(m=>m.from===POHANG_CLUB&&m.kind==="방출"&&m.date>=`${year-1}-10-01`);
 function freeAgentPool(s:GameState,year:number){
-  return s.players.filter(p=>p.id!==s.playerId&&p.teamId<0&&p.professional?.employment==="freeAgent"&&!p.injuryRetirement&&!isServingMilitary(p)&&age(p)<=37
-    &&!(p.injury&&p.injury.unavailableUntil>`${year}-05-01`))
-    .map(p=>({p,value:pohangIntakeScore(p)})).filter(r=>r.value>=56).sort((a,b)=>b.value-a.value||a.p.id.localeCompare(b.p.id));
+  const standard=pohangStandard(s);
+  return s.players.filter(p=>p.id!==s.playerId&&p.teamId<0&&p.professional?.employment==="freeAgent"&&!p.injuryRetirement&&!isServingMilitary(p)&&age(p)<=37&&recovered(p,year))
+    .map(p=>({p,value:pohangIntakeScore(p)})).filter(r=>r.value>=standard).sort((a,b)=>b.value-a.value||a.p.id.localeCompare(b.p.id));
 }
 /**
  * 무소속 선수가 포항 입단 제의를 받아들일 확률. 기량이 좋은 방출 선수일수록 다른 구단을 기다리거나 은퇴를 택해
@@ -191,8 +218,8 @@ function signFreeAgents(s:GameState,year:number,log:PohangYearLog){
     const team=roleScore(p)>=pohangSecondCut(s)?PH2():PH3(),salary=team===PH2()?BASE_SALARY:MIN_PRO_SALARY;
     if(clubCost(s,POHANG_CLUB,year)+salary>budget)break;
     const sign=()=>{joinPohang(s,p,year,team,salary,"계약","포항 웨일즈 · 무소속 선수 영입");signed++;log.joined.freeAgent++;proNews(s,`${p.name} · 포항 웨일즈 입단 · 무소속에서 재도전`,`${year}:pohang-join:${p.id}`);};
-    if(members.length<50&&same.length<(pohangCap[p.position]??3)){sign();continue;}
-    const weakest=same.filter(q=>!committed(s,q,year)).sort((a,b)=>roleScore(a)-roleScore(b)||a.id.localeCompare(b.id))[0];
+    if(hasPohangRoom(members,same,p.position)){sign();continue;}
+    const weakest=weakestPohang(s,same,year);
     if(weakest&&swaps<2&&roleScore(p)>=roleScore(weakest)+8){leavePohang(s,weakest,year,"포항 웨일즈 선수단 정리 · 무소속 선수 영입");sign();swaps++;}
   }
 }
@@ -381,9 +408,11 @@ export function reviewPohangScouting(s:GameState,year:number){
   }
   club.scouting={year,offers:userOffers};
 }
-/** 포항 재계약·입단 제안(1년, 2군 수준 연봉). 38세 이상이나 은퇴 부상 선수에게는 없다 */
+/** 포항 재계약·입단 제안(1년, 2군 수준 연봉). 38세 이상이나 은퇴 부상 선수에게는 없고, 입단은 pohangWants, 재계약은 pohangKeeps 기준을 넘어야 한다 */
 export function pohangOffer(s:GameState,p:Player,year:number,kind:"renewal"|"join"):ContractOffer|null{
-  if(!active(s)||age(p)>=38||p.injuryRetirement)return null;
+  if(!active(s)||age(p)>=38||p.injuryRetirement||kind==="join"&&!pohangWants(s,p,year))return null;
+  // 한 번 제시한 재계약은 같은 겨울 시장이 갱신돼도 거둬들이지 않는다
+  if(kind==="renewal"&&!(s.proWorld!.market?.year===year&&s.proWorld!.market.offers.some(o=>o.pohang==="renewal"))&&!pohangKeeps(s,p))return null;
   const second=roleScore(p)>=pohangSecondCut(s),salary=second&&p.proContract?.status!=="developmental"?BASE_SALARY:MIN_PRO_SALARY;
   if(clubCost(s,POHANG_CLUB,year,[p.id])+salary>ledger(s).budget)return null;
   const start:ProSquad=p.proContract?.status==="developmental"?"developmental":second?"second":"third";

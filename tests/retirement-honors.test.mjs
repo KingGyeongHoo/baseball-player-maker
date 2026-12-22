@@ -299,6 +299,30 @@ test('retired number tiers trade club WAR for achievement points: 80/7, 65/10, 5
  pro.assessments[0].firstWarByClub[club]=80;assert.equal(result().progress.achievement.requiredPoints,7);assert.equal(result().retiredNumber,true);
  s.proWorld.seasons[0].awards.pop();assert.equal(result().retiredNumber,false);
 });
+test('veteran retirement waits until the remaining contract is served',()=>{
+ const life=require('../.test-build/lib/sim/pro-season.js');
+ const {s,p,pro,club}=fixture(25,0),year=s.calendar.seasonYear;
+ p.age=44;pro.firsts={debut:'2028-07-01',debutClub:club};
+ for(const row of pro.assessments){row.honorRegistration.firstDaysByClub={};delete row.seasonRank;row.firstWarByClub={[club]:0};}
+ pro.assessments.pop();s.proWorld.seasonClosed=false;s.proWorld.stage='regular';s.phase='weekStart';
+ Object.assign(p.seasonByLevel.first.batting,{PA:550,AB:500,H:200,HR:40,BB:50,RBI:100});
+ p.seasonStats=structuredClone(p.seasonByLevel.first);
+ pro.contract.endYear=year+1;
+ assert.equal(retirement.retirementDeferredByContract(p,year),true);
+ assert.equal(retirement.retirementDeferredByContract(p,year+1),false);
+ life.closeProfessionalSeason(s);
+ assert.ok(retirement.veteranRetirementReason(p,year));
+ let next=s;
+ while(next.careerNotice)next=pc.acknowledgeCareer(next);
+ next=life.actOnProCareer(next,{type:'awards'});
+ for(let guard=0;next.careerNotice&&guard<20;guard++)next=pc.acknowledgeCareer(next);
+ next=life.actOnProCareer(next,{type:'market'});
+ const me=e.getPlayer(next);
+ assert.equal(next.proWorld.pendingRetirement,undefined);assert.equal(next.proWorld.retired,undefined);
+ assert.notEqual(next.proWorld.stage,'retired');
+ assert.equal(me.professional.employment,'active');assert.equal(me.professional.contract.endYear,year+1);
+ assert.equal(next.proWorld.seasons.find(row=>row.year===year).retirees?.some(row=>row.playerId===me.id)??false,false);
+});
 test('veteran retirement counts consecutive low grades or short registration with age-specific thresholds',()=>{
  const {s,p,pro,club}=fixture(),year=s.calendar.seasonYear;
  const [third,previous,current]=pro.assessments.slice(-3);

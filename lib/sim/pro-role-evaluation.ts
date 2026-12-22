@@ -4,6 +4,7 @@ import {guaranteedProSquad} from './pro-positions';
 import {proGameTeam} from './pro-farm-roster';
 import {proStarterEligible} from './pro-pitching-fatigue';
 import {ensureProEvents,proDayFree} from "./pro-event-ledger";
+import {cloneGameState} from './state-clone';
 import type {GameState,Player,Position} from "./types";
 
 import {assertPositionEligible,canPlayPosition} from './position-eligibility';
@@ -77,6 +78,13 @@ export function reviewNpcPitchingRoles(s:GameState,club:number){
     p.professional!.movements.push({date:s.date,from:club,to:club,kind:'투수 보직 전환',reason});
     proNews(s,`${p.name} · ${reason}`,`npc-pitching-role:${s.calendar.seasonYear}:${p.id}`);
   }
+}
+/** 보직 변경 제안 거부 설정. 켜면 PE09·PE10·PE11·PE29와 투타 겸업 제안(PRO16)이 나오지 않으며, 직접 요청과 진행 중인 평가에는 영향이 없다 */
+export function setRoleOfferRefusal(input:GameState,refuse:boolean):GameState{
+  if(input.weekProgress||input.matchProgress||input.careerEvent||input.careerNotice||input.pendingEventOutcome)throw new Error('현재 진행을 마친 뒤 설정을 바꿔 주세요.');
+  const s=cloneGameState(input),pro=getPlayer(s).professional;if(!pro)throw new Error('프로 선수만 설정할 수 있습니다.');
+  if(refuse)pro.refuseRoleOffers=true;else delete pro.refuseRoleOffers;
+  return s;
 }
 export function positionRequestBlock(s:GameState,p:Player){
   const pro=p.professional;

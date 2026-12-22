@@ -292,3 +292,20 @@ test('stove refresh removes blocked release proposals and stale proposals cannot
  p.professional.employment='active';p.professional.contract=world.contractFor(club,2028,world.BASE_SALARY);p.teamId=club+10;
  assert.ok(market.offerFor(s,p,club,2029,'renewal'));assert.ok(market.offerFor(s,p,club,2029,'fa'));
 });
+
+test('an NPC on a one-year developmental retry never uses FA rights, so the winter renewal does not stop',()=>{
+  // 다른 구단의 관심이 원소속보다 커지도록 구단 정원을 덜어낸 전체 선수단을 쓴다
+  const s=fixture(),year=s.proWorld.year+1;s.date=`${s.proWorld.year}-11-20`;s.phase='ended';s.proWorld.stage='offseason';s.proWorld.seasonClosed=true;for(const c of s.proWorld.clubs)c.budget=1e12;
+  for(let club=0;club<10;club++){const depth=s.players.filter(p=>p.teamId>=0&&p.teamId%10===club&&p.id!==s.playerId).sort((x,y)=>e.roleScore(x)-e.roleScore(y)).slice(0,20).map(p=>p.id);s.players=s.players.filter(p=>!depth.includes(p.id));}
+  // 모든 NPC를 신고 재도전 중인 FA 자격자로 두면, 예전에는 2년 FA 제안이 1년 신고 계약 규칙에 걸려 예외가 났다
+  const mine=s.players.filter(p=>p.id!==s.playerId&&p.professional?.employment==='active'&&p.teamId>=0).slice(0,60);
+  for(const p of mine){const pro=p.professional,club=p.teamId%10;p.age=29;p.proContract={status:'developmental',joinedDate:`${s.proWorld.year}-03-01`};
+    for(const k of Object.keys(p.stats))p.stats[k]=75;
+    pro.faEligible=true;pro.movements=[];pro.nonRenewal={year:s.proWorld.year-1,kind:'post-rookie-evaluation',reason:'검증',club:(club+1)%10};
+    pro.developmentalRetry={year:s.proWorld.year,deadlineYear:s.proWorld.year,club};if(pro.contract)pro.contract.endYear=s.proWorld.year;
+    assert.equal(assess.requiresDevelopmentalOffer(p,year-1),true);}
+  const clubs=new Map(mine.map(p=>[p.id,p.professional.contract?.club]));
+  assert.doesNotThrow(()=>market.renewNPCs(s,year));
+  const kept=mine.filter(p=>p.professional.employment==='active'&&p.professional.contract?.endYear===year);
+  assert.ok(kept.length>0);for(const p of kept){assert.equal(p.professional.contract.source,'renewal');assert.equal(p.professional.contract.club,clubs.get(p.id));assert.equal(p.professional.faEligible,true);}
+});

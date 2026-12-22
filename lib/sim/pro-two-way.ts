@@ -66,7 +66,7 @@ export function reviewProTwoWay(s:GameState) {
       return true;
     }
     if(p.id!==s.playerId){if(start)startTwoWay(p);else focusProRole(p);history(s,p,start?"프로 겸업 시작":"단일 역할 전환","구단이 지속된 기본 능력과 역할을 평가했습니다.");review.qualifiedDays=review.belowDays=0;review.nextProposalDate=addDays(s.date,91);continue;}
-    if(proEventsEnabled(s)&&!proDayFree(s))continue;
+    if(p.professional.refuseRoleOffers||proEventsEnabled(s)&&!proDayFree(s))continue;
     review.nextProposalDate=addDays(s.date,91);
     s.careerEvent={id:`${p.id}:${s.date}:PRO16`,definitionId:"PRO16",kind:"special",rewardVersion:2,date:s.date,title:"감독의 프로 투타 겸업 제안",
       description:"투구와 타격 모두에서 충분한 실력을 꾸준히 보여줬다. 감독이 같은 경기에서 투수와 타자를 함께 맡아보자고 제안했다. 등판일에는 지명타자로 타순에 들어가며 경쟁·컨디션·투수 휴식 조건을 적용한다.",

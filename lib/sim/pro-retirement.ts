@@ -18,6 +18,12 @@ export const recordSeasonRetiree=(s:GameState,p:Player,reason:string)=>{
   retirees.push({playerId:p.id,name:p.name,age:p.age??19,position:p.position,club:p.teamId>=0?teamClub(p.teamId):lastClub??-1,proYears:Math.max(1,lastYear-pro.rookieYear+1),reason});
 };
 
+// 시즌 결산 연도 뒤로 계약이 남아 있으면 노장 은퇴를 미룬다(본인 은퇴 선택·부상 은퇴는 그대로)
+export const retirementDeferredByContract=(p:Player,year:number)=>{
+  const contract=p.professional?.contract;
+  return p.professional?.employment==='active'&&!!contract&&contract.endYear>year;
+};
+
 export function veteranRetirementReason(p:Player,year:number){
   const age=p.age??19,pro=p.professional;
   if(age<36||!pro||pro.employment==='retired')return;

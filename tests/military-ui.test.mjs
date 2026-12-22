@@ -144,7 +144,7 @@ test('연도별 기록표: 현역 복무 시즌은 "군 입대"(경기가 없어
   // 상무 복무자는 "문경 피닉스 (원소속)"으로, 기수·전역일 태그를 붙인다
   const mungyeong=s.players.find(q=>q.id!==p.id&&q.professional);mungyeong.teamId=111;
   mungyeong.military={status:'serving',kind:'sangmu',cohort:62,enlist:'2030-07-01',discharge:'2032-01-07',club:3};
-  assert.equal(MD.militaryTeamName(s,mungyeong,'문경'),'문경 피닉스 (인천 랜더스)');assert.equal(MD.militaryCohortTag(mungyeong),'62기 · 32.01.07 전역');
+  assert.equal(MD.militaryTeamName(s,mungyeong,'문경'),'문경 피닉스 (인천 랜더스)');assert.equal(MD.militaryCohortTag(mungyeong),'62기');
   assert.equal(MD.militaryProfileLabel(s,mungyeong),'복무 중 · 문경 피닉스 · 2032-01-07 전역');
 });
 

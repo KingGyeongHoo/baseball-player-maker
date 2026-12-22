@@ -25,7 +25,7 @@ import type { DraftPick, GameState, Player } from "../../lib/sim/types";
 import { dashboardRecordValues } from "./dashboard-records";
 import DraftRoundBadge from "./draft-round-badge";
 import { proSquad } from "../../lib/sim/pro-squads";
-import { isDevelopmentalTeam, isFarmOnlyClub, isGameTeam, isReserveTeam, teamClub } from "../../lib/sim/team-ids";
+import { MUNGYEONG_CLUB, isDevelopmentalTeam, isFarmOnlyClub, isGameTeam, isReserveTeam, teamClub } from "../../lib/sim/team-ids";
 import {positionRivals} from '../../lib/sim/pro-positions';
 import {proRegistrationStatus} from '../../lib/sim/pro-registration-status';
 import Tooltip from "./tooltip";
@@ -167,7 +167,7 @@ export function RosterTable({
                     <small className="roster-number">#{p.jerseyNumber}</small>
                   )}
                   {hideAffiliation&&pro&&p.proContract?.status==='developmental'&&<small className="roster-badge reserve">육성</small>}
-                  {pro&&militaryCohortTag(p)&&<small className="roster-badge reserve military-cohort" title={`${p.military?.kind==="active"?"현역":"문경 피닉스(상무)"} ${militaryCohortTag(p)} 예정`}>{militaryCohortTag(p)}</small>}
+                  {pro&&militaryCohortTag(p)&&<small className="roster-badge reserve military-cohort" title={`${p.military?.kind==="active"?"현역":"문경 피닉스(상무)"} ${militaryCohortTag(p)} · ${p.military?.discharge} 전역 예정`}>{militaryCohortTag(p)}</small>}
                   {projections?.has(p.id) ? (
                     <DraftRoundBadge
                       round={projections.get(p.id)!.round}
@@ -250,9 +250,9 @@ function PlayerRoster({
     [level, setLevel] = useState<RosterLevel>(
       pro ? (proSquad(mine.teamId) ?? "total") : "total",
     );
+  // 상무 복무 중에는 계약이 원소속 구단에 남아 있어도 문경 피닉스 선수단을 보여 준다. 무소속이면 마지막 구단을 쓴다
   const myClub =
-    state.postSchool?.pro?.club ??
-    (mine.teamId >= 0 ? teamClub(mine.teamId) : undefined);
+    mine.teamId >= 0 ? teamClub(mine.teamId) : state.postSchool?.pro?.club;
   const farmOnlyClub = pro && myClub !== undefined && isFarmOnlyClub(myClub);
   const assignments = useMemo(
     () =>
@@ -262,9 +262,6 @@ function PlayerRoster({
     [state, pro],
   );
   const rows = useMemo(() => {
-    const club =
-      state.postSchool?.pro?.club ??
-      (mine.teamId >= 0 ? teamClub(mine.teamId) : undefined);
     return state.players
       .filter(
         (p) =>
@@ -273,7 +270,7 @@ function PlayerRoster({
           (!pro || rosterLevelMember(p, level)) &&
           (scope === "all" ||
             (pro
-              ? p.teamId >= 0 && teamClub(p.teamId) === club
+              ? p.teamId >= 0 && teamClub(p.teamId) === myClub
               : p.teamId === mine.teamId)) &&
           (p.name.includes(query) ||
             (teamById(state,p.teamId)?.name ?? "무소속").includes(query)),
@@ -281,7 +278,7 @@ function PlayerRoster({
       .sort((a, b) =>
         compareRosterPlayers(a, b, field, pro ? level : "total", sort, pro),
       );
-  }, [state, mine.teamId, field, level, scope, query, sort, pro]);
+  }, [state, mine.teamId, myClub, field, level, scope, query, sort, pro]);
   const projections = useMemo(
     () =>
       new Map<string, DraftPick>(
@@ -360,8 +357,8 @@ function PlayerRoster({
                 ["total", "전체·시즌 합계"],
               ] as const
             )
-              // 2군 전용 구단(포항 웨일즈) 선수단에는 1군이 없다
-              .filter(([id]) => !(id === "first" && scope !== "all" && farmOnlyClub))
+              // 2군 전용 구단 선수단에는 1군이 없고, 문경 피닉스(상무)는 2군만 있다
+              .filter(([id]) => scope === "all" || !farmOnlyClub || id === "second" || id === "total" || (myClub !== MUNGYEONG_CLUB && id !== "first"))
               .map(([id, label]) => (
               <button
                 key={id}

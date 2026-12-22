@@ -291,3 +291,30 @@ test('position requests use the shared trial, consume a rejected request and ren
  assert.equal(trial.sourceId,'ROLE_REQUEST');
  assert.equal(trial.until,e.addDays(s.date,14));
 });
+
+test('refusing role changes removes club proposals, keeps the player request, survives saves and can be undone',()=>{
+ let camp=fixture();camp.proWorld.stage='camp';e.getPlayer(camp).eligiblePositions=['SS','DH'];
+ let pitcher=fixture('SP');Object.assign(e.getPlayer(pitcher).stats,{velocity:95,movement:90});
+ let veteran=fixture('SP');veteran.proWorld.stage='regular';e.getPlayer(veteran).age=35;completed(veteran,{BF:1});for(let i=2;i<=6;i++)completed(veteran,{days:i});
+ assert.ok(ids(camp).includes('PE09'));assert.ok(ids(pitcher).includes('PE10'));assert.ok(ids(veteran).includes('PE29'));
+ camp=roles.setRoleOfferRefusal(camp,true);pitcher=roles.setRoleOfferRefusal(pitcher,true);veteran=roles.setRoleOfferRefusal(veteran,true);
+ for(const s of [camp,pitcher,veteran])assert.ok(!ids(s).some(id=>['PE09','PE10','PE29'].includes(id)));
+ assert.equal(roles.positionRequestBlock(camp,e.getPlayer(camp)),undefined);
+ // 이미 예약된 제안도 열리지 않는다
+ ledger.ensureProEvents(pitcher).reservation={week:pitcher.week,date:pitcher.date,id:'PE10',context:context(pitcher,'PE10',{target:'CP'})};
+ assert.equal(runtime.openProGeneralEvent(pitcher),false);assert.equal(pitcher.careerEvent,null);assert.equal(pitcher.proEvents.reservation,undefined);
+ const saved=storage.decodeCareerSave(JSON.stringify(storage.encodeCareerSave(roles.setRoleOfferRefusal(template,true)))).state;assert.equal(e.getPlayer(saved).professional.refuseRoleOffers,true);
+ camp=roles.setRoleOfferRefusal(camp,false);assert.equal(e.getPlayer(camp).professional.refuseRoleOffers,undefined);assert.ok(ids(camp).includes('PE09'));
+});
+test('refusing role changes also stops the two-way proposal',()=>{
+ const twoWay=require('../.test-build/lib/sim/pro-two-way.js');
+ const ready=()=>{const s=fixture('SP'),p=e.getPlayer(s);for(const k of Object.keys(p.stats))p.stats[k]=80;p.professional.twoWayReview={positions:{pitchingPosition:'SP',battingPosition:'1B'},qualifiedDays:999,belowDays:0,lastDate:s.date};return s;};
+ const open=ready();assert.equal(twoWay.reviewProTwoWay(open),true);assert.equal(open.careerEvent.definitionId,'PRO16');
+ const refused=roles.setRoleOfferRefusal(ready(),true);assert.equal(twoWay.reviewProTwoWay(refused),false);assert.equal(refused.careerEvent,null);
+});
+test('the training center shows the refusal checkbox under the position request',()=>{
+ const Center=require('../.test-build/app/components/training-center.js').default;
+ const html=s=>renderToStaticMarkup(createElement(Center,{state:s,policy:e.getPlayer(s).trainingPolicy,setPolicy(){},onSave(){},onChange(){},onPositionRequest(){}}));
+ const off=html(fixture()),on=html(roles.setRoleOfferRefusal(fixture(),true)),box=/<input type="checkbox"[^>]*>/;
+ assert.ok(off.indexOf('변경 요청</button>')<off.indexOf('보직 변경 거부'));assert.doesNotMatch(off.match(box)[0],/checked/);assert.match(on.match(box)[0],/checked/);assert.doesNotMatch(on.match(box)[0],/disabled/);
+});

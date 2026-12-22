@@ -37,6 +37,8 @@ export type ProfessionalPlayer = {
   faDays:number; faEligible:boolean; registration:{year:number;days:number;lastDate?:string};
   faSeasons?:number[];faHistorySeeded?:true;lastFaTerm?:{start:number;end:number};
   lastAppearance?:string; lastRegistration?:string; lastEvaluation?:string; requestAfter?:string; tradeRequestAfter?:string; positionRequestYear?:number;
+  /** 구단이 먼저 꺼내는 보직·포지션 변경 제안을 받지 않는다(훈련 센터 설정) */
+  refuseRoleOffers?:true;
   managedUntil?:string; roleTrial?:ProRoleTrial; unattachedYears:number;
   requestedEvaluationUntil?:string;
   twoWayReview?:{positions:{pitchingPosition:Position;battingPosition:Position};qualifiedDays:number;belowDays:number;lastDate?:string;nextProposalDate?:string};

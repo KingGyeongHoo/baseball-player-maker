@@ -90,6 +90,8 @@ test('season close and the separate awards action defer releases until the stove
 
 test('a retirement-eligible player finishes awards before retirement is announced at the stove action',()=>{
  let s=fixture(),p=e.getPlayer(s);p.age=42;
+ // 계약이 남아 있으면 은퇴를 미루므로 이번 시즌으로 계약이 끝나는 선수로 확인한다
+ p.professional.contract.endYear=s.proWorld.year;
  life.closeProfessionalSeason(s);assert.equal(p.professional.employment,'active');assert.equal(s.proWorld.pendingRetirement,undefined);
  while(s.careerNotice)s=pc.acknowledgeCareer(s);
  s=life.actOnProCareer(s,{type:'awards'});

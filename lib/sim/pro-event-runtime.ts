@@ -13,6 +13,8 @@ import {proPitchingRoleTarget} from "./pro-role-evaluation";
 import type {ProEventContext} from "./pro-event-types";
 import type {EventScene,Game,GameState,Player,Position} from "./types";
 
+/** 구단이 먼저 꺼내는 보직·포지션 변경 제안(지명타자 준비 제안 포함). 투타 겸업 제안은 reviewProTwoWay에서 막는다 */
+const roleOfferIds=new Set(["PE09","PE10","PE11","PE29"]);
 const onceIds=new Set(["PE08","PE09","PE10","PE11","PE28","PE29","PE30","PE84"]);
 // Event factories and the engine share a module graph; defer catalog reads
 // until simulation starts so ESM prerendering cannot observe an uninitialized export.
@@ -30,7 +32,7 @@ export function proGeneralCandidates(s:GameState,date=s.date){
   const evidence=recentProEvidence(s,p,date),stats=evidence.records,ownGames=s.calendar.events.filter(g=>g.date===date&&[g.homeTeamId,g.awayTeamId].includes(proGameTeam(p)));
   const teammate=s.players.filter(q=>q.id!==p.id&&active(q)&&sameClub(q.teamId,p.teamId)).sort((a,b)=>a.id.localeCompare(b.id))[0];
   const recent=ledger.history.filter(row=>row.channel==="general").slice(-3);
-  const add=(id:string,extra:Partial<ProEventContext>={})=>{if(recent.some(row=>equivalentProId(row,id))||!proIdFree(s,id,"general",date)||onceIds.has(id)&&!once(s,id))return;const definition=proFocuses().get(id),focus=definition?.pitchingFocus||definition?.battingFocus?undefined:definition?.focus;for(const field of eventFieldsFor(p,focus,extra.field??definition?.rule?.field))pool.push({id,context:context(s,id,date,{...extra,field})});};
+  const add=(id:string,extra:Partial<ProEventContext>={})=>{if(pro.refuseRoleOffers&&roleOfferIds.has(id)||recent.some(row=>equivalentProId(row,id))||!proIdFree(s,id,"general",date)||onceIds.has(id)&&!once(s,id))return;const definition=proFocuses().get(id),focus=definition?.pitchingFocus||definition?.battingFocus?undefined:definition?.focus;for(const field of eventFieldsFor(p,focus,extra.field??definition?.rule?.field))pool.push({id,context:context(s,id,date,{...extra,field})});};
   if(injured){const injuryKey=`${p.id}:${p.injury!.startDate}`;if(p.injury!.unavailableUntil<=addDays(date,7)&&!ledger.history.some(row=>row.injuryKey===injuryKey))add("PE18",{injuryKey});return pool;}
   if(!p.forcedRest&&!ownGames.length&&(!s.calendar.trainingDays.includes(date)||!ticketsUsed(p.trainingPolicy))&&teammate)add("PE19",{partnerId:teammate.id});
   if(p.forcedRest)return pool;

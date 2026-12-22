@@ -109,7 +109,7 @@ export function continueCareer(input: GameState, choice: CareerChoice, developme
   let club = pick ? draftClubs.indexOf(pick.club) : -1;
   let entry: "draft" | "tryout" | "collegeDraft" | "developmental" | "direct" | "pohang" = s.careerMode === "college" ? "collegeDraft" : "draft";
   if(choice==="direct"){club=hash(`${s.seed}:direct-club`)%regularClubCount;entry="direct";}
-  // 포항 웨일즈(2군 전용 구단) 입단 제의는 신고선수 제의와 같은 기준이다(지명 거부 후 신고선수 제안을 받은 경우 포함)
+  // 포항 웨일즈(2군 전용 구단)는 그해 지명 선수 중간 수준 이상의 기량을 갖춘 선수에게만 입단을 제의한다(지명 거부 포함)
   if(choice==="pohang"){
     if(pick&&!s.draftOutcome?.rejected)throw new Error("지명받은 구단 입단을 먼저 확인해 주세요.");
     if(!pohangOffer(s))throw new Error("포항 웨일즈의 입단 제의가 없습니다.");

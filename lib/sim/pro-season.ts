@@ -48,7 +48,7 @@ import {needsNpcFaHistoryUpgrade} from './npc-fa-history';
 import {farmPostseasonActive,reviewFarmPostseason,needsFarmPostseasonDateUpgrade,upgradeFarmPostseasonDates} from './pro-farm-postseason';
 import {settleSeriesMvp} from './pro-series-awards';
 import {placesFromPostseason,snapshotLeaders} from "../league-season";
-import {archiveProfessionalSeason,recordSeasonRetiree,registerRetiredNumber,registerRetirementFarewell,retireProfessional,veteranRetirementReason} from "./pro-retirement";
+import {archiveProfessionalSeason,recordSeasonRetiree,registerRetiredNumber,registerRetirementFarewell,retireProfessional,retirementDeferredByContract,veteranRetirementReason} from "./pro-retirement";
 import {cloneGameState} from './state-clone';
 import {faPackageSummary,payOption} from './pro-fa-package';
 export {archiveProfessionalSeason,retireProfessional} from "./pro-retirement";
@@ -262,11 +262,14 @@ function retireNPC(s:GameState,p:Player,reason:string){
 function retireAtSeasonEnd(s:GameState){
   for(const p of s.players){
     if(!p.professional||p.professional.employment==='retired')continue;
-    const reason=veteranRetirementReason(p,s.proWorld!.year)??(p.professional.unattachedYears>=2?'무소속으로 두 시즌을 마쳐 도전을 마무리했습니다.':undefined);
+    const year=s.proWorld!.year;
+    // 노장 은퇴 기준에 걸려도 계약 기간이 남았으면 계약을 다 채운 시즌 뒤에 다시 판정한다
+    const veteran=retirementDeferredByContract(p,year)?undefined:veteranRetirementReason(p,year);
+    const reason=veteran??(p.professional.unattachedYears>=2?'무소속으로 두 시즌을 마쳐 도전을 마무리했습니다.':undefined);
     if(!reason)continue;
-    if(p.id===s.playerId)s.proWorld!.pendingRetirement??={year:s.proWorld!.year,reason};
+    if(p.id===s.playerId)s.proWorld!.pendingRetirement??={year,reason};
     // 노장 은퇴 판정을 받은 NPC 일부는 포항 웨일즈에서 한 해 더 뛴다
-    else if(!(p.professional.unattachedYears<2&&veteranRetirementReason(p,s.proWorld!.year)&&pohangKeepsVeteran(s,p,s.proWorld!.year+1)))retireNPC(s,p,reason);
+    else if(!(p.professional.unattachedYears<2&&veteran&&pohangKeepsVeteran(s,p,year+1)))retireNPC(s,p,reason);
   }
 }
 export function prepareOffseason(s:GameState){

@@ -16,10 +16,11 @@ e.params['pro_events.enabled']=0;e.params['events.focus_chance']=0;
 
 const inPohang=p=>p.teamId>=0&&ids.inClub(p.teamId,ids.POHANG_CLUB)&&p.professional?.employment==='active';
 const draftPick=q=>({playerId:q.id,playerName:q.name,teamName:'고교',club:e.draftClubs[0],overall:1,round:1,slot:1,role:q.primaryRole,score:80,ability:60,abilityRank:1,reputation:50,talent:5,fit:60,components:{reputation:60,talent:10,fit:10}});
-/** 지명받지 못한 고3. offered면 마지막 지명자와 평가가 같아(신고선수·포항 제의 기준 충족), 아니면 기준에 크게 못 미친다 */
+/** 지명받지 못한 고3. offered면 마지막 지명자와 평가가 같고 기량도 그 이상이라(신고선수·포항 제의 기준 충족), 아니면 기준에 크게 못 미친다 */
 function undrafted(seed='pohang-undrafted-user',offered=true){
   const s=e.createGame(seed,'포항선수','SS'),p=e.getPlayer(s);p.grade=3;s.phase='ended';s.date=s.calendar.draftDate;
   const last=s.players.find(q=>q.id!==p.id);last.grade=3;
+  if(offered)for(const key of Object.keys(p.stats))p.stats[key]=Math.max(p.stats[key],Math.ceil(e.roleScore(last)));
   if(offered)p.reputation+=(d.draftAssessment(last,s.date)-d.draftAssessment(p,s.date))/e.params['draft.reputation_weight'];
   else{for(const key of Object.keys(p.stats))p.stats[key]=1;p.reputation=0;}
   s.draft=[draftPick(last)];
@@ -49,7 +50,7 @@ test('an undrafted high-school player can join the Pohang Whales instead of reti
   assert.throws(()=>pc.continueCareer(drafted,'pohang'),/지명받은 구단/);
 });
 
-test('Pohang offers follow the developmental-offer criteria: no offer for a player far below the draft cutoff',()=>{
+test('Pohang keeps a rookie standard: median drafted ability is required after going undrafted or rejecting a pick',()=>{
   const offered=undrafted('pohang-offer-yes');
   assert.ok(outcome.developmentalOffer(offered));assert.equal(outcome.pohangOffer(offered),true);
   const html=renderToStaticMarkup(createElement(Continuation,{state:offered,onChange(){},onRetire(){}}));
@@ -59,7 +60,18 @@ test('Pohang offers follow the developmental-offer criteria: no offer for a play
   assert.throws(()=>pc.continueCareer(missed,'pohang'),/입단 제의가 없습니다/);
   const none=renderToStaticMarkup(createElement(Continuation,{state:missed,onChange(){},onRetire(){}}));
   assert.ok(!none.includes('포항 웨일즈'));assert.match(none,/은퇴/);
-  // 지명을 거부해 신고선수 제안을 받은 선수는 포항도 고를 수 있고, 지명 구단 신인으로 남지 않는다
+  // 신고선수 제의를 받아도 기량이 지명 선수 중간 수준에 못 미치면 포항 제의는 없다
+  const weak=undrafted('pohang-offer-weak');for(const key of Object.keys(e.getPlayer(weak).stats))e.getPlayer(weak).stats[key]=20;
+  assert.ok(weak.draftOutcome.offer);assert.equal(outcome.pohangOffer(weak),false);
+  const weakHtml=renderToStaticMarkup(createElement(Continuation,{state:weak,onChange(){},onRetire(){}}));
+  assert.match(weakHtml,/신고선수 입단/);assert.ok(!weakHtml.includes('포항 웨일즈'));
+  // 지명 거부도 마찬가지다: 지명 선수 중간 이상이면 포항을 고를 수 있고, 아래면 신고선수 제안만 남는다
+  const low=undrafted('pohang-rejected-low'),lp=e.getPlayer(low),others=low.players.filter(q=>q.id!==lp.id).slice(0,2);
+  for(const q of others)for(const key of Object.keys(q.stats))q.stats[key]=70;for(const key of Object.keys(lp.stats))lp.stats[key]=60;
+  low.draft=[lp,...others].map(draftPick);const lowRejected=outcome.rejectDraftPick(low);
+  assert.equal(outcome.rejectedDraftOffers(lowRejected).length,3);assert.equal(outcome.pohangOffer(lowRejected),false);
+  assert.throws(()=>pc.continueCareer(lowRejected,'pohang'),/입단 제의가 없습니다/);
+  // 지명 구단 신인으로 남지 않는다
   const source=undrafted('pohang-rejected');source.draft=[draftPick(e.getPlayer(source))];
   const rejected=outcome.rejectDraftPick(source);assert.equal(outcome.pohangOffer(rejected),true);
   const joined=pc.continueCareer(rejected,'pohang'),p=e.getPlayer(joined);
@@ -153,11 +165,55 @@ test('the user on Pohang sees pro-club offers with a starting level and can acce
   assert.equal(back.state.proWorld.farmClub.scouting.year,year);
 });
 
-test('a released user with few offers receives a one-year Pohang offer',()=>{
+test('Pohang renews a user who holds the roster standard and releases one who does not, without re-offering that winter',()=>{
+  const winter=(ability,age=21)=>{const s=offseason(structuredClone(pohangTemplate)),p=e.getPlayer(s);boost(p,ability);p.age=age;market.openContractMarket(s);return {s,p,offers:s.proWorld.market.offers};};
+  const kept=winter(60);assert.ok(kept.offers.some(o=>o.pohang==='renewal'));assert.equal(kept.p.professional.employment,'active');
+  const cut=winter(30);assert.equal(cut.p.professional.employment,'freeAgent');assert.equal(cut.s.proWorld.market.kind,'released');
+  assert.ok(!cut.offers.some(o=>o.club===ids.POHANG_CLUB));
+  assert.ok([cut.s.careerNotice,...(cut.s.noticeQueue??[])].some(n=>n?.title==='포항 웨일즈와 재계약하지 못했습니다'));
+  // 기량을 회복해도 같은 겨울에는 다시 제의하지 않는다
+  boost(cut.p,90);assert.equal(ph.pohangOffer(cut.s,cut.p,cut.s.proWorld.year+1,'join'),null);
+  // NPC와 같은 노장 정리 기준
+  assert.equal(winter(61,34).p.professional.employment,'freeAgent');
+  // 이미 제시한 재계약은 시장이 갱신돼도 유지한다
+  boost(kept.p,30);market.refreshOffers(kept.s);assert.ok(kept.s.proWorld.market.offers.some(o=>o.pohang==='renewal'));
+});
+test('a user serving with Mungyeong sees the Mungyeong roster instead of the parent club',()=>{
+  const Roster=require('../.test-build/app/components/player-roster.js').default;
+  const s=structuredClone(regularTemplate),p=e.getPlayer(s),parent=s.postSchool.pro.club;
+  p.teamId=111;p.military={...p.military,status:'serving',kind:'sangmu',club:parent};s.postSchool.pro.level='second';
+  s.players.find(q=>q.teamId===111&&q.id!==p.id&&!e.isPitcher(q.primaryRole)).name='상무동료';
+  s.players.find(q=>q.teamId===ids.secondTeamOf(parent)&&!e.isPitcher(q.primaryRole)).name='원소속동료';
+  const html=renderToStaticMarkup(createElement(Roster,{state:s,onSelect(){}}));
+  assert.match(html,/상무동료/);assert.ok(!html.includes('원소속동료'));
+  assert.ok(!/>1군<\/button>/.test(html)&&!html.includes('육성선수</button>'));assert.match(html,/>2군<\/button>/);
+});
+
+function releasedUser(ability,change=()=>{}){
   const s=offseason(structuredClone(regularTemplate)),year=s.proWorld.year+1,p=e.getPlayer(s);
-  boost(p,30);p.age=29;
+  boost(p,ability);p.age=29;change(s,p,year);
   market.releasePlayer(s,p,'테스트 방출',year);
+  // 다른 구단이 제안하지 못하는 상황을 만든다
+  for(const club of s.proWorld.clubs)club.budget=0;
   delete s.proWorld.market;market.openContractMarket(s);
+  return {s,p,year};
+}
+test('a released user below the Pohang roster standard gets no Pohang offer',()=>{
+  const join=({s})=>s.proWorld.market.offers.find(o=>o.pohang==='join');
+  assert.equal(join(releasedUser(30)),undefined,'too weak');
+  assert.ok(join(releasedUser(60)),'good enough');
+  // 포항 2군 수준이 오르면 같은 기량으로는 못 간다
+  const raise=s=>{for(const q of s.players.filter(q=>q.teamId===110))for(const key of Object.keys(q.stats))q.stats[key]=70;};
+  assert.equal(join(releasedUser(60,raise)),undefined,'standard follows the roster');
+  // 더 나은 무소속 선수가 시장에 많으면 밀린다
+  const rivals=(count,level)=>s=>{for(const q of s.players.filter(q=>ids.isSecondTeam(q.teamId)&&ids.hasFirstTeam(ids.teamClub(q.teamId))&&q.id!==s.playerId).slice(0,count)){q.teamId=-1;q.professional.employment='freeAgent';q.professional.contract=null;q.age=28;boost(q,level);}};
+  assert.equal(join(releasedUser(60,rivals(12,70))),undefined,'better free agents');assert.ok(join(releasedUser(60,rivals(12,57))),'ahead of the market');
+  // 같은 포지션이 꽉 차 있으면 최약체보다 8점 이상 나아야 한다
+  const crowd=level=>(s,p)=>{const rest=s.players.filter(q=>inPohang(q)&&q.position!==p.position).slice(0,3);for(const q of [...rest,...s.players.filter(q=>inPohang(q)&&q.position===p.position)]){q.position=p.position;for(const key of Object.keys(q.stats))q.stats[key]=level;}};
+  assert.equal(join(releasedUser(60,crowd(55))),undefined,'no room');assert.ok(join(releasedUser(64,crowd(55))),'clearly better than the weakest');
+});
+test('a released user who fits the roster receives a one-year Pohang offer',()=>{
+  const {s}=releasedUser(60);
   const offer=s.proWorld.market.offers.find(o=>o.pohang==='join');
   assert.ok(offer,'pohang join offer');assert.equal(offer.years,1);assert.ok(offer.salary<=50_000_000);
   const next=life.actOnProCareer(s,{type:'accept',id:offer.id}),q=e.getPlayer(next);

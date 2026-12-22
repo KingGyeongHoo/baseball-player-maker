@@ -39,10 +39,10 @@ export function militaryTeamName(s:GameState,p:Player,base:string){
   const m=p.military;
   return p.teamId>=0&&teamClub(p.teamId)===MUNGYEONG_CLUB&&m?.status==="serving"&&m.club!==undefined?`문경 피닉스 (${clubLabel(s,m.club)})`:base;
 }
-/** 기수·전역일 태그(문경 피닉스 로스터) */
+/** 기수 태그(로스터의 선수 이름 옆). 전역일은 붙이지 않고 툴팁·프로필에서 보여 준다 */
 export function militaryCohortTag(p:Player){
   const m=p.military;if(m?.status!=="serving"||!m.discharge)return undefined;
-  return `${m.cohort??"—"}기 · ${m.discharge.slice(2).replaceAll("-",".")} 전역`;
+  return `${m.cohort??"—"}기`;
 }
 const played=(r?:RecordLine)=>!!r&&(r.batting.PA>0||r.pitching.BF>0||r.pitching.outs>0||(r.games?.batting??0)>0||(r.games?.pitching??0)>0);
 /**
