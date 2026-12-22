@@ -163,7 +163,7 @@ test('병역 상태 표기: 미필 단계별, 군필, 면제', ()=>{
 test('프로필 카드 병역 줄: 포지션·투타 아래에 미필 / 군필 / 면제(올림픽·WBC) / 복무 중', ()=>{
   const s=structuredClone(template),p=e.getPlayer(s),year=Number(s.date.slice(0,4));
   s.date=`${year}-02-10`;
-  p.military={status:'pending'};p.age=24;assert.deepEqual(MD.militaryProfileStatus(s,p),{status:'미필',detail:'상무 지원 가능(27세 4월까지)'});
+  p.military={status:'pending'};p.age=24;assert.deepEqual(MD.militaryProfileStatus(s,p),{status:'미필'});
   p.military={status:'done'};assert.deepEqual(MD.militaryProfileStatus(s,p),{status:'군필'});
   p.military={status:'exempt',exemptReason:'2028 올림픽 동메달'};assert.equal(MD.militaryProfileStatus(s,p).status,'면제(올림픽)');
   p.military={status:'exempt',exemptReason:'2030 WBC 4강'};assert.equal(MD.militaryProfileStatus(s,p).status,'면제(WBC)');

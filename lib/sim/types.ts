@@ -315,6 +315,7 @@ export type CareerEventBranch = {
   proTrialDecision?:"accept"|"keep";
   proResultId?:string;
   proTwoWayAction?:"start"|"defer"|"pitching"|"batting";
+  proCallUp?:"accept"|"decline";
   nationalField?:'pitching'|'batting';
   opportunity?: { action: "twoWay" | "transfer"; teamId?: number };
 };

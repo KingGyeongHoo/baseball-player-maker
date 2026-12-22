@@ -31,8 +31,9 @@ export function militaryProfileStatus(s:GameState,p:Player):{status:string;detai
   if(m.status==="done")return {status:"군필"};
   if(m.status==="exempt"){const reason=m.exemptReason?.replace(/^\d{4} /,"");
     return {status:`면제(${reason?.startsWith("올림픽")?"올림픽":reason?.startsWith("WBC")?"WBC":"국제대회"})`,...(reason?{detail:m.exemptReason}:{})};}
-  const label=militaryProfileLabel(s,p)!;
-  return {status:"미필",detail:label.replace(/^미필 · /,"")};
+  // 미필은 신청 기한·이번 신청 같은 안내 없이 상태만 보인다. 입대 일정이 잡혔을 때만 날짜를 붙인다
+  if(m.next)return {status:"미필",detail:militaryProfileLabel(s,p)!};
+  return {status:"미필"};
 }
 /** 소속 표기: 상무 복무자는 "문경 피닉스 (원소속 구단)" */
 export function militaryTeamName(s:GameState,p:Player,base:string){

@@ -4,7 +4,8 @@ import {createRequire} from 'node:module';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 const require=createRequire(import.meta.url),e=require('../.test-build/lib/sim/engine.js'),pc=require('../.test-build/lib/sim/pro-career.js');
-const {lifetimeRecords,careerContractSummary,careerHonors}=require('../.test-build/lib/career-summary.js');
+const {lifetimeRecords,careerContractSummary,careerHonors,seasonRecordHonors}=require('../.test-build/lib/career-summary.js');
+const SeasonRecords=require('../.test-build/app/components/season-records.js').default,{clubAwardNames}=require('../.test-build/lib/sim/pro-career-evaluation.js');
 const {recordRates}=require('../.test-build/lib/player-records.js'),{dashboardRecordValues}=require('../.test-build/app/components/dashboard-records.js');
 const {CareerLifetimeRecords,CareerHonors}=require('../.test-build/app/components/pro-career-summary.js'),Assessments=require('../.test-build/app/components/pro-assessments.js').default;
 const assessment=require('../.test-build/lib/sim/pro-assessment.js'),save=require('../.test-build/lib/career-save.js');
@@ -123,6 +124,19 @@ test('championship rings follow the title-date club, exclude farm titles and fut
  assert.deepEqual(retirementSummary(s).honorCollections.championship.map(row=>row.year),[2030,2034]);
  p.career.push({year:2033,careerMode:'pro',schoolId:10,records:e.emptyRecord(),stats:p.stats});
  assert.deepEqual(retirementSummary(s).honorCollections.championship.map(row=>row.year),[2030,2033,2034]);
+});
+
+test('season record years turn gold for championship seasons, not club MVP seasons',()=>{
+ const s=retiredFixture(),p=e.getPlayer(s),club=p.professional.contract?.club??0;
+ const season=(year,champion,awards=[])=>({year,champion,endDate:`${year}-10-30`,awards});
+ p.professional.movements=[];p.professional.service=[{club,from:2030,to:2031}];
+ s.proWorld.seasons=[season(2030,club),season(2031,club===0?1:0,[{year:2031,playerId:p.id,playerName:p.name,club,kind:clubAwardNames.first,value:1}])];
+ const honors=seasonRecordHonors(s,p.id);
+ assert.equal(honors.get(2030)?.champion,true);assert.equal(honors.get(2031)?.champion,false);assert.equal(honors.get(2031)?.club,'first');
+ p.career.push(...[2030,2031].map(year=>({year,grade:0,careerMode:'pro',records:record(30,9),stats:p.stats,byLevel:{first:record(30,9),second:e.emptyRecord()}})));
+ const html=renderToStaticMarkup(createElement(SeasonRecords,{state:s,player:p,year:2035,school:'검증',ended:true,mine:true,onMyRecords(){}}));
+ assert.match(html,/<span class="champion-year" title="2030년 한국시리즈 우승">2030<\/span>/);
+ assert.doesNotMatch(html,/champion-year[^>]*>2031/);assert.doesNotMatch(html,/club-mvp-year/);
 });
 
 test('rookie trophies and gold gloves keep published award counts distinct from MVP and other titles',()=>{

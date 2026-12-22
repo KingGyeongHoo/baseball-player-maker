@@ -11,6 +11,8 @@ import { addDays,assignRole,clamp,createGame,defaultPolicy,draftClubs,draftPlaye
 import { careerLeagueTable, developmentCalendar } from "./pro-calendar";
 import { developmentalOffer, pohangOffer, rejectedDraftOffers, revealDraftResult } from "./draft-outcome";
 import { clubName,ensureProWorld,proNews,proNotice,reviewLeagueRegistrations,BASE_SALARY } from "./pro-world";
+import {payRookieSigningBonus,rookieSigningBonus} from "./rookie-signing-bonus";
+import {moneyText} from "./pro-fa-package";
 import { continueToNextProCamp,finishProfessionalDay } from "./pro-season";
 import type { GameState, Player, Position, ProLevel, Team } from "./types";
 import {syncJerseyNumbers} from "../jersey-numbers";
@@ -168,6 +170,9 @@ export function continueCareer(input: GameState, choice: CareerChoice, developme
   p.proContract={status:developmentalEntry?"developmental":"regular",joinedDate:s.date};
   if(developmentalEntry){p.teamId=developmentalTeamOf(club);info.pro.level="developmental";}
   ensureProWorld(s);
+  // 지명 순위·지명 당시 OVR·재능으로 정한 입단 계약금을 서명할 때 한 번 지급한다
+  const signingBonus=pick&&!developmentalEntry&&!pohang&&(entry==="draft"||entry==="collegeDraft")&&p.professional?payRookieSigningBonus(p.professional,rookieSigningBonus(pick)):0;
+  if(signingBonus)proNews(s,`${p.name} · ${draftClubs[club]} 입단 계약금 ${moneyText(signingBonus)}(전체 ${pick!.overall}순위)`,`rookie-bonus:${p.id}`);
   installFarmLeagueClubs(s,year);
   if(pohang){
     // 포항은 2군·잔류군 중 능력에 맞는 곳에서 시작한다
@@ -179,7 +184,7 @@ export function continueCareer(input: GameState, choice: CareerChoice, developme
   if(pohang)notice(s,"entry","포항 웨일즈에 입단했습니다",`2군 전용 구단 포항 웨일즈의 ${isSecondTeam(p.teamId)?"2군":"잔류군(3군)"}에서 시작합니다. 포항은 1군이 없어 2군 리그에서만 뜁니다. 계약은 1년씩이며, 능력과 2군 성적이 뛰어나면 시즌 후 프로 구단의 영입 제안을 받을 수 있습니다. 고교 능력치와 개인 기록은 그대로 이어집니다.`);
   else notice(s,"entry",developmentalEntry ? "신고선수로 프로에 입단했습니다" : "프로 유니폼을 입었습니다",developmentalEntry
     ? `${draftClubs[club]} 육성선수로 시작합니다. ${choice==="direct"?"현재 보직 기량을 평가받아 신고선수로 입단했습니다. ":""}성장은 일반 선수의 90%입니다. 기량·컨디션 평가로 2군 출전 기회를 얻고 실제 경기 성과로 정식 선수 전환에 도전합니다.`
-    : `${draftClubs[club]} 잔류군(3군)에서 신인 시즌을 시작합니다. 성장 효율은 처음부터 100%이며, 같은 평가에서는 육성선수보다 먼저 2군 승격 기회를 얻습니다. ${entry==="direct"?"배정된 능력치로 프로 커리어를 시작합니다.":"고교 능력치와 개인 기록은 그대로 이어집니다."}`);
+    : `${signingBonus?`${pick!.round}라운드 전체 ${pick!.overall}순위 지명으로 입단 계약금 ${moneyText(signingBonus)}을 받았습니다. `:""}${draftClubs[club]} 잔류군(3군)에서 신인 시즌을 시작합니다. 성장 효율은 처음부터 100%이며, 같은 평가에서는 육성선수보다 먼저 2군 승격 기회를 얻습니다. ${entry==="direct"?"배정된 능력치로 프로 커리어를 시작합니다.":"고교 능력치와 개인 기록은 그대로 이어집니다."}`);
   if(p.professional?.twoWayHistory?.some(row=>row.action==="단일 역할 입단"))s.careerNotice!.message+=` 프로 겸업은 낮은 OVR이 높은 OVR의 75% 이상이어야 하므로 ${positions[p.position]}에 집중합니다. 양쪽 능력을 키워 겸업에 다시 도전할 수 있습니다.`;
   return s;
 }

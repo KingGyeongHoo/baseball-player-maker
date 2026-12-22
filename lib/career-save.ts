@@ -107,6 +107,8 @@ export function validateCareerState(value:unknown):asserts value is GameState {
     const trial=p.professional?.roleTrial;if(trial?.version===1&&(!Array.isArray(trial.trainingDates)||typeof trial.started!=="string"||typeof trial.until!=="string"||typeof trial.sourceId!=="string"))throw new Error("보직 평가의 훈련 근거를 복원할 수 없습니다.");
     if(p.professional?.positionRequestYear!==undefined&&!Number.isInteger(p.professional.positionRequestYear))throw new Error("포지션 변경 요청 기록을 복원할 수 없습니다.");
     if(p.professional?.refuseRoleOffers!==undefined&&p.professional.refuseRoleOffers!==true)throw new Error("보직 변경 제안 설정을 복원할 수 없습니다.");
+    const callUp=p.professional?.callUpOffer;
+    if(callUp!==undefined&&(!callUp||typeof callUp.date!=="string"||!Number.isInteger(callUp.club)||typeof callUp.reason!=="string"||callUp.downId!==undefined&&typeof callUp.downId!=="string"||callUp.rehab!==undefined&&callUp.rehab!==true)||p.professional?.callUpDeclinedUntil!==undefined&&typeof p.professional.callUpDeclinedUntil!=="string")throw new Error("1군 콜업 제안을 복원할 수 없습니다.");
   }
   const retiredNumbers=s.proWorld?.retiredNumbers;
   if(s.proWorld?.retiredInjuries!==undefined&&(typeof s.proWorld.retiredInjuries!=='object'||s.proWorld.retiredInjuries===null||Array.isArray(s.proWorld.retiredInjuries)||Object.values(s.proWorld.retiredInjuries).some(row=>!row||typeof row.name!=='string'||!validInjuryData({injury:null,injuryHistory:row.history,injuryRetirement:row.retirement} as import('./sim/types').Player))))throw new Error('은퇴 선수의 부상 이력을 복원할 수 없습니다.');

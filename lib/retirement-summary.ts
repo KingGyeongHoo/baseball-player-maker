@@ -1,18 +1,17 @@
-import {careerHonors,lifetimeRecords,isNationalSelection,nationalHonorTitles,type CareerHonor} from "./career-summary";
-import {POHANG_CLUB,teamClub} from "./sim/team-ids";
+import {careerHonors,championshipSeasons,lifetimeRecords,isNationalSelection,nationalHonorTitles,type CareerHonor} from "./career-summary";
+import {POHANG_CLUB} from "./sim/team-ids";
 import {getPlayer} from "./sim/engine";
 import {clubName} from "./sim/pro-world";
 import {allstarDates} from "./sim/pro-allstar-calendar";
 import type {GameState} from "./sim/types";
 import {individualTitleFromKind} from "./sim/pro-individual-awards";
-import {militaryChampionshipExcluded} from './sim/military-rules';
 
 export type CareerMilestone={id:string;date:string;dateLabel:string;title:string;detail:string;kind:"school"|"entry"|"record"|"allstar"|"award"|"national"|"transfer"|"retirement"};
 const first=(rows:CareerHonor[])=>[...rows].sort((a,b)=>a.year-b.year||a.title.localeCompare(b.title,"ko"))[0];
 
 // 선발·수상 내역 아이콘 카드용 묶음. 은퇴 화면은 은퇴일, 커리어 화면은 오늘까지 집계한다
 export function careerHonorCollections(state:GameState,untilDate=state.date){
-  const player=getPlayer(state),pro=player.professional,world=state.proWorld;
+  const player=getPlayer(state);
   const year=Number(untilDate.slice(0,4)),honors=careerHonors(state);
   const visible=(rows:CareerHonor[])=>rows.filter(row=>row.year<=year);
   const allstars=visible(honors.allstar).filter(row=>row.title==='올스타'||row.title==='2군 올스타');
@@ -22,19 +21,7 @@ export function careerHonorCollections(state:GameState,untilDate=state.date){
   const gold=visible(honors.gold),rookies=visible(honors.individual).filter(row=>/^(?:2군 )?신인(?:왕|상)$/.test(row.title));
   // 1·2군 개인 타이틀(타격왕 등)
   const titles=visible(honors.individual).filter(row=>!!individualTitleFromKind(row.title.replace(/^2군 /,'')));
-  const championships:CareerHonor[]=[];
-  const movements=[...(pro?.movements??[])].sort((a,b)=>a.date.localeCompare(b.date));
-  for(const season of world?.seasons??[]){
-    if(!pro||season.year>year||season.champion==null||season.endDate&&season.endDate>untilDate||championships.some(row=>row.year===season.year))continue;
-    // Resolve membership at the title, before offseason FA moves. Legacy saves
-    // without exact dates count only an unambiguous season-long club stint.
-    const movement=season.endDate?movements.findLast(row=>row.date<=season.endDate!):undefined;
-    const archived=player.career.find(row=>row.careerMode==='pro'&&row.year===season.year);
-    const clubs=new Set(pro.service.filter(row=>row.from<=season.year&&row.to>=season.year).map(row=>row.club));
-    const club=movement?movement.to:archived?.schoolId!==undefined?(archived.schoolId<0?null:teamClub(archived.schoolId)):clubs.size===1?[...clubs][0]:undefined;
-    // 현역 복무가 걸친 시즌에 1군 기록이 없으면 우승 기록을 받지 않는다
-    if(club===season.champion&&!militaryChampionshipExcluded(player,season.year,archived?.byLevel?.first))championships.push({year:season.year,title:'한국시리즈 우승',detail:clubName(state,club)});
-  }
+  const championships=championshipSeasons(state,player,untilDate);
   return {honors,visible,allstars,youthNationals,nationals,mvps,
     collections:{allstar:allstars,gold,mvp:mvps,rookie:rookies,championship:championships,national:nationals,title:titles}};
 }

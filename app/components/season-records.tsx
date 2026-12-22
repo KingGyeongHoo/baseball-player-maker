@@ -19,10 +19,10 @@ const rate = (value: number | null, digits = 3) => {
   return digits === 3 ? text.replace(/^0\./, ".") : text;
 };
 
-// 시즌 행 라벨: 은퇴 시즌이면 "은퇴 시즌" 배지를, 현재 시즌이면 진행 상태를 표시. 구단 최우수 선수 연도는 1군 금색·2군 은색
-const SeasonLabel = ({ label, season, ended, retiredYear, mvp }: { label: string; season?: PlayerSeason; ended: boolean; retiredYear?: number | null; mvp?: 'first' | 'second' }) => {
+// 시즌 행 라벨: 은퇴 시즌이면 "은퇴 시즌" 배지를, 현재 시즌이면 진행 상태를 표시. 한국시리즈 우승 시즌 연도는 금색
+const SeasonLabel = ({ label, season, ended, retiredYear, champion }: { label: string; season?: PlayerSeason; ended: boolean; retiredYear?: number | null; champion?: boolean }) => {
   const retiring = season !== undefined && season.year === retiredYear;
-  return <th scope="row">{mvp ? <span className={`club-mvp-year ${mvp}`} title={`${label}년 구단 ${mvp === 'first' ? 1 : 2}군 최우수 선수`}>{label}</span> : label}{retiring ? <small className="retired-season">은퇴 시즌</small> : season?.current && <small>{ended ? "최종" : "진행 중"}</small>}{season?.schoolName && <span className="table-school">{season.schoolName}</span>}</th>;
+  return <th scope="row">{champion ? <span className="champion-year" title={`${label}년 한국시리즈 우승`}>{label}</span> : label}{retiring ? <small className="retired-season">은퇴 시즌</small> : season?.current && <small>{ended ? "최종" : "진행 중"}</small>}{season?.schoolName && <span className="table-school">{season.schoolName}</span>}</th>;
 };
 
 // 수상 열 배지: MVP(M) · 골든글러브(G) · 구단 최우수 선수(1B=1군, 2B=2군)
@@ -41,7 +41,7 @@ function BattingRow({ records, label, season, ended, war, retiredYear, honors, t
   // 그 시즌 리그 1위(개인 타이틀) 기록은 빨간색
   const lead = (metric: string) => titles?.has(metric) ? "season-leader" : undefined;
   return <tr className={rowClass(season, honors)}>
-    <SeasonLabel label={label} season={season} ended={ended} retiredYear={retiredYear} mvp={honors?.club}/>
+    <SeasonLabel label={label} season={season} ended={ended} retiredYear={retiredYear} champion={honors?.champion}/>
     <td>{b.AB}</td><td className={lead("avg")}><b>{rate(rates.average)}</b></td>
     <td className={lead("H")}>{b.H}</td><td>{b["2B"]}</td><td>{b["3B"]}</td><td className={lead("HR")}>{b.HR}</td><td className={lead("RBI")}>{b.RBI}</td><td className={lead("SB")}>{b.SB??0}</td><td className={lead("R")}>{b.R}</td>
     <td className={lead("obp")}>{rate(rates.obp)}</td><td className={lead("slg")}>{rate(rates.slugging)}</td><td><b>{rate(rates.ops)}</b></td><td>{war===null?'—':war.toFixed(2)}</td>
@@ -53,7 +53,7 @@ function PitchingRow({ records, label, season, ended, war, retiredYear, honors, 
   const p = records.pitching, rates = recordRates(records);
   const lead = (metric: string) => titles?.has(metric) ? "season-leader" : undefined;
   return <tr className={rowClass(season, honors)}>
-    <SeasonLabel label={label} season={season} ended={ended} retiredYear={retiredYear} mvp={honors?.club}/>
+    <SeasonLabel label={label} season={season} ended={ended} retiredYear={retiredYear} champion={honors?.champion}/>
     <td>{p.BF}</td><td><b>{formatInnings(p.outs)}</b></td><td className={lead("era")}><b>{rate(rates.era, 2)}</b></td>
     <td className={lead("wins")}>{records.games?.wins??'—'}</td><td>{records.games?.losses??'—'}</td><td className={lead("holds")}>{records.games?.holds??'—'}</td><td className={lead("saves")}>{records.games?.saves??'—'}</td>
     <td className={lead("SO")}>{p.SO}</td><td>{p.ER}</td><td>{war===null?'—':war.toFixed(2)}</td>

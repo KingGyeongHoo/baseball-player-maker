@@ -4197,14 +4197,10 @@ tbody tr:last-child td {
   color: #9ba7ba;
   margin-top: 3px;
 }
-.season-table th .club-mvp-year {
+/* 한국시리즈 우승 시즌 연도는 금색 */
+.season-table th .champion-year {
   font-weight: 800;
-}
-.season-table th .club-mvp-year.first {
   color: #c99a06;
-}
-.season-table th .club-mvp-year.second {
-  color: #8a96a8;
 }
 /* 수상 시즌 행 배경: 1군 MVP 금색, 2군 MVP 은색, 신인왕 옅은 파란색 */
 .season-table tbody .mvp-season th,.season-table tbody .mvp-season td {

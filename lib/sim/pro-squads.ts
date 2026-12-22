@@ -19,7 +19,12 @@ export const squadLabel=(teamId:number)=>{const level=proSquad(teamId);return le
 export const organizationScore=(p:Player)=>roleScore(p)*.7+selectionScore(p)*.3;
 export function rookieDevelopmentalIds(seed:string,year:number,ids:string[]){return new Set([...ids].sort((a,b)=>hash(`${seed}:rookie-status:${year}:${a}`)-hash(`${seed}:rookie-status:${year}:${b}`)||a.localeCompare(b)).slice(0,Math.round(ids.length*.1)));}
 export function compareReserveCandidates(a:Player,b:Player){return selectionScore(b)-selectionScore(a)||Number(a.proContract?.status==="developmental")-Number(b.proContract?.status==="developmental")||a.id.localeCompare(b.id);}
+// 1군 콜업을 거절한 내 선수는 거절 기간 동안 어떤 경로로도 1군에 올리지 않는다
+// 수락/거절을 기다리는 콜업 제안이 열려 있는 동안에도 다른 경로로 먼저 올리지 않는다
+export const callUpDeclined=(s:GameState,p:Player)=>!!p.professional?.callUpDeclinedUntil&&s.date<p.professional.callUpDeclinedUntil
+  ||!!p.professional?.callUpOffer&&s.careerEvent?.definitionId==="PRO-CALLUP"&&p.id===s.playerId;
 export function canPromoteToFirst(s:GameState,p:Player){
+  if(callUpDeclined(s,p))return false;
   const protectedPosition=p.professional?.farmVacancyPosition;
   if(protectedPosition&&isSecondTeam(p.teamId)&&!s.players.some(q=>q.id!==p.id&&q.teamId===p.teamId&&q.professional?.employment==='active'&&currentProPosition(q,protectedPosition)))return false;
   return isSecondTeam(p.teamId)&&p.proContract?.status!=="developmental"
@@ -104,7 +109,7 @@ export function normalizeFirstTeamRoster(s:GameState,club:number){
   for(const p of s.players.filter(p=>p.teamId===club&&p.proContract?.status==='developmental'))setProSquad(s,p,'developmental',true);
   const capacity=firstTeamRosterCapacity(s,club);
   const members=s.players.filter(p=>inClub(p.teamId,club)&&p.professional?.employment==='active'&&p.proContract?.status!=='developmental'
-    &&!(p.teamId===secondTeamOf(club)&&p.professional.farmVacancyPosition&&!canPromoteToFirst(s,p)));
+    &&!(p.teamId===secondTeamOf(club)&&(p.professional.farmVacancyPosition||callUpDeclined(s,p))&&!canPromoteToFirst(s,p)));
   const first=members.filter(p=>p.teamId===club),pitching=(p:Player)=>['SP','RP','CP'].includes(p.position),count=(pos:Position)=>first.filter(p=>p.position===pos).length;
   const arms=first.filter(pitching).length;
   if(s.proWorld.seasonClosed&&first.length===capacity)return;

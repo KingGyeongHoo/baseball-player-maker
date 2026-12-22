@@ -6,6 +6,7 @@ import {resolveFinalGameChoice} from './final-game-event';
 import {chooseNationalField,nationalParticipationChoices,nationalRoster,rememberNational,nationalRole} from "./national-teams";
 import { addDays, assignRole, available, clamp, overall, focusGrowth, getPlayer, growthMultiplier, isPitcher, lineup, params, random, refreshWeekReport, reputationScore, roleScore, roles, slowdown } from "./engine";
 import {applyProTwoWayChoice} from "./pro-two-way";
+import {applyProCallUpChoice} from "./pro-world";
 import {clearProfessionalReputation} from "./pro-selection";
 import {beginProRoleTrial,decideProRoleTrial} from "./pro-role-evaluation";
 import {recordProChoice} from "./pro-event-ledger";
@@ -241,6 +242,7 @@ export function resolveCareerEvent(input: GameState, choiceId: string): GameStat
   }
   const opportunityChanges = applyOpportunityChoice(s, outcome);
   Object.assign(opportunityChanges,applyProTwoWayChoice(s,outcome));
+  applyProCallUpChoice(s,outcome);
   if (outcome.role) assignRole(p, outcome.role);
   let proAction:ProEventResult["action"];
   if(outcome.proRoleTrial&&p.professional){assertPositionEligible(p,outcome.proRoleTrial);if(event.proEvent){const trial=beginProRoleTrial(s,outcome.proRoleTrial,event.proEvent.catalogId,outcome.proAutoTransition===true);proAction={kind:"trial",target:trial.position,until:trial.until};}else p.professional.roleTrial={position:outcome.proRoleTrial,until:addDays(s.date,14)};}

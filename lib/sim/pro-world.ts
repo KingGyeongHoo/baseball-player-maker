@@ -16,7 +16,7 @@ import {initializeProTwoWay} from "./pro-two-way";
 import {enforceProStarterStamina,reviewNpcPitchingRoles} from './pro-role-evaluation';
 import {proPitchingFatigueRules} from './pro-pitching-fatigue';
 import {initializeAgingProfile} from "./pro-growth";
-import type {GameState,Player,Position,ProSquad} from "./types";
+import type {CareerEventBranch,GameState,Player,Position,ProSquad} from "./types";
 import type {SalaryContract} from "./pro-types";
 import {discardRetiredPlayers} from "./retired-records";
 import {POHANG_CLUB,hasFirstTeam,inClub,isFirstTeam,isLowerTeam,isReserveTeam,regularClubCount,secondTeamOf,teamClub,thirdTeamOf} from "./team-ids";
@@ -26,7 +26,7 @@ import {ensureFarmClubTeams} from "./farm-clubs";
 import {compareClosers,proPostseasonStarter,proRotationStarter,proStarterReady} from './pro-balance';
 import {createCareerNPC,firstTeamRosterCapacity,firstTeamSlotPosition} from './pro-roster';
 import {trimPostseasonRostersForOpening} from './pro-postseason-roster';
-import {ensureProSquadTeams,needsProSquadUpgrade,normalizeFirstTeamRoster,proSquad,reorganizeProSquads,reservePromotionCandidates,restoreGuaranteedSquads,setProSquad} from "./pro-squads";
+import {callUpDeclined,ensureProSquadTeams,needsProSquadUpgrade,normalizeFirstTeamRoster,proSquad,reorganizeProSquads,reservePromotionCandidates,restoreGuaranteedSquads,setProSquad} from "./pro-squads";
 import {cachedScore} from './score-cache';
 
 export const BASE_SALARY=50_000_000;
@@ -139,6 +139,34 @@ function exchange(s:GameState,up:Player,down:Player,reason:string,rehab=false) {
     proNotice(s,`registration:${s.date}:${p.id}`,mineUp?"1군 승격 통보":downTeam===old?"2군 조정 통보":"잔류군 재활 통보",registrationChangeNotice([up],[down]),mineUp?"promoted":"demoted");
   }
 }
+function fillFirstTeamVacancy(s:GameState,up:Player,club:number){
+  up.teamId=club;up.professional!.lastRegistration=s.date;proNews(s,`${up.name} · ${clubName(s,club)}의 비어 있는 1군 자리를 보충했습니다.`);
+  if(up.id===s.playerId){s.postSchool!.pro!.level="first";proNotice(s,`vacancy:${s.date}`,"1군 승격 통보",registrationChangeNotice([up],[]),"promoted");}
+}
+// 내 선수의 2군→1군 승격은 바로 옮기지 않고 수락/거절을 묻는다. 다른 선택 사건이 이미 열려 있으면 기존처럼 바로 옮긴다
+function offerCallUp(s:GameState,up:Player,club:number,reason:string,down?:Player,rehab=false){
+  if(up.id!==s.playerId||s.careerEvent||!up.professional)return false;
+  up.professional.callUpOffer={date:s.date,club,reason,...(down?{downId:down.id}:{}),...(rehab?{rehab:true as const}:{})};
+  const level=s.players.filter(p=>p.teamId===club).length;
+  s.careerEvent={id:`${up.id}:${s.date}:PRO-CALLUP`,definitionId:"PRO-CALLUP",kind:"special",rewardVersion:2,date:s.date,title:"1군 콜업 제안",
+    description:`${clubName(s,club)} 1군에서 콜업 제안이 왔다.${down?` 수락하면 오늘부터 1군에 등록되고 ${down.name} 선수가 ${rehab?"잔류군(부상 재활)":"2군"}으로 내려간다.`:` 수락하면 비어 있는 1군 자리(현재 ${level}명 등록)에 오늘부터 등록된다.`} 거절하면 2군에 남아 경기를 이어가며, 14일 동안은 다시 콜업되지 않는다.`,
+    choices:[
+      {id:"accept",label:"1군 콜업을 수락한다",outcomes:[{weight:100,message:"1군 엔트리에 합류했다. 이제 1군 무대에서 경쟁한다.",proCallUp:"accept"}]},
+      {id:"decline",label:"2군에 남는다",outcomes:[{weight:100,message:"2군에서 경기를 이어가기로 했다. 14일 뒤 등록 심사부터 다시 콜업 대상이 된다.",proCallUp:"decline"}]}]};
+  s.lastCareerEventWeek=s.week;
+  return true;
+}
+export function applyProCallUpChoice(s:GameState,branch:CareerEventBranch){
+  if(!branch.proCallUp||s.careerMode!=="pro")return;
+  const p=getPlayer(s),pro=p.professional,offer=pro?.callUpOffer;if(!pro||!offer)return;
+  delete pro.callUpOffer;
+  if(branch.proCallUp==="decline"){pro.callUpDeclinedUntil=addDays(s.date,14);return;}
+  delete pro.callUpDeclinedUntil;
+  if(p.teamId!==secondTeamOf(offer.club))return;
+  const down=offer.downId?s.players.find(q=>q.id===offer.downId&&q.teamId===offer.club):undefined;
+  if(down)exchange(s,p,down,offer.reason,!!offer.rehab);
+  else if(s.players.filter(q=>q.teamId===offer.club).length<firstTeamRosterCapacity(s,offer.club))fillFirstTeamVacancy(s,p,offer.club);
+}
 // 내 선수가 움직였을 때만 등록 기록·통보를 남긴다. reserve 코드는 2군 경계 기준으로 통보 명단을 정리한다
 function rehabNotice(s:GameState,from:ProSquad,reason:string,calledUp:Player[],removed:Player[],exchanged?:Player){
   const p=getPlayer(s),info=s.postSchool?.pro;if(!info||![...calledUp,...removed].some(q=>q.id===p.id))return;
@@ -206,7 +234,7 @@ export function reviewLeagueRegistrations(s:GameState) {
   restoreGuaranteedSquads(s);
   if(prepareOpeningRegistrations(s)){summarizeRegistrationNotices(s,before,priorNotices);return !!s.careerNotice;}
   if(w.openingRosterDate===s.date)return false;
-  const previous=s.careerNotice?.id;
+  const previous=s.careerNotice?.id;let offered=false;
   const positions:Position[]=["C","1B","2B","3B","SS","LF","CF","RF","DH","SP","RP"];
   for(const club of w.clubs){
     returnRehabPlayers(s,club.id);sendInjuredFarmPlayersToRehab(s,club.id);
@@ -223,8 +251,8 @@ export function reviewLeagueRegistrations(s:GameState) {
         const first=s.players.filter(p=>p.teamId===club.id&&fits(p)).sort((a,b)=>score(a)-score(b)||retentionScore(a,w.year)-retentionScore(b,w.year)||a.id.localeCompare(b.id));
         if(!first.length){
           const up=s.players.filter(p=>p.teamId===secondTeamOf(club.id)&&canPromoteToFirst(s,p)&&fits(p)&&available(p,s.date)).sort((a,b)=>score(b)-score(a)||a.id.localeCompare(b.id))[0];
-          if(up){const registered=s.players.filter(p=>p.teamId===club.id);if(registered.length>=firstTeamRosterCapacity(s,club.id)){const down=registered.filter(p=>canAssignProSquad(p,"second",s.date)&&registered.filter(q=>q.position===p.position).length>1).sort((a,b)=>retentionScore(a,w.year)-retentionScore(b,w.year)||a.id.localeCompare(b.id))[0];if(down)exchange(s,up,down,"은퇴·이적 뒤 비어 있는 포지션을 보충했습니다.");}
-            else {up.teamId=club.id;up.professional!.lastRegistration=s.date;proNews(s,`${up.name} · ${clubName(s,club.id)}의 비어 있는 1군 자리를 보충했습니다.`);if(up.id===s.playerId){s.postSchool!.pro!.level="first";proNotice(s,`vacancy:${s.date}`,"1군 승격 통보",registrationChangeNotice([up],[]),"promoted");}}
+          if(up){const registered=s.players.filter(p=>p.teamId===club.id);if(registered.length>=firstTeamRosterCapacity(s,club.id)){const down=registered.filter(p=>canAssignProSquad(p,"second",s.date)&&registered.filter(q=>q.position===p.position).length>1).sort((a,b)=>retentionScore(a,w.year)-retentionScore(b,w.year)||a.id.localeCompare(b.id))[0];const reason="은퇴·이적 뒤 비어 있는 포지션을 보충했습니다.";if(down){if(offerCallUp(s,up,club.id,reason,down))offered=true;else exchange(s,up,down,reason);}}
+            else if(offerCallUp(s,up,club.id,"비어 있는 1군 자리를 보충했습니다."))offered=true;else fillFirstTeamVacancy(s,up,club.id);
           }break;
         }
         const adjustable=first.filter(p=>canAssignProSquad(p,"second",s.date));
@@ -235,10 +263,12 @@ export function reviewLeagueRegistrations(s:GameState) {
         if(!regular&&!injured)break;
         if(pos==='SP'&&!injured&&!starterWindow)break;
         const down=injured??adjustable.find(p=>!p.forcedRest&&s.date>=addDays(p.professional?.lastRegistration??"1900-01-01",14));if(!down)break;
-        const up=s.players.filter(p=>p.teamId===secondTeamOf(club.id)&&fits(p)&&p.proContract?.status!=="developmental"&&available(p,s.date)&&(!p.professional?.lastRegistration||s.date>=addDays(p.professional.lastRegistration,14)))
+        const up=s.players.filter(p=>p.teamId===secondTeamOf(club.id)&&fits(p)&&p.proContract?.status!=="developmental"&&!callUpDeclined(s,p)&&available(p,s.date)&&(!p.professional?.lastRegistration||s.date>=addDays(p.professional.lastRegistration,14)))
           .sort((a,b)=>score(b)-score(a)||a.id.localeCompare(b.id))[0];if(!up)break;
         if(!injured&&score(up)<=score(down))break;
-        exchange(s,up,down,injured?(injured.injury?"부상 재활을 위해 잔류군으로 이동했습니다.":"컨디션 회복을 위해 2군에서 재정비합니다."):"1군·2군 등록 변경",!!injured?.injury);
+        const reason=injured?(injured.injury?"부상 재활을 위해 잔류군으로 이동했습니다.":"컨디션 회복을 위해 2군에서 재정비합니다."):"1군·2군 등록 변경";
+        if(offerCallUp(s,up,club.id,reason,down,!!injured?.injury)){offered=true;break;}
+        exchange(s,up,down,reason,!!injured?.injury);
       }
     }
     if(starterWindow)markStarterReview(club,w.year,starterWindow);
@@ -250,7 +280,7 @@ export function reviewLeagueRegistrations(s:GameState) {
   for(let club=0;club<regularClubCount;club++)normalizeFirstTeamRoster(s,club);
   summarizeRegistrationNotices(s,before,priorNotices);
   if(s.postSchool?.pro)s.postSchool.pro.nextReviewDate=w.clubs[s.postSchool.pro.club]?.nextReview??s.postSchool.pro.nextReviewDate;
-  return !!s.careerNotice&&s.careerNotice.id!==previous;
+  return offered||!!s.careerNotice&&s.careerNotice.id!==previous;
 }
 export function reviewReserveRegistrations(s:GameState){
   const w=s.proWorld;if(!w||!["camp","regular"].includes(w.stage))return;

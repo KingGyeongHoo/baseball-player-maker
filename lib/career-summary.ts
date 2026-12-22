@@ -12,6 +12,8 @@ import {clubAwardLevel,clubAwardNames,evaluateCareer,playerCareerEvaluation,seas
 import {proLevelPrefix,mainLeagueName} from './sim/club-names';
 import {regularSeasonDays} from './sim/retirement-honors';
 import {allstarMvps} from './sim/pro-allstar-result';
+import {teamClub} from './sim/team-ids';
+import {militaryChampionshipExcluded} from './sim/military-rules';
 
 export function lifetimeRecords(player:Player,year:number){
   const total=emptyRecord();
@@ -46,13 +48,31 @@ export const goldGloveLabel=(kind:string)=>kind.replace("골든글러브 · ",""
 export const careerHonorCategories=[{id:"national",label:"국가대표"},{id:"gold",label:"골든글러브"},{id:"allstar",label:"올스타"},{id:"individual",label:"개인 수상"}] as const;
 export const nationalHonorTitles:Record<NationalKind,string>={youth:'청소년 국가대표',wbc:'WBC 국가대표',olympics:'올림픽 국가대표',premier12:'프리미어12 국가대표',apbc:'APBC 국가대표'};
 export const isNationalSelection=(row:CareerHonor)=>Object.values(nationalHonorTitles).includes(row.title)||row.title==='성인 대표팀 합동훈련';
+// 선수가 한국시리즈 우승 팀 소속이었던 시즌(untilDate까지 끝난 시즌만)
+export function championshipSeasons(state:GameState,player:Player,untilDate=state.date):CareerHonor[]{
+  const pro=player.professional,year=Number(untilDate.slice(0,4)),championships:CareerHonor[]=[];
+  if(!pro)return championships;
+  const movements=[...(pro.movements??[])].sort((a,b)=>a.date.localeCompare(b.date));
+  for(const season of state.proWorld?.seasons??[]){
+    if(season.year>year||season.champion==null||season.endDate&&season.endDate>untilDate||championships.some(row=>row.year===season.year))continue;
+    // Resolve membership at the title, before offseason FA moves. Legacy saves
+    // without exact dates count only an unambiguous season-long club stint.
+    const movement=season.endDate?movements.findLast(row=>row.date<=season.endDate!):undefined;
+    const archived=player.career.find(row=>row.careerMode==='pro'&&row.year===season.year);
+    const clubs=new Set(pro.service.filter(row=>row.from<=season.year&&row.to>=season.year).map(row=>row.club));
+    const club=movement?movement.to:archived?.schoolId!==undefined?(archived.schoolId<0?null:teamClub(archived.schoolId)):clubs.size===1?[...clubs][0]:undefined;
+    // 현역 복무가 걸친 시즌에 1군 기록이 없으면 우승 기록을 받지 않는다
+    if(club===season.champion&&!militaryChampionshipExcluded(player,season.year,archived?.byLevel?.first))championships.push({year:season.year,title:'한국시리즈 우승',detail:clubName(state,club)});
+  }
+  return championships;
+}
 // 연도별 기록 표에 쓰는 시즌 수상 요약.
-// mvp: 1군 시즌 MVP, farmMvp: 2군 시즌 MVP, rookie: 신인왕, gold: 골든글러브, club: 구단 최우수 선수(1군이 2군보다 우선),
+// mvp: 1군 시즌 MVP, farmMvp: 2군 시즌 MVP, rookie: 신인왕, gold: 골든글러브, club: 구단 최우수 선수(1군이 2군보다 우선), champion: 한국시리즈 우승 시즌,
 // titles: 그 시즌 리그 1위(개인 타이틀) 지표 id(level별, 예: HR·avg·era)
-export type SeasonRecordHonors={mvp:boolean;farmMvp:boolean;rookie:boolean;gold:boolean;club?:'first'|'second';titles:Record<'first'|'second',Set<string>>};
+export type SeasonRecordHonors={mvp:boolean;farmMvp:boolean;rookie:boolean;gold:boolean;champion:boolean;club?:'first'|'second';titles:Record<'first'|'second',Set<string>>};
 export function seasonRecordHonors(state:GameState,playerId:string):Map<number,SeasonRecordHonors>{
   const result=new Map<number,SeasonRecordHonors>();
-  const entry=(year:number)=>{let row=result.get(year);if(!row){row={mvp:false,farmMvp:false,rookie:false,gold:false,titles:{first:new Set(),second:new Set()}};result.set(year,row);}return row;};
+  const entry=(year:number)=>{let row=result.get(year);if(!row){row={mvp:false,farmMvp:false,rookie:false,gold:false,champion:false,titles:{first:new Set(),second:new Set()}};result.set(year,row);}return row;};
   for(const season of state.proWorld?.seasons??[]){
     // 구단 최우수 선수는 시즌 종료와 함께 알려지므로 시상식 발표 여부와 상관없이 표시한다
     for(const award of season.awards){
@@ -70,6 +90,8 @@ export function seasonRecordHonors(state:GameState,playerId:string):Map<number,S
     }
     for(const row of season.individualAwards??[])if(row.winners.some(winner=>winner.playerId===playerId))entry(season.year).titles[row.level].add(row.metric);
   }
+  const player=state.players.find(row=>row.id===playerId);
+  if(player)for(const row of championshipSeasons(state,player))entry(row.year).champion=true;
   return result;
 }
 export function careerHonors(state:GameState):Record<CareerHonorCategory,CareerHonor[]>{

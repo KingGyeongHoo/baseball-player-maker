@@ -9,7 +9,8 @@ const pc=require('../.test-build/lib/sim/pro-career.js');
 const {revealDraftResult}=require('../.test-build/lib/sim/draft-outcome.js');
 const {developmentCalendar,careerLeagueTable}=require('../.test-build/lib/sim/pro-calendar.js');
 const {tryDevelopmentEvent}=require('../.test-build/lib/sim/pro-events.js');
-const {tryNationalEvent}=require('../.test-build/lib/sim/event-system.js');
+const {tryNationalEvent,resolveCareerEvent}=require('../.test-build/lib/sim/event-system.js');
+const save=require('../.test-build/lib/career-save.js');
 const {tryCareerOpportunity}=require('../.test-build/lib/sim/career-opportunities.js');
 const {autoPauseReason}=require('../.test-build/lib/auto-progress.js');
 const {playerSeasons,totalRecords}=require('../.test-build/lib/player-records.js');
@@ -49,6 +50,34 @@ test('direct pro entry evaluates current role skills before assigning status, sa
 const advance=s=>e.advanceWeek(s,e.getPlayer(s).trainingPolicy,e.getPlayer(s).stance);
 function forceTryout(s,success){for(let seed=0;seed<100000;seed++){const probe={rngStates:{...s.rngStates,draft:seed}};const roll=e.random(probe,'draft');if(success?roll<.1:roll>.9){s.rngStates.draft=seed;return;}}assert.fail('roll');}
 
+test('rookie signing bonus follows draft position and pays elite first-rounders up to 1 billion won',()=>{
+  const bonus=require('../.test-build/lib/sim/rookie-signing-bonus.js').rookieSigningBonus;
+  const at=(round,slot,ability,talent)=>bonus({overall:(round-1)*10+slot,round,slot,ability,talent});
+  assert.equal(at(1,1,80,10),1_000_000_000);assert.equal(at(1,10,80,10),1_000_000_000);
+  // 평범한 1라운더 1억~3억, 2·3라운드 6천만~8천만, 하위 라운드는 최저 연봉(3,300만) 언저리
+  assert.equal(at(1,1,68,7),300_000_000);assert.equal(at(1,10,65,3),100_000_000);
+  for(let slot=1;slot<=10;slot++){const v=at(1,slot,70,8);assert.ok(v>=100_000_000&&v<=300_000_000);}
+  assert.equal(at(2,1,66,7),80_000_000);assert.equal(at(2,10,62,5),70_000_000);assert.equal(at(3,10,62,5),60_000_000);
+  assert.equal(at(7,1,60,4),35_000_000);assert.equal(at(13,10,55,2),30_000_000);
+  assert.ok(at(1,1,78,10)>at(1,1,75,10)&&at(1,1,75,10)>at(1,1,72,10));
+  // 순번이 늦을수록 기본액은 줄어든다
+  for(let slot=2;slot<=10;slot++)assert.ok(at(1,slot,65,5)<at(1,slot-1,65,5));
+  // 오래된 결과처럼 라운드·순번이 없으면 전체 순위로 추정한다
+  assert.equal(bonus({overall:11,ability:62,talent:5}),at(2,1,62,5));
+});
+
+test('drafted rookies receive the signing bonus once at entry and keep it through save and load',()=>{
+  const s=graduate();Object.assign(s.draft[0],{ability:80,talent:10});
+  const next=pc.continueCareer(s,'join'),q=e.getPlayer(next),pro=q.professional;
+  assert.deepEqual(pro.bonuses,[{year:2028,club:0,contractId:pro.contract.id,kind:'signing',amount:1_000_000_000}]);
+  assert.equal(pro.earnings,1_000_000_000);
+  assert.match(next.careerNotice.message,/입단 계약금 10억 원/);
+  const restored=save.decodeCareerSave(save.serializeCareerSave(save.encodeCareerSave(next))).state;
+  assert.equal(e.getPlayer(restored).professional.earnings,1_000_000_000);
+  const plain=e.getPlayer(entered).professional;
+  assert.equal(plain.earnings,300_000_000);assert.equal(plain.bonuses.length,1);
+});
+
 test('joining the drafted club retains player, stats, talent, policy and school archive while retiring pro reputation',()=>{
   const old=graduate(),p=e.getPlayer(old),copy=structuredClone(old),next=pc.continueCareer(old,'join'),q=e.getPlayer(next);
   assert.deepEqual(old,copy);assert.equal(next.careerMode,'pro');assert.equal(q.teamId,20);assert.equal(next.postSchool.pro.level,'third');
@@ -77,19 +106,41 @@ test('pro calendar has 144 first-team, 117 second-team and nine spring games per
 });
 
 test('unqualified prospects remain in the farm team; call-up exchanges roster members once and preserves all personal records',()=>{
-  const s=fixture(),p=e.getPlayer(s);s.date='2028-03-15';p.professional.lastRegistration=s.date;assert.equal(pc.reviewProRoster(s),false);assert.equal(p.teamId,10);
+  let s=fixture(),p=e.getPlayer(s);s.date='2028-03-15';p.professional.lastRegistration=s.date;assert.equal(pc.reviewProRoster(s),false);assert.equal(p.teamId,10);
   s.date='2028-03-29';for(const key of Object.keys(p.stats))p.stats[key]=95;
   const before=s.players.length,record=structuredClone(p.seasonStats),first=s.players.filter(p=>p.teamId===0).length,farm=s.players.filter(p=>p.teamId===10).length;
-  assert.equal(pc.reviewProRoster(s),true);assert.equal(p.teamId,0);assert.equal(s.careerNotice.kind,'promoted');assert.equal(s.players.length,before);
+  // 내 선수의 승격은 수락/거절을 먼저 묻는다
+  assert.equal(pc.reviewProRoster(s),true);assert.equal(s.careerEvent.definitionId,'PRO-CALLUP');assert.equal(p.teamId,10);assert.equal(s.postSchool.pro.transactions.length,0);
+  s=resolveCareerEvent(s,'accept');p=e.getPlayer(s);assert.equal(s.careerEvent,null);assert.equal(p.professional.callUpOffer,undefined);
+  assert.equal(p.teamId,0);assert.equal(s.careerNotice.kind,'promoted');assert.equal(s.players.length,before);
   assert.equal(s.players.filter(p=>p.teamId===0).length,first);assert.equal(s.players.filter(p=>p.teamId===10).length,farm);assert.deepEqual(p.seasonStats,record);
   assert.equal(pc.reviewProRoster(s),false);assert.equal(s.postSchool.pro.transactions.length,1);
   delete s.careerNotice;s.date=s.postSchool.pro.nextReviewDate;p.injury={severity:'severe',startDate:s.date,unavailableUntil:e.addDays(s.date,20),originalPenalty:8,penaltyRemaining:8,penaltyRecoverDays:10};
   assert.equal(pc.reviewProRoster(s),true);assert.equal(p.teamId,20);assert.equal(s.careerNotice.kind,'demoted');assert.equal(s.postSchool.pro.transactions.length,2);
 });
 
+test('declining a first-team call-up keeps the player in the farm team for 14 days, then the next review asks again',()=>{
+  let s=fixture(),p=e.getPlayer(s);s.date='2028-03-29';for(const key of Object.keys(p.stats))p.stats[key]=95;
+  assert.equal(pc.reviewProRoster(s),true);assert.equal(s.careerEvent.definitionId,'PRO-CALLUP');
+  // 같은 심사에서 다른 포지션의 NPC 이동은 그대로 진행되고, 거절은 1군 명단을 더 바꾸지 않는다
+  const first=s.players.filter(q=>q.teamId===0).map(q=>q.id).sort();
+  assert.deepEqual(s.careerEvent.choices.map(c=>c.id),['accept','decline']);
+  s=resolveCareerEvent(s,'decline');p=e.getPlayer(s);
+  assert.equal(p.teamId,10);assert.equal(p.professional.callUpDeclinedUntil,e.addDays('2028-03-29',14));assert.equal(p.professional.callUpOffer,undefined);
+  assert.deepEqual(s.players.filter(q=>q.teamId===0).map(q=>q.id).sort(),first);assert.equal(s.postSchool.pro.transactions.length,0);
+  // 거절 기간 중에는 정기 심사가 다시 열려도 승격·제안이 없다
+  s.date=e.addDays('2028-03-29',3);s.proWorld.clubs[0].nextReview=s.date;
+  assert.equal(pc.reviewProRoster(s),false);assert.equal(s.careerEvent??null,null);assert.equal(p.teamId,10);
+  s.date=e.addDays('2028-03-29',14);s.proWorld.clubs[0].nextReview=s.date;
+  assert.equal(pc.reviewProRoster(s),true);assert.equal(s.careerEvent.definitionId,'PRO-CALLUP');assert.equal(p.teamId,10);
+  const restored=save.decodeCareerSave(save.serializeCareerSave(save.encodeCareerSave(s))).state;
+  assert.deepEqual(e.getPlayer(restored).professional.callUpOffer,p.professional.callUpOffer);
+});
+
 test('registration notice pauses before games/training and resumes the same seven days without duplicate swaps',()=>{
   let s=fixture(),p=e.getPlayer(s);for(const key of Object.keys(p.stats))p.stats[key]=95;s.date='2028-03-15';
-  const paused=advance(s);assert.equal(paused.date,s.date);assert.equal(paused.week,s.week);assert.equal(paused.weekProgress.remainingDays,7);assert.equal(paused.weekProgress.day.phase,'beforeGames');
+  const offered=advance(s);assert.equal(offered.careerEvent.definitionId,'PRO-CALLUP');assert.equal(offered.postSchool.pro.transactions.length,0);assert.equal(offered.weekProgress.day.phase,'beforeGames');
+  const paused=resolveCareerEvent(offered,'accept');assert.equal(paused.date,s.date);assert.equal(paused.week,s.week);assert.equal(paused.weekProgress.remainingDays,7);assert.equal(paused.weekProgress.day.phase,'beforeGames');
   assert.equal(paused.report.fatigue.training,0);assert.equal(paused.postSchool.pro.transactions.length,1);assert.equal(autoPauseReason(s,paused),null);
   s=advance(pc.acknowledgeCareer(paused));assert.equal(s.week,paused.week+1);assert.equal(s.postSchool.pro.transactions.length,1);assert.equal(s.weekProgress,undefined);
   close(s.postSchool.pro.firstTeamWeeks,1);assert.ok(!s.calendar.events.some(g=>g.status==='inProgress'));

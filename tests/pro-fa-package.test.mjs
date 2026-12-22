@@ -68,7 +68,8 @@ test('signing pays the bonus once, options pay by registration and season grade,
  for(const r of pro.assessments)delete r.seasonRank;
  const restored=e.getPlayer(save.decodeCareerSave(JSON.stringify(save.encodeCareerSave(s))).state);
  assert.deepEqual(restored.professional.contract.faPackage,offer.faPackage);
- assert.equal(restored.professional.bonuses.length,3);
+ // 입단 계약금 행은 신인 계약 것이라 이 FA 계약의 지급 행만 센다
+ assert.equal(restored.professional.bonuses.filter(row=>row.contractId===pro.contract.id).length,3);
 });
 
 test('negotiation raises the bonus and options with the salary, and the offer card shows the total',()=>{

@@ -39,6 +39,10 @@ export type ProfessionalPlayer = {
   lastAppearance?:string; lastRegistration?:string; lastEvaluation?:string; requestAfter?:string; tradeRequestAfter?:string; positionRequestYear?:number;
   /** 구단이 먼저 꺼내는 보직·포지션 변경 제안을 받지 않는다(훈련 센터 설정) */
   refuseRoleOffers?:true;
+  /** 수락/거절을 기다리는 1군 콜업 제안(내 선수만) */
+  callUpOffer?:{date:string;club:number;downId?:string;reason:string;rehab?:true};
+  /** 콜업을 거절한 뒤 다시 콜업되지 않는 마지막 날의 다음 날 */
+  callUpDeclinedUntil?:string;
   managedUntil?:string; roleTrial?:ProRoleTrial; unattachedYears:number;
   requestedEvaluationUntil?:string;
   twoWayReview?:{positions:{pitchingPosition:Position;battingPosition:Position};qualifiedDays:number;belowDays:number;lastDate?:string;nextProposalDate?:string};

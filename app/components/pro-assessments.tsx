@@ -22,11 +22,14 @@ export default function ProAssessments({state}:{state:GameState}){
   const proSeasons=p.career.filter(row=>row.careerMode==='pro');
   const contract=pro?.employment==='active'?pro.contract:null;
   const optionsPaid=(pro?.bonuses??[]).filter(row=>row.kind==='option'&&row.contractId===contract?.id).reduce((sum,row)=>sum+row.amount,0);
+  // 신인 입단 계약금(FA 계약금과 별도로 입단 계약에만 붙는다)
+  const rookieBonus=contract&&!contract.faPackage?(pro?.bonuses??[]).find(row=>row.kind==='signing'&&row.contractId===contract.id)?.amount:undefined;
   return <div className="compact-contract" aria-label="계약 요약과 시즌별 평가"><div className="compact-contract-metrics">
     <div><span>시즌 평가</span><div className="contract-assessment-value"><b>{summary.seasonScore===null?'미평가':summary.seasonScore.toFixed(1)}</b><SeasonGradeBadge score={summary.seasonScore} grade={summary.seasonGrade} rank={summary.seasonRank} war={summary.war?.equivalentWins} noAppearances={summary.noAppearances}/></div></div>
     <CareerMetric label="누적 평가" evaluation={summary.career.first}/>
     <div><span>남은 계약 기간</span><b>{summary.seasons?`${summary.seasons}시즌`:pro?.contract?"계약 만료":"미계약"}</b></div>
     <div><span>연봉</span><b>{salaryText(summary.salary)}</b></div>
+    {rookieBonus!==undefined&&<div><span>입단 계약금</span><b>{moneyText(rookieBonus)}</b></div>}
     {contract?.faPackage&&<div><span>FA 계약 총액</span><b>{moneyText(faPackageTotals(contract.salary,contract.endYear-contract.startYear+1,contract.faPackage).total)}</b><small>계약금 {moneyText(contract.faPackage.signingBonus)} · 옵션 수령 {moneyText(optionsPaid)}</small></div>}
   </div>{rows.length>0&&<details className="contract-season-evaluations"><summary>시즌별 평가 · {rows.length}시즌</summary><div className="table-scroll"><table><thead><tr>{['시즌','팀명','시즌평가','점수','가용성 보정','연봉','최종 등록'].map(label=><th key={label}>{label}</th>)}</tr></thead><tbody>{rows.map(row=>{
     const salary=row.salary!==undefined?row.salary:pro?.salaries.filter(item=>item.year===row.year).at(-1)?.salary??null;
