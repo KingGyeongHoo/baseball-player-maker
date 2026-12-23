@@ -33,7 +33,9 @@ export type MilitaryNpcTier='core'|'shuttle'|'veteran'|'stuck'|'young';
 export type MilitaryWindowLog={key:string;cohort:number;applicants:{sangmu:number;active:number;defer:number};accepted:number;drafted:number;rejected:number;active:number;forced:number;replaced:number;enlisted?:number;scandal?:string;
   npc?:Partial<Record<MilitaryNpcTier,[number,number]>>;unattached?:{deferred:number;forced:number;scandal:number}};
 export type MilitaryCohortBook={cohort:number;window:string;enlist:string;discharge:string;accepted:{id:string;position:Position}[];reserves:Partial<Record<Position,string[]>>;enlisted?:true};
-export type MilitaryWorld={version:1;since:string;handled:string[];window?:MilitaryWindow;cohorts:MilitaryCohortBook[];log:MilitaryWindowLog[]};
+export type MilitaryWorld={version:1;since:string;
+  /** 2: 메달 면제를 출전 여부와 관계없이 대회 명단 전원에게 준다(예전 저장은 지난 대회를 한 번 다시 확인) */
+  exemptionVersion?:2;handled:string[];window?:MilitaryWindow;cohorts:MilitaryCohortBook[];log:MilitaryWindowLog[]};
 
 export const militaryRules={
   sangmuMaxAge:27,deferMaxAge:29,scandalChance:.05,
@@ -128,7 +130,9 @@ export function ensureMilitarySystem(s:GameState){
   const first=w.militaryVersion!==1||!w.military;
   if(first){w.militaryVersion=1;w.military={version:1,since:s.date,handled:[],cohorts:[],log:[]};}
   for(const p of s.players)if(p.professional&&!p.military)p.military=initialStatus(s,p,w.year);
-  if(first){for(const entry of s.nationalTeams??[])exemptNationalMedalists(s,entry);
+  // 지난 메달 대회의 면제를 현재 기준(명단 전원)으로 한 번 다시 적용한다. 벤치에만 있던 선수가 예전 기준으로 빠졌을 수 있다
+  if(w.military!.exemptionVersion!==2){w.military!.exemptionVersion=2;for(const entry of s.nationalTeams??[])exemptNationalMedalists(s,entry);}
+  if(first){
     // 첫 선수단에서 최소 인원이 모자란 포지션은 가장 최근 기수로 보충한다(몰수패 방지)
     const latest=s.players.filter(p=>p.teamId===MUNGYEONG_TEAM&&p.military?.status==="serving").sort((a,b)=>(b.military!.cohort??0)-(a.military!.cohort??0))[0]?.military;
     if(latest?.cohort&&latest.enlist&&latest.discharge)fillMungyeongMinimum(s,{cohort:latest.cohort,enlist:latest.enlist,discharge:latest.discharge},{year:w.year,kind:"april"},new Set(),true);
@@ -541,7 +545,7 @@ export function reviewMilitaryCalendar(s:GameState){
 
 // ---- 면제 ----
 /**
- * 올림픽 메달(금·은·동) 또는 WBC 4강: 대한민국 명단에서 실제로 출전한 미필 선수를 면제한다.
+ * 올림픽 메달(금·은·동) 또는 WBC 4강: 대한민국 대회 명단에 든 미필 선수를 면제한다. 실제 출전 여부는 따지지 않는다(벤치 선수도 메달 멤버).
  * 국제대회 결산(finishNational) 때, 그리고 병역 제도 시작 때 지난 대회에 대해 실행한다.
  */
 export function exemptNationalMedalists(s:GameState,entry:NationalSelection){
@@ -554,7 +558,6 @@ export function exemptNationalMedalists(s:GameState,entry:NationalSelection){
   if(!reason)return 0;
   let count=0;
   for(const member of t.countries[0]?.players??[]){
-    if(!(member.records.batting.PA>0||member.records.pitching.BF>0))continue;
     const p=s.players.find(q=>q.id===(member.sourceId??member.id));if(!p?.professional)continue;
     const m=p.military;if(m&&m.status!=="pending")continue;
     p.military={...(m??{}),status:"exempt",exemptReason:reason};delete p.military.next;

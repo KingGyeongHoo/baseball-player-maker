@@ -176,17 +176,24 @@ test('현역 입대·전역 연도에는 개인 타이틀을 받지 못한다', 
   assert.ok(!MR.militaryServiceYear(star,year));
 });
 
-test('면제: 올림픽 메달·WBC 4강에 실제 출전한 미필 선수만', ()=>{
+test('면제: 올림픽 메달·WBC 4강 대회 명단의 미필 선수(벤치 포함)', ()=>{
   const s=fixture(),year=s.proWorld.year;
   const [a,b,c]=s.players.filter(p=>p.id!==s.playerId&&p.military?.status==='pending').slice(0,3);
   c.military={status:'done'};
   const member=(p,pa)=>({id:p.id,sourceId:p.id,name:p.name,position:p.position,records:line({PA:pa})});
   const olympics={kind:'olympics',year,tournament:{finished:`${year}-08-10`,champion:2,bronze:0,countries:[{id:0,name:'대한민국',players:[member(a,8),member(b,0),member(c,5)]}],games:[]}};
-  assert.equal(M.exemptNationalMedalists(s,olympics),1);
+  // 벤치에만 있던 b도 메달 멤버라 면제, 이미 군필인 c는 그대로
+  assert.equal(M.exemptNationalMedalists(s,olympics),2);
   assert.equal(a.military.status,'exempt');assert.match(a.military.exemptReason,/올림픽 동메달/);
-  assert.equal(b.military.status,'pending');assert.equal(c.military.status,'done');
-  const wbc={kind:'wbc',year,tournament:{finished:`${year}-03-20`,champion:1,countries:[{id:0,name:'대한민국',players:[member(b,4)]}],games:[{homeTeamId:0,awayTeamId:1,status:'completed',advancingTeamId:1,national:{stage:'semi'}}]}};
-  assert.equal(M.exemptNationalMedalists(s,wbc),1);assert.match(b.military.exemptReason,/WBC 4강/);
+  assert.equal(b.military.status,'exempt');assert.match(b.military.exemptReason,/올림픽 동메달/);assert.equal(c.military.status,'done');
+  const [d]=s.players.filter(p=>p.id!==s.playerId&&p.military?.status==='pending');
+  const wbc={kind:'wbc',year,tournament:{finished:`${year}-03-20`,champion:1,countries:[{id:0,name:'대한민국',players:[member(d,0)]}],games:[{homeTeamId:0,awayTeamId:1,status:'completed',advancingTeamId:1,national:{stage:'semi'}}]}};
+  assert.equal(M.exemptNationalMedalists(s,wbc),1);assert.match(d.military.exemptReason,/WBC 4강/);
+  // 예전 기준으로 벤치 선수가 빠진 저장 파일: 병역 제도 점검 때 지난 대회를 한 번 다시 확인한다
+  const old=fixture(),[bench]=old.players.filter(p=>p.id!==old.playerId&&p.military?.status==='pending');
+  old.nationalTeams=[{kind:'olympics',year,tournament:{finished:`${year}-08-10`,champion:2,bronze:0,countries:[{id:0,name:'대한민국',players:[member(bench,0)]}],games:[]}}];
+  delete old.proWorld.military.exemptionVersion;M.ensureMilitarySystem(old);
+  assert.equal(bench.military.status,'exempt');assert.equal(old.proWorld.military.exemptionVersion,2);
   const premier={kind:'premier12',year,tournament:{finished:`${year}-11-20`,champion:0,countries:[{id:0,players:[]}],games:[]}};
   assert.equal(M.exemptNationalMedalists(s,premier),0);
 });
