@@ -165,6 +165,21 @@ test('the user on Pohang sees pro-club offers with a starting level and can acce
   assert.equal(back.state.proWorld.farmClub.scouting.year,year);
 });
 
+test('pro clubs bid for a Pohang player only when he is a first-team starter for that club',()=>{
+  const winter=(strongClubs)=>{
+    const s=offseason(structuredClone(pohangTemplate)),year=s.proWorld.year+1,p=e.getPlayer(s);boost(p,95);p.age=21;
+    for(const q of s.players)if(q.id!==p.id&&strongClubs.includes(q.teamId)&&q.position===p.position)boost(q,99);
+    ph.reviewPohangScouting(s,year);return {s,p,scout:s.proWorld.farmClub.scouting.offers};
+  };
+  const all=structuredClone(pohangTemplate).proWorld.clubs.map(c=>c.id).filter(ids.hasFirstTeam);
+  // 모든 구단 1군 같은 포지션 주전이 더 강하면 제안이 없다
+  const none=winter(all);assert.equal(none.scout.length,0);
+  // 한 구단만 주전급 기준 아래면 그 구단만 제안하고, 1군에서 시작한다
+  const open=all[0],one=winter(all.filter(c=>c!==open));
+  assert.ok(one.scout.length>=1);assert.ok(one.scout.every(o=>o.club===open&&o.startingLevel==='first'),JSON.stringify(one.scout.map(o=>[o.club,o.startingLevel])));
+  assert.ok(ph.meetsFirstTeamStarterBar(one.s,open,one.p));assert.ok(!ph.meetsFirstTeamStarterBar(one.s,all[1],one.p));
+});
+
 test('Pohang renews a user who holds the roster standard and releases one who does not, without re-offering that winter',()=>{
   const winter=(ability,age=21)=>{const s=offseason(structuredClone(pohangTemplate)),p=e.getPlayer(s);boost(p,ability);p.age=age;market.openContractMarket(s);return {s,p,offers:s.proWorld.market.offers};};
   const kept=winter(60);assert.ok(kept.offers.some(o=>o.pohang==='renewal'));assert.equal(kept.p.professional.employment,'active');

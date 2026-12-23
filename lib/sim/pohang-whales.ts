@@ -315,6 +315,20 @@ function firstTeamBench(s:GameState){
   const median=(a:number[])=>{a.sort((x,y)=>x-y);return a[Math.floor(a.length/2)]??72;};
   return {bat:median(bats),arm:median(arms)};
 }
+/**
+ * 구단 1군 주전급 기준(같은 포지션 출전평가). 포항 선수는 이 기준 이상이어야 그 구단의 영입 제안을 받는다.
+ * 야수: 같은 포지션 1군 주전(최고 평가). 그 포지션 1군 선수가 없으면 1군 야수 9번째(주전 라인업 최하위).
+ * 선발: 1군 선발 5번째(로테이션 마지막). 불펜(중간계투·마무리): 1군 불펜 4번째(필승조 마지막).
+ */
+export function firstTeamStarterBar(s:GameState,club:number,p:Player){
+  const first=s.players.filter(q=>q.id!==p.id&&q.teamId===club&&q.professional?.employment==="active");
+  const nth=(rows:Player[],n:number)=>{const a=rows.map(q=>roleScore(q)).sort((x,y)=>y-x);return a.length?a[Math.min(n,a.length)-1]:0;};
+  if(p.position==="SP")return nth(first.filter(q=>q.position==="SP"),5);
+  if(pitches(p))return nth(first.filter(q=>q.position==="RP"||q.position==="CP"),4);
+  const same=first.filter(q=>q.position===p.position);
+  return same.length?nth(same,1):nth(first.filter(q=>!pitches(q)),9);
+}
+export const meetsFirstTeamStarterBar=(s:GameState,club:number,p:Player)=>roleScore(p)>=firstTeamStarterBar(s,club,p);
 /** 공로 점수: 1군 중앙값 대비 능력 + 2군 시즌 순위 등급 + 나이. PRO_OFFER_THRESHOLD 이상이 제안 대상 */
 export const PRO_OFFER_THRESHOLD=-4;
 export function pohangMerit(s:GameState,p:Player,season:number,bench=firstTeamBench(s)){
@@ -340,6 +354,7 @@ export function pohangOfferSlots(seed:string,year:number){
  * 단, FA 자격을 쓴 계약이 아니므로 N차 FA·재FA 기간에는 넣지 않는다(signContract 참고).
  */
 function scoutOffer(s:GameState,p:Player,club:number,year:number,level:"first"|"second",merit:number):ContractOffer|null{
+  if(!hasFirstTeam(club)||!meetsFirstTeamStarterBar(s,club,p))return null;
   let start:ProSquad=level;
   let placement=contractPlacement(s,p,club,false,[],start);
   if(!placement&&start==="first"){start="second";placement=contractPlacement(s,p,club,false,[],start);}
@@ -381,7 +396,7 @@ export function reviewPohangScouting(s:GameState,year:number){
   const club=ledger(s);if(club.scouting?.year===year)return;
   const season=year-1,bench=firstTeamBench(s),log=pohangLog(s,year),userOffers:ContractOffer[]=[];
   const rows=pohangMembers(s).filter(p=>p.proContract?.status!=="developmental"&&age(p)<=34&&!p.injuryRetirement&&!(p.injury&&p.injury.unavailableUntil>`${year}-04-01`))
-    .map(p=>({p,merit:pohangMerit(s,p,season,bench)})).filter(r=>r.merit>=PRO_OFFER_THRESHOLD).sort((a,b)=>b.merit-a.merit||a.p.id.localeCompare(b.p.id));
+    .map(p=>({p,merit:pohangMerit(s,p,season,bench)})).filter(r=>r.merit>=PRO_OFFER_THRESHOLD&&s.proWorld!.clubs.some(c=>hasFirstTeam(c.id)&&meetsFirstTeamStarterBar(s,c.id,r.p))).sort((a,b)=>b.merit-a.merit||a.p.id.localeCompare(b.p.id));
   const slots=pohangOfferSlots(s.seed,year),chosen:typeof rows=[];
   const user=rows.find(r=>r.p.id===s.playerId);if(user&&user.merit>=PRO_OFFER_THRESHOLD+8)chosen.push(user);
   const pool=rows.filter(r=>!chosen.includes(r));
@@ -393,7 +408,8 @@ export function reviewPohangScouting(s:GameState,year:number){
   }
   // 선정된 선수마다 여러 구단이 FA처럼 경쟁 입찰한다. NPC는 가장 큰 제안을, 사용자는 직접 고른다.
   for(const {p,merit} of chosen){
-    const level=roleScore(p)>=(pitches(p)?bench.arm:bench.bat)&&p.teamId===PH2()?"first":"second";
+    // 주전급 기준을 넘은 선수만 제안받으므로 1군에서 시작한다(자리가 없으면 scoutOffer가 2군으로 낮춘다)
+    const level="first";
     // 사용자 선수의 계약 화면은 제안을 최대 3개까지 보여 준다
     const want=Math.min(p.id===s.playerId?3:4,bidderCount(s,p,year,merit)),bids:ContractOffer[]=[];
     for(const id of clubsByNeed(s,p,year)){if(bids.length>=want)break;const offer=scoutOffer(s,p,id,year,level,merit);if(offer)bids.push(offer);}
