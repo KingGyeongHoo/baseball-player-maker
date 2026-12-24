@@ -75,6 +75,15 @@ test('veterans may decline and developmental status affects growth rather than c
   p.age=19;p.proContract.status='developmental';const dev=report(s),growth=evaluationProjections(dev,r.evaluationReference(s).parameters);assert.ok(growth[0].registeredBase.batting>=growth[0].fields.batting.base);p.proContract.status='regular';assert.deepEqual(report(s).tools,dev.tools);
   p.professional.employment='freeAgent';p.professional.unattachedYears=1;p.teamId=-1;assert.equal(evaluationProjections(report(s),r.evaluationReference(s).parameters).length,0);
 });
+test('veteran projections lose exactly what the next season change takes, and the profile is not stored in monthly records',()=>{
+  const {applyAging}=require('../.test-build/lib/sim/pro-growth.js'),s=fixture(true),p=e.getPlayer(s);p.age=39;for(const k of Object.keys(p.stats))p.stats[k]=85;
+  const current=report(s),next=evaluationProjections(current,r.evaluationReference(s).parameters)[0].fields,aged=structuredClone(p);
+  aged.age=40;applyAging(aged,aged.professional.agedYear+1);
+  const mean=keys=>keys.reduce((n,k)=>n+aged.stats[k],0)/keys.length;
+  assert.ok(Math.abs(next.batting.base-mean(['contact','power','speed','defense']))<1e-9);assert.ok(Math.abs(next.pitching.base-mean(['velocity','control','movement']))<1e-9);
+  assert.ok(next.batting.low<next.batting.base&&next.batting.base<next.batting.high&&next.batting.high<85);
+  assert.equal(current.declineStart,p.professional.agingProfile.declineStart);const stored=a.compactEvaluation(current,'x');assert.equal(stored.age,39);assert.equal('declineStart' in stored,false);
+});
 test('two-way fields retain independent samples and role recommendations grant no eligibility',()=>{
   const s=fixture(true),p=e.getPlayer(s),before=[...p.eligiblePositions];p.twoWay={pitchingPosition:'SP',battingPosition:'SS',nextAssignment:'batting',reputationBonus:0};p.seasonByLevel.first=batting(300,90,10,30);p.seasonByLevel.first.pitching={...pitching(30,18,8,3,1).pitching};
   const q=report(s);assert.equal(q.performance.first.batting.confidence,'시즌 내 근거 축적');assert.equal(q.performance.first.pitching.confidence,'제한된 표본');assert.deepEqual(p.eligiblePositions,before);assert.ok(q.roles.every(row=>before.some(pos=>e.roleFor(pos)===row.role)));

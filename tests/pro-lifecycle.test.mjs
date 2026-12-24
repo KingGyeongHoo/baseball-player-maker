@@ -21,7 +21,7 @@ test('age growth factors and developmental/free-agent factors apply exactly once
 });
 test('aging starts after the fixed physical prime and applies once per year with a minimum of one',()=>{
   const p=e.getPlayer(fixture());p.age=35;p.professional.agingOffset=0;p.professional.agingProfile={version:1,physical:50,peakStart:28,declineStart:32,loss:{}};p.proContract.status='developmental';const before={...p.stats};growth.applyAging(p,2029);
-  close(before.speed-p.stats.speed,.45);close(before.power-p.stats.power,.325);close(before.control-p.stats.control,.05);const copy={...p.stats};assert.deepEqual(growth.applyAging(p,2029),{});assert.deepEqual(p.stats,copy);assert.equal(p.age,35);
+  close(before.speed-p.stats.speed,2.8);close(before.power-p.stats.power,2.05);close(before.control-p.stats.control,1.35);const copy={...p.stats};assert.deepEqual(growth.applyAging(p,2029),{});assert.deepEqual(p.stats,copy);assert.equal(p.age,35);
   p.stats.speed=1;growth.applyAging(p,2030);assert.equal(p.stats.speed,1);assert.equal(p.professional.agingOffset,0);
 });
 test('season transition preserves IDs, skill fractions, contracts, pending long injuries, old records and registration where valid',()=>{

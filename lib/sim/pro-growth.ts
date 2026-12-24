@@ -2,16 +2,8 @@ import { statKeys, type Player, type Stats, type Stat } from "./types";
 import type { AgingProfile } from "./pro-types";
 import {handednessGrowth} from './handedness';
 import {conditioningEffectMultiplier,winterShopBenefit} from './offseason-shop';
+import {isAgingCappedStat,isPhysicalStat,yearlyAgingLoss} from './aging-curve';
 
-const physicalStats: readonly Stat[] = [
-  "power",
-  "speed",
-  "velocity",
-  "arm",
-  "stamina",
-  "recovery",
-];
-export const isPhysicalStat = (key: Stat) => physicalStats.includes(key);
 export function agingProfile(player: Player): AgingProfile {
   if (player.professional?.agingProfile)
     return player.professional.agingProfile;
@@ -75,12 +67,13 @@ export function professionalGrowth(player: Player, key?: Stat) {
     (player.professional?.employment === "freeAgent" ? 0.6 : 1)
   );
 }
-// The physical ceiling uses the player's recorded best, not a hidden potential OVR.
+// The aging ceiling uses the player's recorded best, not a hidden potential OVR.
+// Every ability except BQ is capped once the decline starts.
 export function limitPhysicalGrowth(player: Player, key: Stat, value: number) {
   if (
     player.careerMode !== "pro" ||
     !player.professional ||
-    !isPhysicalStat(key) ||
+    !isAgingCappedStat(key) ||
     value <= player.stats[key]
   )
     return value;
@@ -96,44 +89,16 @@ export function applyAging(player: Player, year: number): Partial<Stats> {
   const pro = player.professional;
   if (!pro || pro.agedYear >= year) return {};
   initializeAgingProfile(player);
-  const profile = pro.agingProfile!,
-    elapsed = (player.age ?? 19) - profile.declineStart;
+  const profile = pro.agingProfile!;
   const lossMultiplier=winterShopBenefit(player,'conditioning',year)? conditioningEffectMultiplier : 1;
   const changes: Partial<Stats> = {};
   for (const key of statKeys) {
-    const fast =
-      elapsed < 0
-        ? 0
-        : elapsed < 3
-          ? 0.15 + 0.1 * elapsed
-          : elapsed < 6
-            ? 0.45 + 0.15 * (elapsed - 3)
-            : Math.min(2.2, 0.9 + 0.15 * (elapsed - 6));
-    const body =
-      elapsed < 0
-        ? 0
-        : elapsed < 3
-          ? 0.1 + 0.075 * elapsed
-          : elapsed < 6
-            ? 0.325 + 0.1 * (elapsed - 3)
-            : Math.min(1.8, 0.65 + 0.125 * (elapsed - 6));
-    const rate =
-      key === "speed" || key === "velocity"
-        ? fast
-        : isPhysicalStat(key)
-          ? body
-          : key === "bq"
-            ? elapsed < 8
-              ? 0
-              : Math.min(0.2, 0.05 + 0.025 * (elapsed - 8))
-            : elapsed < 3
-              ? 0
-              : Math.min(0.8, 0.05 + 0.05 * (elapsed - 3));
+    const rate = yearlyAgingLoss(key, player.age ?? 19, profile.declineStart);
     const before = player.stats[key];
     pro.peak[key] = Math.max(pro.peak[key], before);
     player.stats[key] = Math.max(1, before - rate*lossMultiplier);
     changes[key] = player.stats[key] - before;
-    if (isPhysicalStat(key))
+    if (isAgingCappedStat(key))
       profile.loss[key] = (profile.loss[key] ?? 0) - changes[key]!;
   }
   pro.agedYear = year;

@@ -21,7 +21,7 @@ export type ReputationBreakdown={modelVersion:string;assessedAt:string|null;abil
 export type ExpectedMatchup={bb:number;hit:number;k:number;single:number;double:number;triple:number;hr:number;obp:number;slg:number;ops:number;opponents:number};
 export type EvaluationSnapshot={
   id:string;version:1;modelVersion:string;balanceVersion:string;playerId:string;playerName:string;date:string;season:number;reason:EvaluationReason;mode:"school"|"pro";
-  grade:number;graduationYear:number|null;age:number|null;teamId:number;teamName:string;position:Position;role:Role;eligiblePositions:Position[];twoWay:boolean;
+  grade:number;graduationYear:number|null;age:number|null;declineStart?:number;teamId:number;teamName:string;position:Position;role:Role;eligiblePositions:Position[];twoWay:boolean;
   referenceId:string;referenceSource:EvaluationReference["source"];referenceCreatedAt:string;
   stats:Stats;stance:Stance;tools:{stat:Stat;value:number;grade:number;continuous:number;mean:number;sd:number;population:number;fallback:boolean;cohortRank?:number;cohortSize?:number}[];
   publicTalent:Record<EvaluationField,{label:string;min:number;max:number}>;

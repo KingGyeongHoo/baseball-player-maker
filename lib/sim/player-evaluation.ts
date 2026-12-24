@@ -2,6 +2,7 @@ import {available,emptyRecord,hash,isPitcher,labels,mergeRecord,roleFor,roleLabe
 import {draftAssessment} from "./draft";
 import {migratePackedRecord} from '../record-schema';
 import {evaluationReference,EVALUATION_MODEL,gradeTool,standardMatchup} from "./evaluation-reference";
+import {agingProfile} from "./pro-growth";
 import {performanceEvidence,weightedRecords} from "./evaluation-metrics";
 import {reputationBreakdown} from "./evaluation-reputation";
 import {statKeys,type GameState,type Player,type RecordLine,type Role,type Stat} from "./types";
@@ -77,7 +78,7 @@ function createEvaluationInputs(s:GameState,p:Player,context:Context,reason:Eval
   const tools=statKeys.map(stat=>{const ref=reference.tools[stat],field=pitchingKeys.includes(stat)?"pitching":battingKeys.includes(stat)?"batting":isPitcher(p.primaryRole)?"pitching":"batting",member=!!p.twoWay||isPitcher(p.primaryRole)===(field==="pitching"),cohort=member?context.cohorts.get(`${p.grade}:${field}`)?.get(stat):undefined;return {stat,value:p.stats[stat],...gradeTool(p.stats[stat],ref),mean:ref.mean,sd:ref.sd,population:ref.size,fallback:ref.fallback,...(cohort?.size?{cohortRank:cohortRank(cohort.values,p.stats[stat]),cohortSize:cohort.size}:{})};});
   const previous=p.evaluationHistory?.filter(r=>r.date<s.date).at(-1),changes=previous?Object.fromEntries(statKeys.filter(k=>Math.abs(p.stats[k]-previous.stats[k])>1e-8).map(k=>[k,p.stats[k]-previous.stats[k]])):null;
   const roleField=isPitcher(p.primaryRole)?"pitching":"batting",firstSample=records.first?count(records.first,roleField):0;
-  return {id:`${EVALUATION_MODEL}:${p.id}:${s.calendar.seasonYear}:${s.date}:${reason}`,version:1,modelVersion:EVALUATION_MODEL,balanceVersion:s.balanceVersion,playerId:p.id,playerName:p.name,date:s.date,season:s.calendar.seasonYear,reason,mode:pro?"pro":"school",grade:p.grade,graduationYear:school?s.calendar.seasonYear+3-p.grade:null,age:p.age??null,teamId:p.teamId,teamName:teamById(s,p.teamId)?.name??"무소속",position:p.position,role:p.primaryRole,eligiblePositions:[...p.eligiblePositions],twoWay:!!p.twoWay,
+  return {id:`${EVALUATION_MODEL}:${p.id}:${s.calendar.seasonYear}:${s.date}:${reason}`,version:1,modelVersion:EVALUATION_MODEL,balanceVersion:s.balanceVersion,playerId:p.id,playerName:p.name,date:s.date,season:s.calendar.seasonYear,reason,mode:pro?"pro":"school",grade:p.grade,graduationYear:school?s.calendar.seasonYear+3-p.grade:null,age:p.age??null,...(pro&&p.professional?{declineStart:agingProfile(p).declineStart}:{}),teamId:p.teamId,teamName:teamById(s,p.teamId)?.name??"무소속",position:p.position,role:p.primaryRole,eligiblePositions:[...p.eligiblePositions],twoWay:!!p.twoWay,
     referenceId:reference.id,referenceSource:reference.source,referenceCreatedAt:reference.createdAt,stats:{...p.stats},stance:{...p.stance},tools,publicTalent:{batting:publicTalent(p,"batting"),pitching:publicTalent(p,"pitching")},records,recent,
     evidence:{games:games.length,opponents:opponents.size,from:games[0]?.date??null,to:games.at(-1)?.date??null,competitions:[...competitions.values()],opponentSnapshotGames:games.filter(g=>g.evaluationEnvironment).length},growth:previous&&changes?{from:previous.date,to:s.date,changes}:null,
     health:{fatigue:p.fatigue,forcedRest:p.forcedRest,injuryUntil:p.injury?.unavailableUntil??null,penalty:p.injury?.penaltyRemaining??0,available:available(p,s.date),developmental:p.proContract?.status==="developmental",transferWeeks:p.transferAdaptation?.weeksRemaining??0,unattached:p.professional?.employment==="freeAgent",unattachedYears:p.professional?.unattachedYears??0},availability:p.evaluationAvailability?{...p.evaluationAvailability}:null,
@@ -114,7 +115,7 @@ export function archiveEvaluationContext(s:GameState,context:Context,reason:Eval
   return {id:`${EVALUATION_MODEL}:${context.reference.mode}:${s.calendar.seasonYear}:${s.date}:${reason}`,date:s.date,year:s.calendar.seasonYear,mode:context.reference.mode,referenceId:context.reference.id,league,leagueSeasons:context.leagueSeasons,history:Object.fromEntries([...context.history].map(([key,r])=>[key,packEvaluationRecord(r)])),parameters:{...context.reference.parameters}};
 }
 export function compactEvaluation(report:EvaluationInputs,contextId:string):EvaluationObservation {
-  const excluded=new Set(["records","recent","evidence","performance","multiyear","model","roles","tools"]);
+  const excluded=new Set(["records","recent","evidence","performance","multiyear","model","roles","tools","declineStart"]);
   const base=Object.fromEntries(Object.entries(report).filter(([key])=>!excluded.has(key))) as Omit<EvaluationObservation,"contextId"|"records"|"recent"|"evidence"|"cohort">;
   return {...base,contextId,records:{school:report.records.school?packEvaluationRecord(report.records.school):null,first:report.records.first?packEvaluationRecord(report.records.first):null,second:report.records.second?packEvaluationRecord(report.records.second):null,postseason:report.records.postseason?packEvaluationRecord(report.records.postseason):null},
     cohort:report.tools.flatMap(t=>t.cohortRank!==undefined?[{stat:t.stat,rank:t.cohortRank,size:t.cohortSize!}]:[]),

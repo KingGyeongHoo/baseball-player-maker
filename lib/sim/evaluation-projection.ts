@@ -1,5 +1,6 @@
 import {statKeys,type Stat,type Stats} from "./types";
 import {talentMultiplier} from './talent';
+import {isAgingCappedStat,yearlyAgingLoss} from './aging-curve';
 import type {EvaluationProjection,EvaluationSnapshot} from "./player-evaluation-types";
 
 const batter:Stat[]=["contact","power","speed","defense"],pitcher:Stat[]=["velocity","control","movement"];
@@ -12,10 +13,12 @@ export function evaluationProjections(report:EvaluationSnapshot,configuration:Re
     const stats={...report.stats},start=Date.parse(report.date),end=Math.max(start,Date.parse(target)),step=365.25/40*86400000,c=configuration;
     const slowdown=(value:number)=>{for(let i=1;i<=5;i++)if(value<c[`growth.break${i}`])return c[`growth.factor${i-1}`];return c["growth.factor5"];};
     const focus=(n:number)=>n===0?0:c["training.focus_min"]+c["training.focus_span"]*Math.log(n)/Math.log(c["training.max_each"]);
+    // 보수적·낙관적 전망은 노화를 한 살 빠르게·늦게 본다. 하락 시작 뒤에는 야구 지능만 성장한다
+    const declineStart=report.declineStart??Infinity,agingShift=[1,0,-1][scenario];
     let agedYear=report.season,age=report.age??15+report.grade;
     for(let date=start;date<end;date+=step){
       const current=new Date(date),currentYear=current.getUTCFullYear()-(current.getUTCMonth()<2?1:0),pro=report.mode==="pro"||date>=Date.parse(`${report.graduationYear!+1}-03-01`);
-      if(currentYear>agedYear){age+=currentYear-agedYear;agedYear=currentYear;if(pro){const agingAge=age+[2,0,-2][scenario],band=agingAge<30?0:agingAge<=32?1:agingAge<=35?2:agingAge<=38?3:4;for(const k of statKeys){const rates=k==="speed"||k==="velocity"?[0,.3,.7,1.2,1.8]:["power","arm","stamina","recovery"].includes(k)?[0,.15,.45,.9,1.4]:k==="bq"?[0,0,0,0,.1]:[0,0,.1,.35,.7];stats[k]=Math.max(1,stats[k]-rates[band]);}}}
+      if(currentYear>agedYear){age+=currentYear-agedYear;agedYear=currentYear;if(pro)for(const k of statKeys)stats[k]=Math.max(1,stats[k]-yearlyAgingLoss(k,age+agingShift,declineStart));}
       const efficiency=!pro?1:age<=22?1.2:age<=26?1.1:age<=29?1:age<=32?.8:age<=35?.6:age<=38?.4:.25;
       const injured=report.health.injuryUntil&&date<Date.parse(report.health.injuryUntil);
       const participation=injured?0:[.6,.85,1][scenario],fraction=Math.min(1,(end-date)/step);
@@ -23,6 +26,7 @@ export function evaluationProjections(report:EvaluationSnapshot,configuration:Re
       const neutral=c["fatigue.plan_neutral_base"]+c["fatigue.plan_neutral_stat"]*stats.recovery;
       const physical=neutral<8/35?1:2;
       for(const k of statKeys){
+        if(pro&&isAgingCappedStat(k)&&age+agingShift>=declineStart)continue;
         const field=pitcher.includes(k)?"pitching":"batting",known=report.publicTalent[field],talent=scenario===0?known.min:scenario===2?known.max:(known.min+known.max)/2;
         const mult=talentMultiplier(talent,c['talent.min_mult'],c['talent.max_mult']);
         const allocation=report.twoWay?1:(report.role==="선발"||report.role==="중간계투"||report.role==="마무리"?pitcher:batter).includes(k)?2:0;

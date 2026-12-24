@@ -16,7 +16,8 @@ import {validRunExpectancyBook} from "./sim/run-expectancy";
 import {validSeasonEvaluation} from './sim/pro-season-evaluation';
 import {validSeasonRank} from './sim/pro-season-ranking';
 import {clearProfessionalReputation} from "./sim/pro-selection";
-import {initializeAgingProfile,isPhysicalStat} from "./sim/pro-growth";
+import {initializeAgingProfile} from "./sim/pro-growth";
+import {isAgingCappedStat} from "./sim/aging-curve";
 import {syncJerseyNumbers} from "./jersey-numbers";
 import {discardRetiredPlayers} from "./sim/retired-records";
 import {syncProClubNames} from "./sim/club-names";
@@ -103,7 +104,7 @@ export function validateCareerState(value:unknown):asserts value is GameState {
     const retry=p.professional?.developmentalRetry;
     if(retry&&(!Number.isInteger(retry.year)||!Number.isInteger(retry.deadlineYear)||retry.deadlineYear<retry.year||retry.deadlineYear-retry.year>(assessments?.filter(row=>row.clubGamesShortage&&row.year>=retry.year&&row.year<retry.deadlineYear).length??0)||!Number.isInteger(retry.club)||retry.club<0||retry.club>=12))throw new Error("신고 재영입 기한을 복원할 수 없습니다.");
     const aging=p.professional?.agingProfile;
-    if(aging&&(aging.version!==1||!Number.isFinite(aging.physical)||aging.physical<0||aging.physical>100||!Number.isInteger(aging.peakStart)||aging.peakStart<20||aging.peakStart>32||!Number.isInteger(aging.declineStart)||aging.declineStart<=aging.peakStart||aging.declineStart>40||!aging.loss||Object.entries(aging.loss).some(([key,n])=>!statKeys.includes(key as typeof statKeys[number])||!isPhysicalStat(key as typeof statKeys[number])||!Number.isFinite(n)||n!<0||n!>100)))throw new Error("전성기·노화 기록을 복원할 수 없습니다.");
+    if(aging&&(aging.version!==1||!Number.isFinite(aging.physical)||aging.physical<0||aging.physical>100||!Number.isInteger(aging.peakStart)||aging.peakStart<20||aging.peakStart>32||!Number.isInteger(aging.declineStart)||aging.declineStart<=aging.peakStart||aging.declineStart>40||!aging.loss||Object.entries(aging.loss).some(([key,n])=>!statKeys.includes(key as typeof statKeys[number])||!isAgingCappedStat(key as typeof statKeys[number])||!Number.isFinite(n)||n!<0||n!>100)))throw new Error("전성기·노화 기록을 복원할 수 없습니다.");
     const trial=p.professional?.roleTrial;if(trial?.version===1&&(!Array.isArray(trial.trainingDates)||typeof trial.started!=="string"||typeof trial.until!=="string"||typeof trial.sourceId!=="string"))throw new Error("보직 평가의 훈련 근거를 복원할 수 없습니다.");
     if(p.professional?.positionRequestYear!==undefined&&!Number.isInteger(p.professional.positionRequestYear))throw new Error("포지션 변경 요청 기록을 복원할 수 없습니다.");
     if(p.professional?.refuseRoleOffers!==undefined&&p.professional.refuseRoleOffers!==true)throw new Error("보직 변경 제안 설정을 복원할 수 없습니다.");
