@@ -189,7 +189,7 @@ export function applyMatchEffect<T extends { bb: number; hit: number; hr: number
 }
 export function needsPendingEventUpgrade(s:GameState){
   const event=s.careerEvent;
-  if(!event||(event.rewardVersion??0)>=eventRewardVersion||event.nationalContext||event.proEvent?.nationalKind||event.proEvent?.channel==='followup')return false;
+  if(!event||event.liveAtBat||(event.rewardVersion??0)>=eventRewardVersion||event.nationalContext||event.proEvent?.nationalKind||event.proEvent?.channel==='followup')return false;
   if((event.rewardVersion??0)>=4&&!revisedRiskAndCampEvents.has(event.definitionId))return false;
   if(['P08','PE25','PE26','PE27'].includes(event.definitionId))return false;
   return event.proEvent?proEventCatalog.some(d=>d.id===event.definitionId):schoolEventCatalog.some(d=>d.id===event.definitionId);
@@ -208,7 +208,7 @@ export function resolveCareerEvent(input: GameState, choiceId: string): GameStat
   // old +8/+12/+24 rewards after upgrading. Settled history is never rerolled.
   if(needsPendingEventUpgrade(input)){input=cloneGameState(input);upgradePendingCareerEvent(input);}
   const pending = input.careerEvent!;
-  const choices = [2,3,4,eventRewardVersion].includes(pending.rewardVersion??0) ? pending.choices : createCareerEvent(pending.definitionId, getPlayer(input), pending.date, input.week, pending).choices;
+  const choices = pending.liveAtBat||[2,3,4,eventRewardVersion].includes(pending.rewardVersion??0) ? pending.choices : createCareerEvent(pending.definitionId, getPlayer(input), pending.date, input.week, pending).choices;
   const selected = choices.find(choice => choice.id === choiceId);
   if (!selected) throw new Error("유효하지 않은 이벤트 선택입니다.");
   const s = cloneGameState(input), p = getPlayer(s), event = s.careerEvent!;
@@ -216,7 +216,8 @@ export function resolveCareerEvent(input: GameState, choiceId: string): GameStat
   const proDefinition=event.proEvent?proEventCatalog.find(row=>row.id===event.definitionId):undefined;
   const schoolDefinition=event.proEvent?undefined:schoolEventCatalog.find(row=>row.id===event.definitionId);
   const focus=resolveEventFocus((pitching?proDefinition?.pitchingFocus:proDefinition?.battingFocus)??proDefinition?.focus??schoolDefinition?.focus,pitching,p.stats);
-  const outcomes=proDefinition||schoolDefinition?abilityAdjustedEventOutcomes(event,selected,p,focus):selected.outcomes;
+  // 직접 플레이한 타석의 결과 확인은 능력치 보정 없이 그대로 쓴다
+  const outcomes=!selected.outcomes.some(o=>o.live)&&(proDefinition||schoolDefinition)?abilityAdjustedEventOutcomes(event,selected,p,focus):selected.outcomes;
   const outcome = weightedOutcome(outcomes, random(s, "events"));
   const deltas = { ...outcome.stats };
   for (const key of statKeys) if ((deltas[key] ?? 0) > 0) deltas[key]! *= professionalGrowth(p,key)*growthMultiplier(p);
@@ -258,9 +259,9 @@ export function resolveCareerEvent(input: GameState, choiceId: string): GameStat
   p.fatigue = clamp((p.fatigue + fatigueChange) * (1 - recoveryPercent / 100));
   if(outcome.skipTraining && s.weekProgress?.day)s.weekProgress.day.skipPlayerTraining=true;
   if (outcome.injury) beginInjury(s,p,{...emptyInjuryLoad(),key:`event:${event.id}`,date:s.date,cause:'event',fatigue:p.fatigue},Math.max(3,outcome.injury.days));
-  if (outcome.match && event.scene && s.matchProgress) {
+  if ((outcome.match||outcome.live) && event.scene && s.matchProgress && !event.nationalContext) {
     const match = s.matchProgress;
-    s.matchEffect = { ...outcome.match, gameId: match.gameId, batterId: match.sides[match.battingSide].order[match.battingIndex[match.battingSide] % 9], pitcherId: match.pitchers[1 - match.battingSide] };
+    s.matchEffect = { ...(outcome.match??{}), ...(outcome.live?{live:{...outcome.live}}:{}), gameId: match.gameId, batterId: match.sides[match.battingSide].order[match.battingIndex[match.battingSide] % 9], pitcherId: match.pitchers[1 - match.battingSide] };
   }
   if(outcome.steal!==undefined&&event.scene?.running&&s.matchProgress){
     s.stealEffect={gameId:event.scene.gameId,runnerId:p.id,adjustment:outcome.steal};

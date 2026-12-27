@@ -8,6 +8,7 @@ import NationalResult from './national-result';
 import {nationalResultEntry} from '../../lib/sim/national-result';
 import PositionOfferCompetition from './position-offer-competition';
 import {liveMilitaryDescription} from "../../lib/sim/military";
+import LiveAtBatPanel from "./live-at-bat";
 
 const awakeningPhrases: Record<Stat, string> = {
   contact: "정교한 타격에 눈을 떴다!", power: "공에 힘을 싣는 타격에 눈을 떴다!", speed: "폭발적인 첫발에 눈을 떴다!", defense: "타구를 읽는 수비에 눈을 떴다!",
@@ -36,8 +37,12 @@ function MilitaryDescription({text}:{text:string}){
 // 올스타전·국제대회 결산처럼 결과 화면을 이벤트 단계에서 이미 보여주는 이벤트.
 // "확인"을 누르면 선택 결과 단계(같은 화면을 한 번 더)를 건너뛰고 바로 닫는다.
 export const resultOnlyEvent=(definitionId:string)=>definitionId.startsWith('AS-RESULT-')||definitionId==='NT-RESULT';
-export default function CareerEventDialog({ event, outcome, disabled, onChoose, onDone, onRecover,state }: {
+/** 직접 플레이한 타석은 결과를 이미 보여 줬으므로 선택 결과 단계를 건너뛴다 */
+export const liveResultEvent=(event:CareerEvent|null|undefined)=>!!event?.liveAtBat?.result;
+export default function CareerEventDialog({ event, outcome, disabled, onChoose, onDone, onRecover,onPitch,state }: {
   state?:GameState;
+  /** 직접 플레이 타석에서 공 하나를 진행한다 */
+  onPitch?:(action:string)=>void;
   event: CareerEvent | null; outcome: CareerEventOutcome | null; disabled: boolean;
   onChoose: (id: string) => boolean; onDone: () => void; onRecover?:()=>void;
 }) {
@@ -46,7 +51,8 @@ export default function CareerEventDialog({ event, outcome, disabled, onChoose, 
   const [choiceError,setChoiceError]=useState("");
   useEffect(() => { const el = dialog.current; el?.showModal(); heading.current?.focus(); return () => el?.close(); }, []);
   useEffect(() => { choosing.current = false; }, [event?.id,disabled]);
-  const scene = outcome?.scene ?? event?.scene;
+  const live = !outcome && onPitch ? event?.liveAtBat : undefined;
+  const scene = live ? undefined : outcome?.scene ?? event?.scene;
   const allstarId=event?.definitionId??outcome?.definitionId;
   const allstarResult=!!state&&!!allstarId?.match(/^AS-RESULT-(first|second)$/);
   const allstarYear=Number((event?.date??outcome?.date)?.slice(0,4));
@@ -56,12 +62,12 @@ export default function CareerEventDialog({ event, outcome, disabled, onChoose, 
   const resultView=allstarResult?(allstarEntry?<AllstarResult state={state!} entry={allstarEntry}/>:<p>올스타 경기 기록이 없습니다.</p>):nationalEntry?.tournament?.finished?<NationalResult state={state!} entry={nationalEntry}/>:null;
   const resultModal=!!resultView;
   return <dialog className={`modal career-event-modal${resultModal?' allstar-result-modal':''}${nationalEntry&&resultModal?' national-result-modal':''}`} ref={dialog} aria-labelledby={titleId} onCancel={e => { e.preventDefault(); if (outcome) onDone(); }}>
-    <div className="modal-header"><h2 id={titleId} ref={heading} tabIndex={-1}>{allstarResult?'올스타전 결과':nationalEntry&&resultModal?(event?.title??outcome?.title):outcome ? "선택의 결과" : event?.title}</h2><span className="position-tag">{allstarResult?'ALL-STAR':nationalEntry&&resultModal?'NATIONAL TEAM':'CAREER EVENT'}</span></div>
+    <div className="modal-header"><h2 id={titleId} ref={heading} tabIndex={-1}>{allstarResult?'올스타전 결과':nationalEntry&&resultModal?(event?.title??outcome?.title):outcome ? "선택의 결과" : event?.title}</h2><span className="position-tag">{allstarResult?'ALL-STAR':nationalEntry&&resultModal?'NATIONAL TEAM':live?'LIVE AT-BAT':'CAREER EVENT'}</span></div>
     <div className="guide-content">
       {choiceError&&<p className="error" role="alert">{choiceError}</p>}
       {disabled&&onRecover&&<div className="info-box"><p>선택을 기다리고 있습니다. 진행 잠금을 풀고 이 선택부터 이어갈 수 있습니다.</p><button className="secondary" onClick={()=>{choosing.current=false;setChoiceError("");onRecover();}}>선택 버튼 활성화</button></div>}
       {scene && <Scene scene={scene} />}
-      {outcome&&resultModal?<>{resultView}<div className="modal-actions"><button className="primary" onClick={onDone}>확인</button></div></>:outcome ? <><p><b>{outcome.title}</b></p><p>{outcome.choice}</p><p className="event-result-message">{outcome.message}</p>
+      {live?<><p>{live.result?"승부가 끝났다.":event?.description}</p><LiveAtBatPanel ab={live} disabled={disabled} onPitch={action=>{try{setChoiceError("");onPitch!(action);}catch(error){setChoiceError(error instanceof Error?error.message:"투구를 처리하지 못했습니다.");}}} onFinish={()=>{try{setChoiceError("");submitChoice(choosing,disabled,()=>onChoose("live-result"));}catch(error){setChoiceError(error instanceof Error?error.message:"결과를 처리하지 못했습니다.");}}}/></>:outcome&&resultModal?<>{resultView}<div className="modal-actions"><button className="primary" onClick={onDone}>확인</button></div></>:outcome ? <><p><b>{outcome.title}</b></p><p>{outcome.choice}</p><p className="event-result-message">{outcome.message}</p>
         {outcome.awakened.length > 0 && <div className="event-awakening" role="status"><b>{outcome.awakened.length === 11 ? "야구 전반의 새로운 감각에 눈을 떴다!" : outcome.awakened.length === 1 ? awakeningPhrases[outcome.awakened[0]] : `${outcome.awakened.map(key => labels[key]).join("·")}의 새로운 감각에 눈을 떴다!`}</b></div>}
         <div className="event-changes">{(Object.entries(outcome.stats) as [Stat, number][]).filter(([,amount])=>!outcome.proEvent||Math.abs(amount)>1e-9).map(([key, amount]) => <span key={key}>{labels[key]} <b>{changeText(amount)}</b></span>)}{outcome.reputation !== 0 && <span>평판 <b>{changeText(outcome.reputation)}</b></span>}{outcome.fatigue !== 0 && <span>피로 <b>{changeText(outcome.fatigue,10)}</b></span>}</div>
         {outcome.selectionBonus!==undefined&&<div className="event-changes"><span>출전평가 보정 <b>{changeText(outcome.selectionBonus)}</b></span></div>}

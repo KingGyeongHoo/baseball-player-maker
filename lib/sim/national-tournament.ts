@@ -223,9 +223,9 @@ export function openNationalMatchChoice(s:GameState,game:Game,batter:Player,pitc
   game.national.eventOpened=true;const batting=batter.id===s.playerId,m=s.matchProgress!;
   s.careerEvent={id:`${game.id}:clutch`,definitionId:'NT-CLUTCH',rewardVersion:3,kind:'game',date:s.date,title:batting?'국제무대의 승부처 타석':'국제무대의 실점 위기',description:`${m.inning}회 ${m.outs}아웃 · ${game.score[0]}:${game.score[1]}. ${batting?'출루와 장타 중 무엇에 집중할까?':'타자와 어떻게 승부할까?'}`,choices:batting?[{id:'patient',label:'출루에 집중한다',outcomes:[{weight:100,message:'공을 끝까지 보며 출루를 노린다.',match:{bb:.015,hr:-.01}}]},{id:'power',label:'장타를 노린다',outcomes:[{weight:100,message:'강한 스윙으로 승부한다.',match:{hr:.015,k:.01}}]}]:[{id:'attack',label:'적극적으로 정면 승부한다',outcomes:[{weight:100,message:'삼진을 노리고 힘 있게 승부한다.',match:{k:.015,hit:.008}}]},{id:'careful',label:'유인구로 신중하게 승부한다',outcomes:[{weight:100,message:'위험한 코스를 피한다.',match:{hit:-.008,bb:.015}}]}]};return true;
 }
-export function resolveNationalContext(s:GameState,event:NonNullable<GameState['careerEvent']>,outcome:{match?:import('./types').MatchEffect},choice:string){
+export function resolveNationalContext(s:GameState,event:NonNullable<GameState['careerEvent']>,outcome:{match?:import('./types').MatchEffect;live?:import('./types').LiveMatchResult},choice:string){
   const ctx=event.nationalContext;if(!ctx)return;const entry=s.nationalTeams?.find(e=>e.kind===ctx.kind&&e.year===ctx.year),t=entry?.tournament;if(!t)return;
-  if(ctx.phase==='match'&&outcome.match&&t.progress){const m=t.progress;t.effect={...outcome.match,gameId:ctx.gameId!,batterId:m.sides[m.battingSide].order[m.battingIndex[m.battingSide]%9],pitcherId:m.pitchers[1-m.battingSide]};}
+  if(ctx.phase==='match'&&(outcome.match||outcome.live)&&t.progress){const m=t.progress;t.effect={...(outcome.match??{}),...(outcome.live?{live:{...outcome.live}}:{}),gameId:ctx.gameId!,batterId:m.sides[m.battingSide].order[m.battingIndex[m.battingSide]%9],pitcherId:m.pitchers[1-m.battingSide]};}
   if(ctx.phase==='preparation'&&choice==='analyze'){const row=t.countries[0].players.find(p=>p.id===s.playerId);if(row)row.stats.bq=clamp(row.stats.bq+.5,1);}
   if(ctx.phase==='result')t.returned=addDays(s.date,1);
 }

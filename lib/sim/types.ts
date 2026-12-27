@@ -299,13 +299,15 @@ export type Report = {
   processingMs?: number;
 };
 export type MatchEffect = { hit?: number; hr?: number; bb?: number; k?: number };
+/** 직접 플레이한 타석의 확정 결과(live-at-bat.ts). 경기 엔진은 확률 대신 이 결과를 쓴다 */
+export type LiveMatchResult = { kind: import('./live-at-bat').LiveResultKind; pitches: number };
 export type EventRewardWeeks = 1 | 3 | 4 | 6 | 8 | 12;
 export type CareerEventBranch = {
   selectionBonus?: number;
   steal?: number;
   weight: number; message: string; stats?: Partial<Stats>; weeks?: Partial<Record<Stat, EventRewardWeeks>>;
   reputation?: number; fatigue?: number; injury?: { severity: Injury["severity"]; days: number };
-  role?: Role; match?: MatchEffect;
+  role?: Role; match?: MatchEffect; live?: LiveMatchResult;
   recoveryPercent?: { min: number; max: number };
   fatigueRange?: { min: number; max: number };
   skipTraining?: boolean;
@@ -349,6 +351,8 @@ export type CareerEvent = {
   description: string;
   choices: { id: string; label: string; outcomes: CareerEventBranch[] }[];
   competitionId?: string; targetRole?: Role; scene?: EventScene;
+  /** 경기 중 타격·투구 이벤트를 공 하나씩 직접 플레이하는 타석 */
+  liveAtBat?: import('./live-at-bat').LiveAtBat;
   twoWayProposal?: { pitchingPosition: Position; battingPosition: Position };
   transferOffers?: TransferOffer[];
 };
@@ -432,7 +436,7 @@ export type GameState = {
   nationalTeams?:import("./national-teams").NationalSelection[];
   eventLedger?: { recent: string[]; centerGrades: number[]; nationalGrades: number[]; competitions: string[]; games: string[] };
   weekProgress?: WeekProgress; matchProgress?: MatchProgress;
-  matchEffect?: MatchEffect & { gameId: string; batterId: string; pitcherId: string };
+  matchEffect?: MatchEffect & { gameId: string; batterId: string; pitcherId: string; live?: LiveMatchResult };
   stealEffect?: { gameId: string; runnerId: string; adjustment: number };
   careerOpportunities?: CareerOpportunityState;
   trainingFocus?: { rng: number; rolledWeek: number };

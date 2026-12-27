@@ -37,6 +37,7 @@ import {refreshCareerEvaluation} from './sim/pro-career-evaluation';
 import {validOffseasonShop} from './sim/offseason-shop';
 import {migrateInjuryHistory,validInjuryData} from './sim/injury-system';
 import {settleInjuryRetirements} from './sim/injury-career';
+import {validLiveAtBat} from './sim/live-at-bat';
 
 export type CareerSave={format:"baseball-life";version:1;id:string;name:string;date:string;year:number;savedAt:string;manual:boolean;checksum:string;state:GameState};
 type PackedCareerSave=Omit<CareerSave,'version'>&{version:2;recordEncoding:'npc-single-role-v1'};
@@ -141,6 +142,7 @@ export function validateCareerState(value:unknown):asserts value is GameState {
   if(s.nationalTeams&&(!Array.isArray(s.nationalTeams)||new Set(s.nationalTeams.map(row=>`${row.year}:${row.kind}`)).size!==s.nationalTeams.length||s.nationalTeams.some(row=>!['wbc','premier12','apbc','olympics','youth'].includes(row.kind)||!Number.isInteger(row.year)||typeof row.start!=='string'||typeof row.end!=='string'||!Array.isArray(row.roster)||row.roster.length>30||row.participationField!==undefined&&!['pitching','batting'].includes(row.participationField)||new Set(row.roster.map(p=>p.id)).size!==row.roster.length||row.roster.some(p=>typeof p.id!=='string'||typeof p.name!=='string'||typeof p.team!=='string'||!['batting','pitching'].includes(p.field)||!Number.isFinite(p.roleScore)||p.wildcard!==undefined&&p.wildcard!==true))))throw new Error("국가대표 선발 기록이 손상됐습니다.");
   if(s.nationalTeams?.some(row=>row.tournament&&!validNationalTournament(row.tournament)))throw new Error("국가대표 대회 진행 기록이 손상됐습니다.");
   if(s.careerEvent?.proEvent&&s.careerEvent.proEvent.version!==1)throw new Error("지원하지 않는 프로 이벤트 버전입니다.");
+  if(s.careerEvent?.liveAtBat!==undefined&&!validLiveAtBat(s.careerEvent.liveAtBat))throw new Error("직접 플레이 중인 타석을 복원할 수 없습니다.");
   if(s.calendar.events.some(game=>game.proPreparedLineup?.some(side=>[...side.field,...side.order,...side.pitchers,side.starter].some(id=>!ids.has(id)))))throw new Error("경기 준비 명단의 선수를 복원할 수 없습니다.");
   const allstar=s.proWorld?.allstar;
   for(const season of s.proWorld?.seasons??[]){const ceremony=season.awardsCeremony;if(ceremony&&(ceremony.version!==1||ceremony.scheduledAt!==`${season.year}-12-06`||ceremony.presentedAt!==undefined&&(typeof ceremony.presentedAt!=="string"||ceremony.presentedAt<ceremony.scheduledAt)))throw new Error("시상식 일정을 복원할 수 없습니다.");}

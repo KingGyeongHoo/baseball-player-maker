@@ -12,6 +12,7 @@ import {fieldingIndex,recordFieldingOuts,recordFieldingPlay} from "./fielding";
 import {professionalLineup,proNotice} from "./pro-world";
 import {playoffRosterFor} from "./pro-season";
 import { applyMatchEffect, openScheduledEvent } from "./event-system";
+import {createLiveAtBat} from "./live-at-bat";
 import type { Game, GameState, Player, Position } from "./types";
 import {recordEvaluationEnvironment} from "./evaluation-lifecycle";
 import {openProMatchEvent,openProPreparation,openProStealEvent} from "./pro-event-runtime";
@@ -222,14 +223,21 @@ export function simulateGame(s: GameState, game: Game, rosters: Player[][]): boo
       if (!substitute) return forfeit(side);
       m.sides[side].field[fieldIndex] = substitute.id; m.sides[side].order[orderIndex] = substitute.id; game.lineup[side].push(substitute.id); batter = substitute;
     }
-    if(openNationalMatchChoice(s,game,batter,pitcher))return false;
-    if (batter.id === s.playerId || pitcher.id === s.playerId) {
-      const scene ={
-        gameId: game.id, inning: m.inning, battingSide: side, outs: m.outs, score: [...game.score], batting: batter.id === s.playerId,
-        bases: m.bases.map(runner => runner ? player(runner.playerId).name : null), batterName: batter.name, pitcherName: pitcher.name,batterId:batter.id,pitcherId:pitcher.id,
-      };
-      if (openProMatchEvent(s,scene,batter,pitcher)||openScheduledEvent(s, "game",scene))return false;
-    }
+    const userAtBat=batter.id === s.playerId || pitcher.id === s.playerId;
+    const scene ={
+      gameId: game.id, inning: m.inning, battingSide: side, outs: m.outs, score: [...game.score], batting: batter.id === s.playerId,
+      bases: m.bases.map(runner => runner ? player(runner.playerId).name : null), batterName: batter.name, pitcherName: pitcher.name,batterId:batter.id,pitcherId:pitcher.id,
+    };
+    // 타격·투구 이벤트(확률 보정 선택지가 있는 장면)는 공 하나씩 직접 플레이하는 타석으로 연다
+    const attachLiveAtBat=()=>{
+      const event=s.careerEvent;if(!event||event.liveAtBat||!userAtBat||!event.choices.some(choice=>choice.outcomes.some(outcome=>outcome.match)))return;
+      const focus=game.finalFocus,finalEffect=focus&&(focus.field==='batting'?focus.playerId===batter.id:focus.playerId===pitcher.id)?focus.effect:undefined;
+      const base=probabilities(eff(batter),eff(pitcher),m.defense[pitchingSide],m.arm[pitchingSide],configuration),probs=finalEffect?applyMatchEffect(base,finalEffect):base;
+      event.liveAtBat=createLiveAtBat({seed:s.seed,scene,mode:batter.id===s.playerId?'batting':'pitching',gameId:game.id,batterId:batter.id,pitcherId:pitcher.id,batterName:batter.name,pitcherName:pitcher.name,
+        control:eff(pitcher).control,velocity:eff(pitcher).velocity,probs:{bb:probs.bb,hit:probs.hit,hr:probs.hr,double:probs.double,triple:probs.triple,k:probs.k}});
+    };
+    if(openNationalMatchChoice(s,game,batter,pitcher)){attachLiveAtBat();return false;}
+    if (userAtBat&&(openProMatchEvent(s,scene,batter,pitcher)||openScheduledEvent(s, "game",scene))){attachLiveAtBat();return false;}
     m.battingIndex[side]++;
     const bat = line(batter).batting, pit = line(pitcher).pitching, b = eff(batter), p = eff(pitcher);
     const effect = s.matchEffect?.gameId === game.id && s.matchEffect.batterId === batter.id && s.matchEffect.pitcherId === pitcher.id ? s.matchEffect : undefined;
@@ -256,25 +264,27 @@ export function simulateGame(s: GameState, game: Game, rosters: Player[][]): boo
       line(player(runner.pitcherId)).pitching.R++; line(player(runner.pitcherId)).pitching.ER++; bat.RBI++;
       if (side === 0 && m.inning >= 9 && game.score[0] > game.score[1]) walkoff = true;
     };
-    if (random(s, "match") < probs.bb) {
+    // 직접 플레이한 타석은 확률 대신 확정 결과를 쓴다(주자 진루 판정은 그대로 난수)
+    const live=effect?.live;
+    if (live ? live.kind === "BB" : random(s, "match") < probs.bb) {
       bat.BB++; pit.BB++;
       advanceRunners(m.bases, { playerId: batter.id, pitcherId: pitcher.id }, 0, () => false, score);
     } else {
       bat.AB++;
-      if (random(s, "match") < probs.hit) {
+      if (live ? live.kind !== "SO" && live.kind !== "out" : random(s, "match") < probs.hit) {
         bat.H++; pit.H++;
-        const kind = random(s, "match");
-        const n = kind < probs.hr ? 4 : kind < probs.hr + probs.double ? 2 : kind < probs.hr + probs.double + probs.triple ? 3 : 1;
+        const kind = live ? 0 : random(s, "match");
+        const n = live ? ({HR:4,"2B":2,"3B":3,"1B":1} as Record<string,0|1|2|3|4>)[live.kind] : kind < probs.hr ? 4 : kind < probs.hr + probs.double ? 2 : kind < probs.hr + probs.double + probs.triple ? 3 : 1;
         if (n === 4) { bat.HR++; pit.HR++; } else if (n === 2) bat["2B"]++; else if (n === 3) bat["3B"]++;
         if(fielder&&n!==4)recordFieldingPlay(line(fielder),false,expectedOut);
         const extra = (runner: { playerId: string; pitcherId: string }) => random(s, "match") < clamp(params["running.extra_base"] + params["running.extra_slope"] * (eff(player(runner.playerId)).speed - m.arm[pitchingSide]), params["running.extra_min"], params["running.extra_max"]);
         advanceRunners(m.bases, { playerId: batter.id, pitcherId: pitcher.id }, n, extra, score);
       } else {
         m.outs++; pit.outs++; m.pitchOuts[pitchingSide]++;
-        if (random(s, "match") < probs.k) { bat.SO++; pit.SO++; }
+        if (live ? live.kind === "SO" : random(s, "match") < probs.k) { bat.SO++; pit.SO++; }
         else {
           // Preserve the RNG stream of in-progress legacy games.
-          random(s, "match");
+          if(!live)random(s, "match");
           if(fielder)recordFieldingPlay(line(fielder),true,expectedOut);
         }
         if(m.fieldingVersion===1)recordFieldingOuts(m.sides[pitchingSide].field.map(player),line);
@@ -288,7 +298,7 @@ export function simulateGame(s: GameState, game: Game, rosters: Player[][]): boo
     if(pro){
       const result=pit.BB>pitBefore.BB?'walk':pit.SO>pitBefore.SO?'strikeout':'inPlay';
       const roll=hash(`${s.seed}:${game.id}:${pitcher.id}:${m.battingIndex[side]}:${side}:pitches`)%1_000_000/1_000_000;
-      const pitches=estimatedProPitches(result,equipmentStats(pitcher).control,roll),stint=pitchStint(pitcher,m.usedPitchers[pitchingSide].length===1);
+      const pitches=live?live.pitches:estimatedProPitches(result,equipmentStats(pitcher).control,roll),stint=pitchStint(pitcher,m.usedPitchers[pitchingSide].length===1);
       pit.pitches=(pit.pitches??0)+pitches;stint.inningPitches+=pitches;
       pitcher.fatigue=clamp(pitcher.fatigue+pitches*stint.rate);
     }else if (pit.outs === pitBefore.outs) pitcher.fatigue = clamp(pitcher.fatigue + params["fatigue.no_out_cost"] * accumulation(equipmentStats(pitcher).stamina)*conditioningMultiplier(pitcher,s.calendar.seasonYear));
