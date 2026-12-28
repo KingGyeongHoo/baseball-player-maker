@@ -54,7 +54,10 @@ export default function ProLeague({state,onRecords}:{state:GameState;onRecords:(
       return metric&&board?[{metric,rows:board.rows}]:[];
     });
   },[live,state,id,field,archived,second]);
-  const allRetirees=useMemo(()=>pro?seasonRetirees(state,year):[],[pro,state,year]);
+  // 올해 은퇴 선수는 스토브리그를 시작할 때 정해진다. 그 전에는 지난해 명단을 보여 준다
+  const retirementOpen=live&&!state.proWorld?.stove&&state.proWorld?.stage!=="retired"&&!!state.proWorld?.seasons.some(row=>row.year===year-1);
+  const retireeYear=retirementOpen&&!seasonRetirees(state,year).length?year-1:year;
+  const allRetirees=useMemo(()=>pro?seasonRetirees(state,retireeYear):[],[pro,state,retireeYear]);
   // 은퇴식 최소 기준(통산 10시즌) 이상, 은퇴 예우를 받은 선수, 내 선수만 보여준다. 시즌 수를 모르는 예전 뉴스 복원분은 남긴다
   const retirees=allRetirees.filter(row=>row.playerId===mine.id||!!retireeHonorText(state,row.playerId)||(row.proYears??retirementHonorRules.ceremonyTotal)>=retirementHonorRules.ceremonyTotal)
     .toSorted((a,b)=>(b.proYears??0)-(a.proYears??0)||a.name.localeCompare(b.name,"ko"));
@@ -77,11 +80,11 @@ export default function ProLeague({state,onRecords}:{state:GameState;onRecords:(
       </section>)}</div>
       :<><IndividualAwardsTable state={state} season={archived} level={second?"second":"first"} field={field} onRecords={onRecords}/></>}
     </section>
-    {pro&&<section className="panel league-retirees"><div className="panel-heading"><h2>{year} 은퇴 선수</h2><small>통산 {retirementHonorRules.ceremonyTotal}시즌 이상 {retirees.length}명 · 전체 {allRetirees.length}명</small></div>
+    {pro&&<section className="panel league-retirees"><div className="panel-heading"><h2>{retireeYear} 은퇴 선수</h2><small>{retireeYear!==year&&`${year}년 은퇴 선수는 스토브리그에서 정해집니다 · `}통산 {retirementHonorRules.ceremonyTotal}시즌 이상 {retirees.length}명 · 전체 {allRetirees.length}명</small></div>
       {retirees.length?<div className="table-scroll"><table><thead><tr>{["선수","나이","포지션","최종 소속","프로","예우"].map(t=><th key={t}>{t}</th>)}</tr></thead><tbody>{retirees.map(row=><tr key={row.playerId??row.name} className={row.playerId===mine.id?"my-player-row":""}>
         <td><PlayerLink state={state} id={row.playerId} name={row.name} onRecords={onRecords}/></td>
         <td>{row.age??"—"}</td><td>{row.position?positions[row.position]:"—"}</td><td>{row.club===undefined?"—":row.club>=0?teamLabel(row.club):"무소속"}</td><td>{row.proYears?`${row.proYears}시즌`:"—"}</td><td className="league-retiree-reason">{retireeHonorText(state,row.playerId)}</td>
-      </tr>)}</tbody></table></div>:<p className="empty-note">{state.proWorld?.seasons.some(row=>row.year===year)?allRetirees.length?`통산 ${retirementHonorRules.ceremonyTotal}시즌 이상 뛴 은퇴 선수가 없습니다.`:"이 시즌에 은퇴한 선수가 없습니다.":"시즌 결산 후 은퇴 선수가 정해집니다."}</p>}
+      </tr>)}</tbody></table></div>:<p className="empty-note">{state.proWorld?.seasons.some(row=>row.year===retireeYear)?allRetirees.length?`통산 ${retirementHonorRules.ceremonyTotal}시즌 이상 뛴 은퇴 선수가 없습니다.`:"이 시즌에 은퇴한 선수가 없습니다.":"시즌 결산 후 은퇴 선수가 정해집니다."}</p>}
     </section>}
   </div>;
 }

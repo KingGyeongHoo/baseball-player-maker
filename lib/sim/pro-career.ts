@@ -19,7 +19,7 @@ import {syncJerseyNumbers} from "../jersey-numbers";
 import {capturePlayerEvaluations} from "./evaluation-lifecycle";
 import {tryProNationalInvitation} from "./pro-national-events";
 import {syncProClubNames,proTeamName} from "./club-names";
-import {createCareerNPC,proRosterPositions} from './pro-roster';
+import {createCareerNPC,mixInitialVeterans,proRosterPositions,seedVeteranHistory} from './pro-roster';
 import {rookieDevelopmentalIds,setProSquad} from "./pro-squads";
 import {isRemovedAwardCelebration,queuePersonalAwardNotices} from './pro-awards-ceremony';
 import {clubAwardLevel,clubAwardNames} from './pro-career-evaluation';
@@ -158,7 +158,7 @@ export function continueCareer(input: GameState, choice: CareerChoice, developme
   {const staying=new Set(rookies.map(row=>row.player!.id));archiveDepartures(s,s.players.filter(other=>!staying.has(other.id)),schoolDeparture(s.draft));}
   const year = s.calendar.seasonYear + 1, oldDate = s.date;
   const teams: Team[] = Array.from({ length:40 },(_,id) => ({ id,name:proTeamName(id),shortName:proTeamName(id),wins:0,losses:0,draws:0 }));
-  s.teams = teams; s.players = teams.filter(t=>isGameTeam(t.id)).flatMap(t => proRosterPositions.map((_,i) => npc(`${s.seed}:pro:${year}:${t.id}:${i}`,t.id,i,"pro",isFirstTeam(t.id))));
+  s.teams = teams; s.players = mixInitialVeterans(s.seed,teams.filter(t=>isGameTeam(t.id)).flatMap(t => proRosterPositions.map((_,i) => npc(`${s.seed}:pro:${year}:${t.id}:${i}`,t.id,i,"pro",isFirstTeam(t.id)))),q=>isFirstTeam(q.teamId));
   const developmentalRookies=rookieDevelopmentalIds(s.seed,year,rookies.filter(row=>row.player!.id!==p.id).map(row=>row.player!.id));
   for (const row of rookies) {
     const rookie = row.player!,developmental=developmentalRookies.has(rookie.id);rookie.teamId = (developmental?developmentalTeamOf:thirdTeamOf)(draftClubs.indexOf(row.pick.club));rookie.proContract={status:developmental?"developmental":"regular",joinedDate:`${year}-02-01`};
@@ -172,7 +172,7 @@ export function continueCareer(input: GameState, choice: CareerChoice, developme
   const developmentalEntry=entry==="developmental"||choice==="direct"&&roleScore(p)<params["pro.second_mean"];
   p.proContract={status:developmentalEntry?"developmental":"regular",joinedDate:s.date};
   if(developmentalEntry){p.teamId=developmentalTeamOf(club);info.pro.level="developmental";}
-  ensureProWorld(s);
+  ensureProWorld(s);seedVeteranHistory(s);
   // 지명 순위·지명 당시 OVR·재능으로 정한 입단 계약금을 서명할 때 한 번 지급한다
   const signingBonus=pick&&!developmentalEntry&&!pohang&&(entry==="draft"||entry==="collegeDraft")&&p.professional?payRookieSigningBonus(p.professional,rookieSigningBonus(pick)):0;
   if(signingBonus)proNews(s,`${p.name} · ${draftClubs[club]} 입단 계약금 ${moneyText(signingBonus)}(전체 ${pick!.overall}순위)`,`rookie-bonus:${p.id}`);

@@ -8,6 +8,7 @@ import {addDays,hash,isPitcher,reputationScore,roleScore,selectionScore} from ".
 import {BASE_SALARY,clubName,contractFor,initializeProfessional,proNews} from "./pro-world";
 import {MIN_PRO_SALARY} from "./pro-contract-rules";
 import {createCareerNPC,proRosterPositions} from "./pro-roster";
+import {recordSeasonRetiree} from "./pro-retirement";
 import {guaranteedProSquad,guaranteedProStarter} from "./pro-positions";
 import {proSquad,setProSquad} from "./pro-squads";
 import {canAfford,canRemove,clubCost,contractPlacement,signContract} from "./pro-market";
@@ -73,6 +74,7 @@ function leavePohang(s:GameState,p:Player,year:number,reason:string){
   pohangLog(s,year).released++;
 }
 function retirePohang(s:GameState,p:Player,year:number){
+  recordSeasonRetiree(s,p,"포항 웨일즈에서 선수 생활을 마쳤습니다.");
   p.professional!.movements.push({date:s.date,from:POHANG_CLUB,to:null,kind:"은퇴",reason:"포항 웨일즈에서 선수 생활을 마쳤습니다."});
   p.professional!.employment="retired";p.professional!.contract=null;p.teamId=-1;
   proNews(s,`${p.name} 은퇴 · 포항 웨일즈`,`retirement:${p.id}`);

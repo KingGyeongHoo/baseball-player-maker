@@ -44,6 +44,8 @@ export type ProfessionalPlayer = {
   /** 콜업을 거절한 뒤 다시 콜업되지 않는 마지막 날의 다음 날 */
   callUpDeclinedUntil?:string;
   managedUntil?:string; roleTrial?:ProRoleTrial; unattachedYears:number;
+  /** 리그가 만들어지기 전에 이미 은퇴 기준에 미치지 못한 연속 시즌 수(처음부터 있던 노장만) */
+  priorLowSeasons?:number;
   requestedEvaluationUntil?:string;
   twoWayReview?:{positions:{pitchingPosition:Position;battingPosition:Position};qualifiedDays:number;belowDays:number;lastDate?:string;nextProposalDate?:string};
   twoWayHistory?:{date:string;action:string;positions:{pitchingPosition:Position;battingPosition:Position};reason:string}[];
