@@ -234,7 +234,7 @@ export function simulateGame(s: GameState, game: Game, rosters: Player[][]): boo
       const focus=game.finalFocus,finalEffect=focus&&(focus.field==='batting'?focus.playerId===batter.id:focus.playerId===pitcher.id)?focus.effect:undefined;
       const base=probabilities(eff(batter),eff(pitcher),m.defense[pitchingSide],m.arm[pitchingSide],configuration),probs=finalEffect?applyMatchEffect(base,finalEffect):base;
       event.liveAtBat=createLiveAtBat({seed:s.seed,scene,mode:batter.id===s.playerId?'batting':'pitching',gameId:game.id,batterId:batter.id,pitcherId:pitcher.id,batterName:batter.name,pitcherName:pitcher.name,
-        control:eff(pitcher).control,velocity:eff(pitcher).velocity,probs:{bb:probs.bb,hit:probs.hit,hr:probs.hr,double:probs.double,triple:probs.triple,k:probs.k}});
+        batterNumber:batter.jerseyNumber,pitcherNumber:pitcher.jerseyNumber,bats:batter.bats,throws:pitcher.throws,contact:eff(batter).contact,power:eff(batter).power,speed:eff(batter).speed,defense:m.defense[pitchingSide],control:eff(pitcher).control,velocity:eff(pitcher).velocity,movement:eff(pitcher).movement,probs:{bb:probs.bb,hit:probs.hit,hr:probs.hr,double:probs.double,triple:probs.triple,k:probs.k}});
     };
     if(openNationalMatchChoice(s,game,batter,pitcher)){attachLiveAtBat();return false;}
     if (userAtBat&&(openProMatchEvent(s,scene,batter,pitcher)||openScheduledEvent(s, "game",scene))){attachLiveAtBat();return false;}
