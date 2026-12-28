@@ -7,7 +7,7 @@ import {BASES,FIELDERS,MOUND_Z,ZONE,batReach,fielderHome,pitchPath,pitchPosition
 import type {FielderName,LivePlay,PitchPath,SwingType,Vec3} from "../../../lib/sim/live-physics";
 import {Human,disposeHumanGeometry} from "./human";
 import type {HumanOptions,Pose,Uniform,V3} from "./human";
-import {RELEASE_LEAD,SWING_LEAD,blendPose,catchPose,crouchPose,loadPose,mirrorPose,pitchKeys,readyPose,runPose,samplePose,stancePose,stanceSway,standPose,strikePose,swingKeys,throwKeys,umpirePose} from "./motion";
+import {RELEASE_LEAD,SWING_LEAD,blendPose,catchPose,crouchPose,loadPose,mirrorPose,pitchKeys,powerLoad,powerStance,readyPose,runPose,samplePose,stancePose,stanceSway,standPose,strikePose,swingKeys,throwKeys,umpirePose} from "./motion";
 import {MOUND_HEIGHT,buildStadium,groundHeight} from "./stadium";
 import type {Stadium} from "./stadium";
 import {LiveSound} from "./sound";
@@ -18,12 +18,15 @@ export type LiveHud={
   phase:LivePhase;ab:LiveAtBat;
   call?:{text:string;tone:"good"|"bad"|"plain"};pitch?:LivePitch;
   /** 타격 뒤 보여 주는 타이밍·위치 설명 */detail?:string;
+  /** 강한 스윙을 준비했거나 휘두르는 중 */power?:boolean;
 };
 /** 실제 비행 시간 대비 배속. 사람이 화면으로 보고 칠 수 있게 늦춘다 */
 export const flightScale:Record<LiveSpeed,number>={easy:2.15,normal:1.7,hard:1.3};
 /** 투구 모드: 릴리스 게이지가 맞는 순간은 공을 놓기 조금 전이다 */
 const METER_LEAD=.3,METER_SPAN=.24,PITCHING_SCALE=1.25;
 const TAKE_AFTER=.06;
+/** 배트 궤적 띠의 마디 수와 마디 간격(초) */
+const SWOOSH=26,SWOOSH_STEP=.0055;
 const v3=(p:Vec3|V3)=>new THREE.Vector3(...p),ease=(t:number)=>{const x=THREE.MathUtils.clamp(t,0,1);return x*x*(3-2*x);};
 const skins=["#e0ad86","#d49b72","#c98d63","#e6b793","#b97d55"];
 
@@ -36,6 +39,8 @@ export class AtBatView{
   private pitcher:Human;private batter:Human;private runner:Human;private catcher?:Human;private umpire?:Human;private fielders:Actor[]=[];private bases:{human:Human;base:number;pos:THREE.Vector3;stride:number}[]=[];
   private ball:THREE.Mesh;private trail:THREE.Mesh;private trailPoints:THREE.Vector3[]=[];
   private zone=new THREE.Group();private cursor=new THREE.Group();private marker:THREE.Mesh;private timing:THREE.Mesh;private aimDot:THREE.Mesh;
+  /** 강한 스윙: 준비 여부, 자세 섞기 0~1, 커서 색을 바꿀 재질과 강조 표시 */
+  private armed=false;private armMix=0;private cursorInk:THREE.MeshBasicMaterial[]=[];private spikes=new THREE.Group();private swoosh:THREE.Mesh;private spark=new THREE.Group();private sparkInk:THREE.MeshBasicMaterial;
   private frame=0;private last=0;clock=0;private rate=1;private disposed=false;private shake=0;private hype=0;
   /** 커서·조준점(존 좌표) */pointer={x:0,y:0};
   private plan?:LivePlan&{path:PitchPath;ms:number};private release=0;private phaseAt=0;
@@ -74,7 +79,12 @@ export class AtBatView{
     const edge=ab.mode==="pitching"?.013:.008,line=flat("#ffffff",.85),thin=flat("#ffffff",.2),hw=ZONE.halfWidth,hh=ZONE.halfHeight,bar=(w:number,h:number,x:number,y:number,m:THREE.Material)=>{const o=new THREE.Mesh(new THREE.PlaneGeometry(w,h),m);o.position.set(x,ZONE.centerY+y,0);o.renderOrder=10;this.zone.add(o);};
     for(const s of [-1,1]){bar(edge,hh*2+edge,s*hw,0,line);bar(hw*2+edge,edge,0,s*hh,line);bar(.004,hh*2,s*hw/3,0,thin);bar(hw*2,.004,0,s*hh/3,thin);}this.scene.add(this.zone);
     const ringOf=(inner:number,m:THREE.Material,order:number)=>{const o=new THREE.Mesh(new THREE.RingGeometry(inner,1,56),m);o.renderOrder=order;return o;};
-    this.cursor.add(ringOf(.9,flat("#ffd34d",.95),13));const disc=new THREE.Mesh(new THREE.CircleGeometry(1,48),flat("#ffd34d",.13));disc.renderOrder=12;this.cursor.add(disc);const sweet=new THREE.Mesh(new THREE.CircleGeometry(.12,24),flat("#fff2c4",.95));sweet.renderOrder=13;this.cursor.add(sweet);this.scene.add(this.cursor);
+    const ringInk=flat("#ffd34d",.95),discInk=flat("#ffd34d",.13);this.cursorInk=[ringInk,discInk];this.cursor.add(ringOf(.9,ringInk,13));const disc=new THREE.Mesh(new THREE.CircleGeometry(1,48),discInk);disc.renderOrder=12;this.cursor.add(disc);const sweet=new THREE.Mesh(new THREE.CircleGeometry(.12,24),flat("#fff2c4",.95));sweet.renderOrder=13;this.cursor.add(sweet);this.scene.add(this.cursor);
+    for(let i=0;i<4;i++){const o=new THREE.Mesh(new THREE.CircleGeometry(.24,3),ringInk),a=i*Math.PI/2;o.position.set(Math.cos(a)*1.24,Math.sin(a)*1.24,0);o.rotation.z=a+Math.PI;o.renderOrder=13;this.spikes.add(o);}this.spikes.visible=false;this.cursor.add(this.spikes);
+    // 배트가 지나간 자리(띠)와 맞는 순간의 불꽃
+    const sg=new THREE.BufferGeometry(),face:number[]=[];for(let i=0;i<SWOOSH-1;i++)face.push(i*2,i*2+1,i*2+2,i*2+1,i*2+3,i*2+2);sg.setIndex(face);sg.setAttribute("position",new THREE.BufferAttribute(new Float32Array(SWOOSH*6),3));sg.setAttribute("color",new THREE.BufferAttribute(new Float32Array(SWOOSH*8),4));
+    const glow={transparent:true,depthWrite:false,side:THREE.DoubleSide,fog:false,toneMapped:false} as const;this.swoosh=new THREE.Mesh(sg,new THREE.MeshBasicMaterial({vertexColors:true,...glow}));this.swoosh.frustumCulled=false;this.swoosh.visible=false;this.scene.add(this.swoosh);
+    this.sparkInk=new THREE.MeshBasicMaterial({color:"#ffffff",...glow});for(let i=0;i<10;i++){const o=new THREE.Mesh(new THREE.CircleGeometry(.5,3),this.sparkInk),a=i/10*Math.PI*2+(i%2)*.16,l=i%2?.62:1;o.scale.set(l,.09,1);o.position.set(Math.cos(a)*l*.55,Math.sin(a)*l*.55,0);o.rotation.z=a;this.spark.add(o);}this.spark.add(new THREE.Mesh(new THREE.CircleGeometry(.24,28),this.sparkInk));this.spark.visible=false;this.scene.add(this.spark);
     this.marker=ringOf(.8,flat("#ff6a55",.95),12);this.timing=ringOf(.93,flat("#ffffff",.85),12);this.aimDot=ringOf(.72,flat("#ffd34d",.95),13);this.scene.add(this.marker,this.timing,this.aimDot);
     this.resize();this.resetActors();this.boardText();this.look.copy(this.cameraTarget().look);this.applyCamera(1);
     this.frame=requestAnimationFrame(this.tick);
@@ -92,6 +102,12 @@ export class AtBatView{
     this.pointer={x:THREE.MathUtils.clamp(z.x,-2.4,2.4),y:THREE.MathUtils.clamp(z.y,-2.4,2.4)};
   }
   nudge(dx:number,dy:number){this.pointer={x:THREE.MathUtils.clamp(this.pointer.x+dx,-2.4,2.4),y:THREE.MathUtils.clamp(this.pointer.y+dy,-2.4,2.4)};}
+  /** 강한 스윙 키: 공이 오기 전이면 준비를 켜고 끄고, 오는 중이면 바로 휘두른다 */
+  powerKey(){
+    if(this.paused||this.ab.mode!=="batting")return;
+    if(this.phase==="ready"||this.phase==="windup"){this.armed=!this.armed;this.sound.charge(this.armed);this.hud();}
+    else this.press("power");
+  }
   /** 누르기: 타격이면 스윙, 투구면 조준 → 릴리스 */
   press(type:SwingType="normal"){
     if(this.paused)return;
@@ -100,7 +116,7 @@ export class AtBatView{
       if(this.phase!=="flight"||this.swing||this.judged||!this.plan)return;
       const arrive=this.release+this.plan.ms/1000,contact=now+SWING_LEAD;if(now<this.release+.05||contact>arrive+.2)return;
       const {x,y}=this.pointer,w=zoneToWorld(THREE.MathUtils.clamp(x,-1.8,1.8),THREE.MathUtils.clamp(y,-1.7,1.6));
-      this.swing={at:now,contact,type,target:w};this.sound.swing();
+      if(this.armed)type="power";this.swing={at:now,contact,type,target:w};this.sound.swing(type==="power");if(type==="power"){this.armed=true;this.hud();}
       this.judge({swing:true,type,timing:Math.round((contact-arrive)*1000),x:+x.toFixed(3),y:+y.toFixed(3)});
     }else if(this.phase==="select"){
       this.aimAt={kind:this.pitchKind,x:+this.pointer.x.toFixed(3),y:+this.pointer.y.toFixed(3)};this.release=this.clock+RELEASE_LEAD;this.pitch=undefined;this.judged=false;this.swing=undefined;this.enter("windup");
@@ -121,10 +137,10 @@ export class AtBatView{
   private humans(){return [this.pitcher,this.batter,this.runner,this.catcher,this.umpire,...this.fielders.map(f=>f.human),...this.bases.map(b=>b.human)].filter((h):h is Human=>!!h);}
 
   // ---- 진행 ----
-  private hud(extra:Partial<LiveHud>={}){this.options.onHud({phase:this.phase,ab:this.ab,...extra});}
+  private hud(extra:Partial<LiveHud>={}){this.options.onHud({phase:this.phase,ab:this.ab,power:this.armed,...extra});}
   private enter(phase:LivePhase,extra:Partial<LiveHud>={}){this.phase=phase;this.phaseAt=this.clock;this.hud(extra);}
   private boardText(message=""){const s=this.ab.scene;this.stadium.setBoard({home:s.score[0],away:s.score[1],inning:`${s.inning}회${s.battingSide===1?"초":"말"}`,balls:this.ab.balls,strikes:this.ab.strikes,outs:s.outs,message});}
-  private beginPitch(delay:number){this.resetActors();this.swing=undefined;this.pitch=undefined;this.batted=undefined;this.judged=false;this.rate=1;this.hype=.0;this.plan=undefined;this.nextAt=this.clock+delay;this.enter("ready");}
+  private beginPitch(delay:number){this.resetActors();this.armed=false;this.swing=undefined;this.pitch=undefined;this.batted=undefined;this.judged=false;this.rate=1;this.hype=.0;this.plan=undefined;this.nextAt=this.clock+delay;this.enter("ready");}
   private flightPlan(plan:LivePlan,scale:number){return {...plan,path:pitchPath(plan.name,this.ab.throws,plan.x,plan.y),ms:realFlightMs(plan.kmh)*scale};}
   /** 한 공을 판정하고 바로 저장한다(재생 중에 새로고침해도 결과가 바뀌지 않는다) */
   private judge(move:LiveMove){
@@ -140,13 +156,13 @@ export class AtBatView{
   private swingDetail(p:LivePitch){
     if(!p.swing)return undefined;const t=p.swing.timing,reach=batReach(this.ab.ability,p.swing.type),v=-(p.y-p.swing.y)*ZONE.halfHeight/reach.ry;
     const time=Math.abs(t)<=18?"타이밍 정확":t<0?`${-t}ms 빠름`:`${t}ms 늦음`,place=Math.abs(v)<=.35?"정중앙":v>0?"배트가 공 아래":"배트가 공 위";
-    return `${time} · ${place}${p.batted&&p.call==="inplay"?` · 타구 ${Math.round(p.batted.ev)}km/h, 발사각 ${Math.round(p.batted.la)}°`:""}`;
+    return `${p.swing.type==="power"?"강한 스윙 · ":""}${time} · ${place}${p.batted&&p.call==="inplay"?` · 타구 ${Math.round(p.batted.ev)}km/h, 발사각 ${Math.round(p.batted.la)}°`:""}`;
   }
   private launch(at:number){
     const p=this.pitch!;const play=livePlay(this.ab,p.batted!),n={HR:4,"3B":3,"2B":2,"1B":1,out:0,foul:0}[play.kind],land=play.flight.landing.t;
     const arrive=n===4?land+3.4:n===3?play.runner.third+.9:n===2?play.runner.second+.9:n===1?Math.max(play.runner.first+.7,(play.fieldedAt??0)+1.2):play.caught?(play.fieldedAt??0)+1.3:(play.throwAt??0)+1;
     this.batted={play,start:at,from:this.ball.position.clone(),landed:false,fielded:false,end:at+(play.kind==="foul"?Math.min(2.4,land+.4):arrive),wide:at+(play.kind==="foul"?.32:.26)};
-    const q=THREE.MathUtils.clamp((p.batted!.ev-80)/85,0,1);this.sound.bat(q);this.shake=.03+.05*q;this.trailPoints=[];
+    const q=THREE.MathUtils.clamp((p.batted!.ev-80)/85,0,1);const strong=this.swing?.type==="power";this.sound.bat(strong?Math.min(1,q+.25):q);this.shake=(.03+.05*q)*(strong?2:1);this.trailPoints=[];
     if(play.kind==="HR"){this.hype=1;this.sound.cheer(1,land+2);}else if(play.kind!=="foul"){this.hype=.35+.4*q;this.sound.cheer(.3+.4*q,1.8);}
     if(play.kind==="foul")this.settle();
     this.enterQuiet("play");
@@ -218,12 +234,13 @@ export class AtBatView{
     this.pitcher.setPose(throwing(pose));this.pitcher.root.updateMatrixWorld(true);
     // 타자
     const sway=.5+.5*Math.sin(t*2.6),stance=blendPose(stancePose,stanceSway,sway),target:Vec3=this.swing?this.ab.bats==="R"?this.swing.target:[-this.swing.target[0],this.swing.target[1],0]:[0,.8,0];let bp=stance;
+    const strong=this.swing?this.swing.type==="power":this.armed;this.armMix=THREE.MathUtils.clamp(this.armMix+(strong?dt:-dt)*6,0,1);if(this.armMix>0)bp=blendPose(stance,powerStance,ease(this.armMix));const rest=bp,wound=this.armMix>0?blendPose(loadPose,powerLoad,ease(this.armMix)):loadPose;
     if(this.phase==="windup"||this.phase==="flight"||this.phase==="play"){
-      const load=this.plan||!batting?ease((rel+.12)/.42):0;bp=blendPose(stance,loadPose,load);
-      if(this.swing&&t>=this.swing.at){const s=t-this.swing.contact,clip=samplePose(swingKeys(target),s);bp=blendPose(bp,clip,ease((t-this.swing.at)/.05));}
-      else if(t>arrive+.12)bp=blendPose(loadPose,stance,ease((t-arrive-.12)/.5));
+      const load=this.plan||!batting?ease((rel+.12)/.42):0;bp=blendPose(rest,wound,load);
+      if(this.swing&&t>=this.swing.at){const s=t-this.swing.contact,clip=samplePose(swingKeys(target,strong),s);bp=blendPose(bp,clip,ease((t-this.swing.at)/.05));}
+      else if(t>arrive+.12)bp=blendPose(wound,rest,ease((t-arrive-.12)/.5));
     }
-    this.batter.setPose(hitting(bp));
+    this.batter.setPose(hitting(bp));this.effects(t,target,strong,hitting);
     // 포수와 심판
     if(this.catcher?.root.visible){
       const aim=this.aimAt??(batting?undefined:{x:this.pointer.x,y:this.pointer.y}),aimW=aim?zoneToWorld(THREE.MathUtils.clamp(aim.x,-1.6,1.6),THREE.MathUtils.clamp(aim.y,-1.5,1.5)):[0,.6,0] as Vec3,end=this.plan&&this.phase!=="windup"?this.plan.path.end:aimW,k=this.plan&&this.phase!=="windup"?ease((t-this.release)/(this.plan.ms/1000)*1.3-.2):0;
@@ -232,6 +249,20 @@ export class AtBatView{
       const call=this.phase==="play"&&!this.batted&&this.pitch&&this.pitch.call!=="ball";this.umpire!.setPose(call?blendPose(umpirePose,strikePose,ease((t-this.phaseAt-.15)/.25)):umpirePose);
     }
     this.animateBall(t,rel,arrive);this.animateField(t,dt);this.overlay(t,arrive);
+  }
+  /** 배트 궤적과 타격 불꽃. 강한 스윙은 굵은 주황색이다 */
+  private effects(t:number,target:Vec3,strong:boolean,hitting:(p:Pose)=>Pose){
+    const s=this.swing?t-this.swing.contact:-1,last=.16,on=!!this.swing&&s>-.09&&s<last+SWOOSH*SWOOSH_STEP&&this.batter.root.visible;this.swoosh.visible=on;
+    if(on){
+      const keys=swingKeys(target,strong),pos=this.swoosh.geometry.attributes.position as THREE.BufferAttribute,col=this.swoosh.geometry.attributes.color as THREE.BufferAttribute,p=new THREE.Vector3(),d=new THREE.Vector3(),ink=strong?[1,.2,.03]:[.92,.95,1];
+      for(let i=0;i<SWOOSH;i++){
+        const at=THREE.MathUtils.clamp(s-i*SWOOSH_STEP,-.09,last),pose=hitting(samplePose(keys,at)),f=s-i*SWOOSH_STEP>last?0:(1-i/(SWOOSH-1))**1.4*(strong?.85:.3);d.set(...pose.bat!).normalize();
+        p.set(...pose.grip!).addScaledVector(d,strong?.3:.62);this.batter.root.localToWorld(p);pos.setXYZ(i*2,p.x,p.y,p.z);p.set(...pose.grip!).addScaledVector(d,strong?.9:.86);this.batter.root.localToWorld(p);pos.setXYZ(i*2+1,p.x,p.y,p.z);
+        col.setXYZW(i*2,ink[0],ink[1],ink[2],f*.1);col.setXYZW(i*2+1,ink[0],ink[1],ink[2],f);
+      }pos.needsUpdate=true;col.needsUpdate=true;
+    }
+    const b=this.batted,age=b?t-b.start:1,life=strong?.26:.13;this.spark.visible=!!b&&age<life;
+    if(b&&age<life){const k=age/life;this.spark.position.copy(b.from);this.spark.quaternion.copy(this.camera.quaternion);this.spark.scale.setScalar((strong?.5:.2)*(.45+.75*Math.sqrt(k)));this.sparkInk.color.set(strong?"#ff9a2e":"#ffffff");this.sparkInk.opacity=(strong?.95:.7)*(1-k);}
   }
   private animateBall(t:number,rel:number,arrive:number){
     const side=this.ab.throws,b=this.ball,play=this.batted;b.visible=true;
@@ -264,11 +295,11 @@ export class AtBatView{
     if(flying)this.trailPoints.unshift(b.position.clone());else if(this.trailPoints.length)this.trailPoints.pop();
     if(this.trailPoints.length>30)this.trailPoints.length=30;
     const pos=this.trail.geometry.attributes.position as THREE.BufferAttribute,col=this.trail.geometry.attributes.color as THREE.BufferAttribute,n=this.trailPoints.length;
-    const view=new THREE.Vector3(),along=new THREE.Vector3(),wide=new THREE.Vector3(),unit=Math.tan(this.camera.fov*Math.PI/360);
+    const view=new THREE.Vector3(),along=new THREE.Vector3(),wide=new THREE.Vector3(),unit=Math.tan(this.camera.fov*Math.PI/360),hot=!!play&&this.swing?.type==="power";
     for(let i=0;i<30;i++){
       const p=this.trailPoints[Math.min(i,n-1)]??b.position,next=this.trailPoints[Math.min(i+1,n-1)]??p,prev=this.trailPoints[Math.max(0,Math.min(i-1,n-1))]??p,f=n>2?Math.max(0,1-i/(n-1)):0;
-      view.subVectors(this.camera.position,p);along.subVectors(prev,next);wide.crossVectors(view,along);const w=wide.lengthSq()>1e-9?view.length()*unit*(play?.0075:.0042)*f:0;wide.normalize().multiplyScalar(w);
-      pos.setXYZ(i*2,p.x+wide.x,p.y+wide.y,p.z+wide.z);pos.setXYZ(i*2+1,p.x-wide.x,p.y-wide.y,p.z-wide.z);const c=f*.5;col.setXYZ(i*2,c,c*.93,c*.72);col.setXYZ(i*2+1,c,c*.93,c*.72);
+      view.subVectors(this.camera.position,p);along.subVectors(prev,next);wide.crossVectors(view,along);const w=wide.lengthSq()>1e-9?view.length()*unit*(play?hot?.0125:.0075:.0042)*f:0;wide.normalize().multiplyScalar(w);
+      pos.setXYZ(i*2,p.x+wide.x,p.y+wide.y,p.z+wide.z);pos.setXYZ(i*2+1,p.x-wide.x,p.y-wide.y,p.z-wide.z);const c=f*(hot?.9:.5),g=hot?.42:.93,u=hot?.1:.72;col.setXYZ(i*2,c,c*g,c*u);col.setXYZ(i*2+1,c,c*g,c*u);
     }pos.needsUpdate=true;col.needsUpdate=true;
     this.lastBall.copy(b.position);
   }
@@ -322,7 +353,8 @@ export class AtBatView{
   private overlay(t:number,arrive:number){
     const batting=this.ab.mode==="batting",live=this.phase!=="play"&&this.phase!=="done"&&this.phase!=="intro",hold=this.phase==="play"&&!this.batted;
     this.zone.visible=live||hold;this.cursor.visible=batting&&(live||hold);
-    const {rx,ry}=batReach(this.ab.ability,this.swing?.type??"normal"),at=this.swing&&batting&&this.pitch?.swing?this.pitch.swing:this.pointer,c=zoneToWorld(at.x,at.y);this.cursor.position.set(c[0],c[1],.01);this.cursor.scale.set(rx,ry,1);
+    const {rx,ry}=batReach(this.ab.ability,this.armed?"power":this.swing?.type??"normal"),at=this.swing&&batting&&this.pitch?.swing?this.pitch.swing:this.pointer,c=zoneToWorld(at.x,at.y);this.cursor.position.set(c[0],c[1],.01);this.cursor.scale.set(rx,ry,1);
+    const color=this.armed?"#ff4326":"#ffd34d";for(const m of this.cursorInk)m.color.set(color);this.cursorInk[1].opacity=this.armed?.26+.12*Math.sin(t*11):.13;this.spikes.visible=this.armed;
     this.marker.visible=false;this.timing.visible=false;this.aimDot.visible=false;
     if(batting&&this.plan&&this.phase==="flight"&&this.speed!=="hard"){
       // 쉬움은 바로, 보통은 절반쯤 왔을 때 들어올 곳을 보여 준다

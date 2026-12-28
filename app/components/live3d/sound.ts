@@ -21,7 +21,9 @@ export class LiveSound{
   }
   bat(quality:number){this.burst(2600,1.1,.07+.05*quality,1.6+2*quality,"highpass");this.tone(1250+350*quality,520,.09,.5+.4*quality);}
   mitt(){this.burst(480,.8,.11,2.6,"lowpass");this.tone(210,90,.08,.5);}
-  swing(){this.burst(900,.9,.16,.5);}
+  swing(power=false){if(power){this.burst(620,.7,.26,1.5);this.burst(1500,1.2,.14,.6);}else this.burst(900,.9,.16,.5);}
+  /** 강한 스윙 준비·해제 */
+  charge(on:boolean){this.tone(on?260:420,on?560:240,.13,.28);}
   /** 함성. level 0~1 */
   cheer(level:number,seconds:number){if(!this.crowd||!this.ctx)return;const g=this.crowd.gain,t=this.ctx.currentTime;g.cancelScheduledValues(t);g.setTargetAtTime(.1+.75*level,t,.16);g.setTargetAtTime(.1,t+seconds,.9);}
   dispose(){void this.ctx?.close().catch(()=>{});this.ctx=undefined;}

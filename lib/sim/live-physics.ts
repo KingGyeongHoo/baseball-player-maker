@@ -44,11 +44,11 @@ export type SwingType="normal"|"power";
 export type BatSkill={contact:number;power:number};
 /** 배트 커서 반지름(m)과 타이밍 여유(ms). 능력이 좋을수록 넓다 */
 export function batReach(skill:BatSkill,swing:SwingType){
-  const c=clamp(.78+skill.contact*.0062,.75,1.45),p=swing==="power"?.78:1;
-  return {rx:.185*c*p,ry:.108*c*p,window:Math.round(105*c*(swing==="power"?.88:1))};
+  const c=clamp(.78+skill.contact*.0062,.75,1.45),p=swing==="power"?.62:1;
+  return {rx:.185*c*p,ry:.108*c*p,window:Math.round(105*c*(swing==="power"?.72:1))};
 }
 /** 최고 타구 속도(km/h) */
-export const maxExitVelo=(skill:BatSkill,swing:SwingType)=>clamp(145+skill.power*.23,147,174)*(swing==="power"?1.06:1);
+export const maxExitVelo=(skill:BatSkill,swing:SwingType)=>clamp(145+skill.power*.23,147,174)*(swing==="power"?1.04:1);
 export type SwingContact={
   /** 도착 대비 배트가 지나간 시각(ms, 음수는 빠름) */timing:number;
   /** 공이 배트 중심에서 벗어난 정도(배트 반지름 대비, v는 공이 위면 +) */u:number;v:number;

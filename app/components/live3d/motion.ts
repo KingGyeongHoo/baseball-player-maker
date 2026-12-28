@@ -51,12 +51,16 @@ export const stancePose:Pose=box([-1,.9,.14],{hip:[14,84,0],chest:[14,-2,0],head
 /** 몸 흔들기용 두 번째 준비 자세 */
 export const stanceSway:Pose=box([-1,.89,.17],{hip:[14,82,0],chest:[15,-4,0],head:[8,158],footL:[-.96,0,-.24],footR:[-1,0,.5],toeL:[104,0],toeR:[84,0],elbowL:[.2,-1,-.3],elbowR:[-.3,-.7,.8],kneeL:[1,.1,-.15],kneeR:[1,.1,.1],grip:[-.82,1.36,.39],bat:[-.12,.9,.36]});
 export const loadPose:Pose=box([-1,.88,.24],{hip:[14,74,-3],chest:[14,-16,0],head:[8,162],footL:[-.95,.1,-.2],footR:[-1,0,.5],toeL:[96,14],toeR:[84,0],elbowL:[.3,-1,-.2],elbowR:[-.3,-.3,.9],kneeL:[1,.4,-.1],kneeR:[1,.1,.1],grip:[-.86,1.42,.52],bat:[-.36,.82,.2]});
+/** 강한 스윙 준비: 더 낮게 앉아 배트를 높이 세운다 */
+export const powerStance:Pose=box([-1,.85,.24],{hip:[18,76,-2],chest:[16,-12,0],head:[8,162],footL:[-.94,0,-.34],footR:[-1,0,.56],toeL:[104,0],toeR:[84,0],elbowL:[.3,-.9,-.3],elbowR:[-.4,-.2,.9],kneeL:[1,.1,-.2],kneeR:[1,.1,.1],grip:[-.86,1.44,.5],bat:[-.05,.98,.12]});
+/** 강한 스윙 장전: 앞다리를 높이 들고 몸을 뒤로 꼰다 */
+export const powerLoad:Pose=box([-1,.88,.36],{hip:[14,62,-5],chest:[13,-28,0],head:[8,170],footL:[-.9,.36,.0],footR:[-1,0,.52],toeL:[92,24],toeR:[84,0],elbowL:[.3,-1,-.1],elbowR:[-.4,-.1,.9],kneeL:[.9,.9,-.1],kneeR:[1,.1,.1],grip:[-.92,1.47,.62],bat:[-.46,.78,.02]});
 /** 배트 중심이 target(월드 좌표)을 지나는 스윙. 낮은 공은 무릎을, 바깥쪽 공은 팔을 더 쓴다 */
-export function swingKeys(target:V3):Key[]{
+export function swingKeys(target:V3,power=false):Key[]{
   const [x,y]=target,low=Math.max(0,.85-y),out=Math.max(-.3,Math.min(.35,x)),lean=out*.22,drop=low*.2;
   const contactDir:V3=[.95,-.1-(1.05-y)*.32,-.12-out*.1],len=Math.hypot(...contactDir),d=contactDir.map(n=>n/len) as V3;
   const grip:V3=[x-d[0]*.7,y-d[1]*.7,-.16-d[2]*.7];
-  return [
+  const keys:Key[]=[
     [-.14,box([-.99,.87-drop*.4,.18],{hip:[14,86,-3],chest:[14,-24,0],head:[14,160],footL:[-.94,.02,-.44],footR:[-1,0,.5],toeL:[118,6],toeR:[86,0],elbowL:[.3,-1,-.2],elbowR:[-.3,-.5,.9],kneeL:[1,.3,-.2],kneeR:[1,.1,.1],grip:[-.84,1.36,.48],bat:[-.4,.74,.36]})],
     [-.075,box([-.96+lean*.5,.85-drop*.8,.08],{hip:[14,122,-3],chest:[15,-26,0],head:[20,156],footL:[-.94,0,-.46],footR:[-1,0,.5],toeL:[128,0],toeR:[104,18],elbowL:[.2,-.8,-.5],elbowR:[-.1,-1,.4],kneeL:[.8,.2,-.6],kneeR:[1,.0,-.2],grip:[-.72,1.18-low*.3,.26],bat:[-.62,.36,.72]})],
     [-.03,box([-.94+lean,.85-drop,.03],{hip:[14,138,-2],chest:[16,-14,0],head:[26,150],footL:[-.94,0,-.46],footR:[-.99,0,.5],toeL:[134,0],toeR:[124,34],elbowL:[.2,-.7,-.7],elbowR:[0,-1,.1],kneeL:[.7,.1,-.7],kneeR:[.9,-.1,-.5],grip:[grip[0]*.5-.31,(grip[1]+1.05)/2,.06],bat:[.28,-.02,.95]})],
@@ -66,6 +70,12 @@ export function swingKeys(target:V3):Key[]{
     [.19,box([-.95,.89-drop*.5,-.02],{hip:[2,180,2],chest:[0,36,0],head:[10,158],footL:[-.94,0,-.46],footR:[-.96,0,.45],toeL:[142,0],toeR:[158,58],elbowL:[-1,-.3,.1],elbowR:[.4,-.6,-.6],kneeL:[.4,.0,-.9],kneeR:[.5,-.2,-.85],grip:[-1.14,1.45,-.3],bat:[-.72,.3,.62]})],
     [.36,box([-.95,.9-drop*.3,-.02],{hip:[0,182,2],chest:[-4,42,0],head:[4,164],footL:[-.94,0,-.46],footR:[-.96,0,.45],toeL:[142,0],toeR:[160,58],elbowL:[-1,-.3,.1],elbowR:[.3,-.6,-.6],kneeL:[.4,.0,-.9],kneeR:[.5,-.2,-.85],grip:[-1.2,1.5,-.14],bat:[-.1,-.1,1]})],
   ];
+  // 강한 스윙은 몸이 더 돌고 뒤로 젖혀지며 배트가 등 뒤까지 넘어간다
+  if(power){
+    keys[6]=[.19,{...keys[6][1],hip:[-2,190,3],chest:[-8,52,0],head:[4,150],toeR:[166,64],grip:[-1.16,1.58,-.2],bat:[-.62,.1,.78]}];
+    keys[7]=[.4,{...keys[7][1],hip:[-4,196,3],chest:[-12,62,0],head:[-2,158],toeR:[170,66],grip:[-1.2,1.62,.0],bat:[.34,-.42,.84]}];
+  }
+  return keys;
 }
 
 // ---- 수비·주루 ----

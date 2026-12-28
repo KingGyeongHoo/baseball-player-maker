@@ -4599,9 +4599,16 @@ tbody tr:last-child td {
 .live-kinds button:disabled { opacity: .62; }
 .live-kinds small { opacity: .7; }
 .live-kinds em { font-style: normal; font-size: 12px; font-variant-numeric: tabular-nums; }
+.live-swing { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 6px; pointer-events: none; }
+.live-swing span { display: grid; gap: 1px; min-width: 132px; padding: 8px 14px; background: rgba(7,14,29,.72); border-bottom: 3px solid transparent; color: rgba(255,255,255,.6); text-align: center; }
+.live-swing b { font-size: 14px; }
+.live-swing small { font-size: 11px; }
+.live-swing .on { color: #fff; border-color: #ffd34d; }
+.live-swing .on.strong { background: #d8331b; border-color: #ffb199; }
+.live3d.power::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 3px rgba(255,67,38,.85), inset 0 0 110px rgba(255,67,38,.5); }
 .live-touch { position: absolute; left: 14px; bottom: 14px; display: none; gap: 8px; }
 .live-touch button { width: 92px; height: 74px; background: rgba(245,194,66,.9); color: #0a1428; font-weight: 800; font-size: 15px; touch-action: manipulation; }
-@media (pointer: coarse) { .live-touch { display: flex; } }
+@media (pointer: coarse) { .live-touch { display: flex; } .live-swing { display: none; } }
 .live-cover { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; background: rgba(5,10,22,.5); overflow-y: auto; }
 .live-cover.done { background: linear-gradient(90deg, rgba(5,10,22,.82), rgba(5,10,22,.25)); justify-items: start; padding-left: 6%; }
 .live-card { display: grid; gap: 14px; width: min(560px, 100%); padding: 24px 26px; background: rgba(9,18,37,.93); border-top: 4px solid #f5c242; }
