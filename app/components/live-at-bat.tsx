@@ -50,10 +50,12 @@ export default function LiveAtBatPanel({ab,seed,eventId,description,night=true,d
   const begin=()=>{if(disabled||loading||failed)return;view.current?.start();};
   useEffect(()=>{
     const key=(e:KeyboardEvent)=>{
-      const v=view.current;if(!v||(e.target as HTMLElement|null)?.closest?.("button,select,input")&&e.code!=="Space")return;
+      const v=view.current,shift=e.code==="ShiftLeft"||e.code==="ShiftRight";if(!v||(e.target as HTMLElement|null)?.closest?.("button,select,input")&&e.code!=="Space"&&!shift)return;
       if(e.code==="KeyP"&&v.phase!=="intro"&&v.phase!=="done"){const p=!v.paused;v.setPaused(p);setPaused(p);return;}
       if(v.phase==="intro"||v.phase==="done")return;
-      if(e.code==="Space"){e.preventDefault();if(!e.repeat)v.press(e.shiftKey?"power":"normal");return;}
+      // Shift 하나로 강한 스윙(타격)
+      if(shift){if(!e.repeat&&v.ab.mode==="batting"&&v.phase!=="play")v.press("power");return;}
+      if(e.code==="Space"){e.preventDefault();if(!e.repeat)v.press("normal");return;}
       const step=.16,d:Record<string,[number,number]>={ArrowLeft:[-step,0],ArrowRight:[step,0],ArrowUp:[0,-step],ArrowDown:[0,step]};
       if(d[e.code]){e.preventDefault();const sx=v.ab.mode==="pitching"?-1:1;v.nudge(d[e.code][0]*sx,d[e.code][1]);return;}
       const n=/^Digit([1-9])$/.exec(e.code);if(n&&v.ab.mode==="pitching"&&v.phase==="select"&&Number(n[1])<=v.repertoire.length){v.pitchKind=Number(n[1])-1;setKind(v.pitchKind);}
@@ -65,7 +67,7 @@ export default function LiveAtBatPanel({ab,seed,eventId,description,night=true,d
     <canvas ref={canvas} className={hud.phase==="play"||hud.phase==="done"||hud.phase==="intro"?"":"aiming"} role="application" aria-label={batting?"3D 타석. 마우스로 배트 커서를 움직이고 클릭해 스윙":"3D 마운드. 존을 클릭해 조준하고 다시 클릭해 던진다"}
       onContextMenu={e=>e.preventDefault()}
       onPointerMove={e=>view.current?.movePointer(e.clientX,e.clientY)}
-      onPointerDown={e=>{const v=view.current;if(!v||paused)return;v.movePointer(e.clientX,e.clientY);if(e.pointerType==="touch"&&batting&&v.phase!=="play")return;v.press(e.button===2||e.shiftKey?"power":"normal");}}/>
+      onPointerDown={e=>{const v=view.current;if(!v||paused)return;v.movePointer(e.clientX,e.clientY);if(e.pointerType==="touch"&&batting&&v.phase!=="play")return;v.press(e.button===2?"power":"normal");}}/>
     <div className="live-top">
       <div className="live-score"><b>{scene.inning}회{scene.battingSide===1?"초":"말"}</b><span>원정 <strong>{scene.score[1]}</strong></span><span>홈 <strong>{scene.score[0]}</strong></span>
         <span className="live-diamond" aria-label={`주자 ${scene.bases.map((name,i)=>name?`${i+1}루`:null).filter(Boolean).join("·")||"없음"}`}>{[1,2,0].map(i=><span key={i} className={`live-base base-${i+1}${scene.bases[i]?" on":""}`}/>)}</span>
