@@ -2,8 +2,9 @@ import {postseasonRounds,postseasonSeriesResult} from "../../lib/pro-postseason"
 import type {GameState} from "../../lib/sim/types";
 import type {ProSeries} from "../../lib/sim/pro-types";
 import {clubLabel} from "../../lib/sim/club-names";
+import PlayerLink from "./player-link";
 
-export default function PostseasonBracket({state}:{state:GameState}){
+export default function PostseasonBracket({state,onRecords}:{state:GameState;onRecords?:(id:string)=>void}){
   const world=state.proWorld,post=world?.postseason;
   if(!post||!world||!["postseason","summary"].includes(world.stage))return null;
   const legacy=post.format!=="kbo-v1";
@@ -18,7 +19,7 @@ export default function PostseasonBracket({state}:{state:GameState}){
     <div className={`postseason-rounds ${legacy?"legacy-bracket":""}`}>{cards.map(card=>{
       const series=card.series,result=series?postseasonSeriesResult(state,series):undefined,next=series&&series.winner===undefined?state.calendar.events.find(g=>g.id===`${world.year}:${series.id}:${series.game-1}`):undefined;
       return <article className={`postseason-round ${series?.winner!==undefined?"decided":series?"playing":"waiting"}`} key={card.id}>
-        <div className="postseason-round-heading"><h3>{card.label}</h3><span>{series?.winner!==undefined?"종료":series?"진행 중":"대기"}</span></div><p className="postseason-format">{series?.mvp?<>시리즈 MVP <b>{series.mvp.playerName}</b></>:card.format}</p>
+        <div className="postseason-round-heading"><h3>{card.label}</h3><span>{series?.winner!==undefined?"종료":series?"진행 중":"대기"}</span></div><p className="postseason-format">{series?.mvp?<>시리즈 MVP <b><PlayerLink state={state} id={series.mvp.playerId} name={series.mvp.playerName} onRecords={onRecords}/></b></>:card.format}</p>
         <div className="postseason-teams">{card.clubs.map((id,i)=><div key={i} className={`postseason-team ${id!==undefined&&series?.winner===id?"winner":""}`}>
           <span><small>{id===undefined?"진출팀":`${post.seeds.indexOf(id)+1}위`}{series?.stage==='wildcard'&&i===0?' · 선취 1승 포함':''}</small><b>{id===undefined?card.waiting[i]:team(id)}</b></span><strong>{result?result.wins[i]:"—"}</strong>
         </div>)}</div>

@@ -11,8 +11,7 @@ import {proClubNames} from "../../lib/sim/club-names";
 import {dashboardRecordValues} from "./dashboard-records";
 import {seasonRecordHonors,type SeasonRecordHonors} from "../../lib/career-summary";
 import {militarySeasonClub} from "../../lib/military-display";
-import type {DepartedPlayer} from "../../lib/record-archive";
-import {departureText} from "./departed-records";
+import {departureText,type DepartedPlayer} from "../../lib/record-archive";
 const seasonLabel=(s:PlayerSeason)=>s.careerMode==="pro"?"프로":s.careerMode==="college"?"대학":`고${s.grade}`;
 
 const rate = (value: number | null, digits = 3) => {

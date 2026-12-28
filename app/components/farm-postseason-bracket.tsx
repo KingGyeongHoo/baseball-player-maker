@@ -1,7 +1,8 @@
 import type {GameState} from '../../lib/sim/types';
 import {teamById} from '../../lib/sim/club-names';
+import PlayerLink from './player-link';
 
-export default function FarmPostseasonBracket({state}:{state:GameState}){
+export default function FarmPostseasonBracket({state,onRecords}:{state:GameState;onRecords?:(id:string)=>void}){
   const post=state.proWorld?.farmPostseason;if(!post)return null;
   const team=(id:number)=>teamById(state,id)?.name??`2군 ${id-9}`;
   if(post.format==='final-v1'){
@@ -12,7 +13,7 @@ export default function FarmPostseasonBracket({state}:{state:GameState}){
       <div className="panel-heading"><h2>{state.calendar.seasonYear} 2군 챔피언결정전</h2><span className="postseason-badge">{post.champion===undefined?'진행 중':'우승 확정'}</span></div>
       <div className="postseason-rounds legacy-bracket"><article className={`postseason-round ${series?.winner!==undefined?'decided':series?'playing':'waiting'}`}>
         <div className="postseason-round-heading"><h3>결승 · 단판</h3><span>{series?.winner!==undefined?'종료':series?'진행 중':'대기'}</span></div>
-        <p className="postseason-format">{series?.mvp?<>MVP <b>{series.mvp.playerName}</b></>:'북부 1위 vs 남부 1위 · 성적이 좋은 팀 홈'}</p>
+        <p className="postseason-format">{series?.mvp?<>MVP <b><PlayerLink state={state} id={series.mvp.playerId} name={series.mvp.playerName} onRecords={onRecords}/></b></>:'북부 1위 vs 남부 1위 · 성적이 좋은 팀 홈'}</p>
         <div className="postseason-teams">{series?series.clubs.map((club,i)=><div key={club} className={`postseason-team ${series.winner===club?'winner':''}`}><span><small>{label(club)}{i===0?' · 홈':''}</small><b>{team(club)}</b></span><strong>{series.wins[i]}</strong></div>):<p>정규시즌 종료 후 대진 확정</p>}</div>
         <p className="postseason-round-status">{series?.winner!==undefined?`${team(series.winner)} 우승`:next?`${next.date} · ${(next.round??1)>1?`재경기(${next.round}경기째)`:'결승'}`:'대기'}</p>
       </article></div>
@@ -24,7 +25,7 @@ export default function FarmPostseasonBracket({state}:{state:GameState}){
       const series=post.series.find(row=>row.id===id),next=series&&series.winner===undefined?state.calendar.events.find(g=>g.id===`${state.calendar.seasonYear}:farm:${id}:${series.game-1}`):undefined;
       return <article key={id} className={`postseason-round ${series?.winner!==undefined?'decided':series?'playing':'waiting'}`}>
         <div className="postseason-round-heading"><h3>{id==='final'?'결승':`준결승 ${index+1}`}</h3><span>{series?.winner!==undefined?'종료':series?'진행 중':'대기'}</span></div>
-        <p className="postseason-format">{series?.mvp?<>시리즈 MVP <b>{series.mvp.playerName}</b></>:id==='final'?'5전 3선승':'3전 2선승'}</p>
+        <p className="postseason-format">{series?.mvp?<>시리즈 MVP <b><PlayerLink state={state} id={series.mvp.playerId} name={series.mvp.playerName} onRecords={onRecords}/></b></>:id==='final'?'5전 3선승':'3전 2선승'}</p>
         <div className="postseason-teams">{series?series.clubs.map((club,i)=><div key={club} className={`postseason-team ${series.winner===club?'winner':''}`}><span><small>{post.seeds.indexOf(club)+1}위</small><b>{team(club)}</b></span><strong>{series.wins[i]}</strong></div>):<p>준결승 종료 후 대진 확정</p>}</div>
         <p className="postseason-round-status">{series?.winner!==undefined?`${team(series.winner)} ${id==='final'?'우승':'진출'}`:next?`${next.date} · ${next.round}차전`:'대기'}</p>
       </article>;

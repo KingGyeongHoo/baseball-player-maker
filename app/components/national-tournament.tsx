@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useState,type ReactNode} from 'react';
 import {nationalTable} from '../../lib/sim/national-tournament';
 import type {Game} from '../../lib/sim/types';
 import type {NationalTournament} from '../../lib/sim/national-tournament';
@@ -17,7 +17,7 @@ function KnockoutGame({t,game,title,medal,waiting}:{t:NationalTournament;game?:G
   </article>;
 }
 
-export default function NationalTournamentView({entry,playerId,initialMode='league'}:{entry:NationalSelection;playerId?:string;initialMode?:'league'|'knockout'}){
+export default function NationalTournamentView({entry,playerId,initialMode='league',renderPlayerName}:{entry:NationalSelection;playerId?:string;renderPlayerName?:(id:string,name:string)=>ReactNode;initialMode?:'league'|'knockout'}){
   const t=entry.tournament,leagues=t?.stages.filter(s=>!s.knockout)??[];
   const [mode,setMode]=useState<string|null>(initialMode==='knockout'?'knockout':null),[selection,setSelection]=useState<{round:string;choice:string}|null>(null);
   if(!t)return <p className="empty-note">명단 발표 · 참가 선택 후 대회 대진이 편성됩니다.</p>;
@@ -71,6 +71,6 @@ export default function NationalTournamentView({entry,playerId,initialMode='leag
 
     {t.finished&&<p className="draft-board-note">우승 · {t.countries[t.champion!]?.name}</p>}
     {/* 대회가 끝나면 맨 아래에 MVP와 베스트나인 */}
-    {t.finished&&<div className="national-tournament-awards"><NationalMvp entry={entry} playerId={playerId}/><NationalBestNine entry={entry} playerId={playerId}/></div>}
+    {t.finished&&<div className="national-tournament-awards"><NationalMvp entry={entry} playerId={playerId} renderPlayerName={renderPlayerName}/><NationalBestNine entry={entry} playerId={playerId} renderPlayerName={renderPlayerName}/></div>}
   </div>;
 }

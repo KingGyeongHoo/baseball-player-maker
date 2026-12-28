@@ -32,8 +32,8 @@ function ProWeekSchedule({state}:{state:GameState}) {
   })}</div>;
 }
 
-export default function ProDashboard({state,onTab,onTraining,trainingDisabled,records,notice}:{
-  state:GameState;onTab:(tab:"roster"|"records"|"league"|"career")=>void;onTraining:()=>void;trainingDisabled:boolean;records:ReactNode;notice?:ReactNode;
+export default function ProDashboard({state,onTab,onRecords,onTraining,trainingDisabled,records,notice}:{
+  state:GameState;onTab:(tab:"roster"|"records"|"league"|"career")=>void;onRecords?:(id:string)=>void;onTraining:()=>void;trainingDisabled:boolean;records:ReactNode;notice?:ReactNode;
 }) {
   const p=getPlayer(state),world=state.proWorld,pro=p.professional,contract=pro?.contract;
   const level=squadLabel(p.teamId);
@@ -46,7 +46,7 @@ export default function ProDashboard({state,onTab,onTraining,trainingDisabled,re
     profileExtra={military&&<div className="overview-military"><span>병역</span><b>{military.status}</b>{military.detail&&<small>{military.detail}</small>}</div>}
     profileBadge={<span className={`pro-registration-badge ${registration==="1군"?"first":""}`}>{registration}{p.proContract?.status==="developmental"?" · 신고":""}</span>}
     teamActionLabel="선수·로스터 ↗" scheduleActionLabel="리그 순위 ↗" records={records} schedule={<ProWeekSchedule state={state}/>} abilities={<PlayerAbilities player={p} detailsOnly/>}
-    summary={<><PostseasonView state={state} initialLevel={isLowerTeam(p.teamId)?"second":"first"}/> {world&&<div className="pro-dashboard-summary" aria-label="프로 목표와 계약 요약">
+    summary={<><PostseasonView state={state} onRecords={onRecords} initialLevel={isLowerTeam(p.teamId)?"second":"first"}/> {world&&<div className="pro-dashboard-summary" aria-label="프로 목표와 계약 요약">
       <button type="button" onClick={()=>onTab("career")}><span>현재 목표 <small>목표 설정 ↗</small></span><b>{world.customGoal??world.goal}</b><em>{isLowerTeam(p.teamId)&&farmPostseasonActive(state)?'2군 포스트시즌':stages[world.stage]}</em></button>
       <button type="button" onClick={()=>onTab("career")}><span>계약 <small>계약 보기 ↗</small></span><b>{contract?salaryText(contract.salary):"무소속 · 새 기회 준비"}</b><em>{contract?`${contract.endYear}년까지 · 연봉`:"입단 제안 확인"}</em></button>
     </div>}{notice}</>}/></div>;

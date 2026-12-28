@@ -5,7 +5,7 @@ import type {AllstarCandidate,AllstarLevel,AllstarMember} from '../../lib/sim/pr
 import type {GameState,Position} from '../../lib/sim/types';
 import AllstarResult from './allstar-result';
 import {clubLabel} from '../../lib/sim/club-names';
-import {hasPlayerRecords} from '../../lib/record-archive';
+import PlayerLink from './player-link';
 
 const slotLabels:Record<Position,string>={SP:'선발',RP:'중계',CP:'마무리',C:'포수','1B':'1루수','2B':'2루수','3B':'3루수',SS:'유격수',LF:'좌익수',CF:'중견수',RF:'우익수',DH:'지명타자'};
 const clubName=(state:GameState,club:number)=>clubLabel(state,club,'소속 미상');
@@ -18,7 +18,7 @@ export default function ProAllstar({state,onRecords}:{state:GameState;onRecords:
   const candidates=allstarLevels.flatMap(key=>(['blue','white'] as const).flatMap(side=>Object.values(season.levels[key][side].ballots).flat()));
   const highestVotes=Math.max(0,...candidates.map(row=>row.votes));
   const voteLeaders=new Set(candidates.filter(row=>highestVotes>0&&row.votes===highestVotes).map(row=>row.playerId));
-  const playerName=(id:string,name:string)=><>{hasPlayerRecords(state,id)?<button className="player-name-button" onClick={()=>onRecords(id)}>{name}</button>:name}{voteLeaders.has(id)&&<span className="allstar-vote-leader" data-vote-leader={id}><span aria-hidden="true">★</span>{voteLeaders.size>1?'공동 최다 득표':'최다 득표'}</span>}</>;
+  const playerName=(id:string,name:string)=><><PlayerLink state={state} id={id} name={name} onRecords={onRecords}/>{voteLeaders.has(id)&&<span className="allstar-vote-leader" data-vote-leader={id}><span aria-hidden="true">★</span>{voteLeaders.size>1?'공동 최다 득표':'최다 득표'}</span>}</>;
   const ballot=(rows:AllstarCandidate[])=><ol className="allstar-vote-list">{Array.from({length:3},(_,index)=>{
     const row=rows[index];
     return <li key={index} className={row?.playerId===state.playerId?'allstar-mine':undefined}><b>{index+1}위</b>{row?<><span>{playerName(row.playerId,row.name)}<small>{clubName(state,row.club)}</small></span><strong>{row.votes.toLocaleString()}<small>표</small></strong></>:<span className="muted">—</span>}</li>;

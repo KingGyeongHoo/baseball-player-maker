@@ -15,7 +15,13 @@ const {playerSeasonWar}=require('../.test-build/lib/player-season-war.js');
 const {createProWarContext}=require('../.test-build/lib/sim/pro-war.js');
 const {seasonRecordHonors}=require('../.test-build/lib/career-summary.js');
 const Records=require('../.test-build/app/components/season-records.js').default;
-const RecordsTab=require('../.test-build/app/components/departed-records.js').default;
+const {DraftForecast,DraftRoundTable}=require('../.test-build/app/components/draft-board.js');
+const OvrTop10=require('../.test-build/app/components/draft-ovr-top10.js').default;
+const {GoldGloveAwards,SeasonAwards}=require('../.test-build/app/components/pro-awards.js');
+const {IndividualAwardsTable}=require('../.test-build/app/components/individual-awards-table.js');
+const ProLeague=require('../.test-build/app/components/pro-league.js').default;
+const SchoolAwards=require('../.test-build/app/components/school-awards.js').default;
+const PlayerLink=require('../.test-build/app/components/player-link.js').default;
 
 const line=(PA,H,HR,outs=0,games={})=>{const r=e.emptyRecord();Object.assign(r.batting,{PA,AB:PA-5,H,'2B':3,HR,BB:5,SO:20,R:30,RBI:40,SB:2,CS:1});if(outs)Object.assign(r.pitching,{BF:outs+20,outs,H:18,BB:7,SO:33,HR:2,R:9,ER:8});r.games=games;return r;};
 const sum=(a,b)=>{const r=e.emptyRecord();e.mergeRecord(r,a);e.mergeRecord(r,b);return r;};
@@ -81,12 +87,34 @@ test('kept records travel with saves, are shared by state copies, and old or dam
   discardRetiredPlayers(s);const copy=cloneGameState(s);assert.equal(copy.departedRecords,s.departedRecords);
   const loaded=save.decodeCareerSave(save.serializeCareerSave(save.encodeCareerSave(s))).state;assert.deepEqual(loaded.departedRecords,s.departedRecords);assert.equal(archive.departedPlayer(loaded,npc.id).seasons.at(-1).records.batting.H,12);
   for(const bad of [[],{x:1},{x:'{}'}])assert.throws(()=>save.validateCareerState({...s,departedRecords:bad}),/보관 기록/);
-  assert.equal(archive.departedPlayer({departedRecords:{x:'[1,broken'}},'x'),undefined);assert.deepEqual(archive.departedPlayers({departedRecords:{x:'[1,broken'}}),[]);
+  assert.equal(archive.departedPlayer({departedRecords:{x:'[1,broken'}},'x'),undefined);
 });
-test('the records tab offers past players and shows a retired player with the same yearly table',()=>{
+const view=(component,props)=>renderToStaticMarkup(createElement(component,props));
+const linked=(html,name)=>html.includes(`<button class="player-name-button">${name}</button>`);
+test('a retired player opens with the same yearly table and no extra tab or list',()=>{
   const {s,year}=veteran();discardRetiredPlayers(s);const departed=archive.departedPlayer(s,'vet');
-  const tab=renderToStaticMarkup(createElement(RecordsTab,{state:s,onRecords(){}},'본문'));assert.ok(tab.includes('은퇴·지난 선수 1명'));assert.ok(tab.includes('본문'));
-  const html=renderToStaticMarkup(createElement(Records,{state:s,player:departed.player,departed,year,school:'무소속',ended:true,mine:false,onMyRecords(){}}));
+  const html=view(Records,{state:s,player:departed.player,departed,year,school:'무소속',ended:true,mine:false,onMyRecords(){}});
   for(const text of ['노장이의 연도별 기록',`${year-1}년 은퇴 · 서울 쌍둥이`,'연도별 타자 기록','연도별 투수 기록','은퇴 시즌','champion-year','시즌 MVP','군 입대','내 기록 보기'])assert.ok(html.includes(text),text);
-  for(const text of ['팀별 선택','시범경기','진행 중'])assert.ok(!html.includes(text),text);
+  for(const text of ['팀별 선택','시범경기','진행 중','은퇴·지난 선수'])assert.ok(!html.includes(text),text);
+});
+test('names of departed players open their records in awards and league, but not inside notice dialogs',()=>{
+  const {s,year}=veteran();discardRetiredPlayers(s);const season=s.proWorld.seasons[0],award=(kind,category,extra={})=>({playerId:'vet',playerName:'노장이',kind,category,level:'first',year:year-1,club:1,field:'batting',...extra}),onRecords=()=>{};
+  season.awards=[award('시즌 MVP','mvp'),award('골든글러브 · 1루수','goldGlove',{position:'1B'}),award('골든글러브 · 유격수','goldGlove',{position:'SS',playerId:'nobody',playerName:'기록없음'})];
+  season.individualAwards=[{level:'first',field:'batting',metric:'HR',label:'홈런',value:17,format:'integer',winners:[{playerId:'vet',playerName:'노장이',club:1}]}];
+  season.retirees=[{playerId:'vet',name:'노장이',age:38,position:'1B',club:1,proYears:20}];
+  for(const [component,props] of [[GoldGloveAwards,{season}],[SeasonAwards,{season}],[IndividualAwardsTable,{season,level:'first',field:'batting'}],[IndividualAwardsTable,{season,level:'first',field:'batting',compact:true}]]){
+    const html=view(component,{state:s,...props,onRecords});assert.ok(linked(html,'노장이'));assert.ok(!linked(html,'기록없음'));
+    assert.ok(!view(component,{state:s,...props}).includes('player-name-button'));
+  }
+  assert.ok(view(GoldGloveAwards,{state:s,season,onRecords}).includes('기록없음'));assert.ok(view(ProLeague,{state:s,onRecords}).includes('은퇴 선수'));
+  let opened;const link=PlayerLink({state:s,id:'vet',name:'노장이',onRecords:id=>{opened=id;}});link.props.onClick();assert.equal(opened,'vet');
+});
+test('draft results open player records from the name and the evaluation from the rest of the cell',()=>{
+  const s=e.createGame('departed-links','연결이','SS'),me=e.getPlayer(s),forecast=e.draftForecast(s),pick={...forecast[0],overall:1,round:1,slot:1},onRecords=()=>{};
+  assert.ok(linked(view(DraftForecast,{state:s,onRecords}),pick.playerName));assert.ok(!view(DraftForecast,{state:s}).includes('player-name-button'));
+  assert.ok(view(OvrTop10,{state:s,onRecords}).includes('player-name-button'));
+  const board={picks:[pick,{...forecast[1],overall:2,round:1,slot:2,playerId:'nobody',playerName:'기록없음'}],playerId:me.id,year:2027,onSelect(){},renderPlayerName:(id,name)=>createElement(PlayerLink,{state:s,id,name,onRecords})};
+  const html=view(DraftRoundTable,board);assert.ok(linked(html,pick.playerName));assert.ok(!linked(html,'기록없음'));assert.equal(html.match(/지명 평가 보기/g).length,2);assert.ok(html.includes('이름을 누르면 선수 기록'));
+  assert.ok(!/<button[^>]*>(?:(?!<\/button>).)*<button/.test(html),'버튼 안에 버튼이 없어야 한다');
+  s.schoolAwardSeasons=[{year:2027,date:s.date,awards:[{title:'고교 MVP',playerId:pick.playerId,name:pick.playerName,school:'한밭고',grade:3,position:'SS'}]}];assert.ok(linked(view(SchoolAwards,{state:s,onRecords}),pick.playerName));
 });

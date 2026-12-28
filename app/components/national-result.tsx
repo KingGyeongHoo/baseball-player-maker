@@ -3,25 +3,26 @@ import {nationalPodium,nationalResultAwards,type NationalBestTeamSlot} from '../
 import type {GameState} from '../../lib/sim/types';
 import {nationalTeamResult} from './national-honors';
 import Ballpark from './ballpark';
-import type {CSSProperties} from 'react';
+import type {CSSProperties,ReactNode} from 'react';
 
 const slotLabels:Record<NationalBestTeamSlot,string>={SP:'투수',C:'포수','1B':'1루수','2B':'2루수','3B':'3루수',SS:'유격수',LF:'좌익수',CF:'중견수',RF:'우익수',DH:'지명타자'};
 // 야구장 위 카드 중심 좌표(%). 골든글러브와 같은 자리(투수는 마운드)
 const bestTeamSpots:Record<NationalBestTeamSlot,[number,number]>={CF:[50,15],LF:[20,29],RF:[80,29],SS:[31,46],'2B':[69,46],'3B':[18,64],'1B':[82,64],SP:[50,65],C:[50,88],DH:[18,88]};
 const KOREA=0;
 
+type RenderPlayerName=(id:string,name:string)=>ReactNode;
 // 대회 MVP 카드. 결산 모달과 국제대회 탭이 함께 쓴다
-export function NationalMvp({entry,playerId}:{entry:NationalSelection;playerId?:string}){
+export function NationalMvp({entry,playerId,renderPlayerName}:{entry:NationalSelection;playerId?:string;renderPlayerName?:RenderPlayerName}){
   const t=entry.tournament;if(!t)return null;
   const {mvp}=nationalResultAwards(entry),mine=!!mvp&&mvp.id===playerId;
   return <article className={`awards-mvp national-mvp${mine?' awards-mine':''}`} aria-label="대회 MVP">
     <span>TOURNAMENT MVP · 대회 MVP</span>
-    {mvp?<><h3>{mvp.name}{mine&&<small>나의 선수</small>}</h3><p>{t.countries[mvp.country]?.name??'—'} · {mvp.reason}</p></>:<><h3>선정 없음</h3><p>출전 기록이 충분한 선수가 없습니다.</p></>}
+    {mvp?<><h3>{renderPlayerName?.(mvp.id,mvp.name)??mvp.name}{mine&&<small>나의 선수</small>}</h3><p>{t.countries[mvp.country]?.name??'—'} · {mvp.reason}</p></>:<><h3>선정 없음</h3><p>출전 기록이 충분한 선수가 없습니다.</p></>}
   </article>;
 }
 
 // 대회 베스트나인: 골든글러브처럼 야구장 위 포지션 자리에 놓는다. 결산 모달과 국제대회 탭이 함께 쓴다
-export function NationalBestNine({entry,playerId}:{entry:NationalSelection;playerId?:string}){
+export function NationalBestNine({entry,playerId,renderPlayerName}:{entry:NationalSelection;playerId?:string;renderPlayerName?:RenderPlayerName}){
   const t=entry.tournament;if(!t)return null;
   const {bestTeam}=nationalResultAwards(entry);
   if(!bestTeam.some(row=>row.award))return null;
@@ -35,7 +36,7 @@ export function NationalBestNine({entry,playerId}:{entry:NationalSelection;playe
         return <div key={slot} className={`gold-glove-player${award&&mine(award.id)?' gold-glove-player-mine':award?.country===KOREA?' national-best-korea':''}`} style={{'--field-x':`${x}%`,'--field-y':`${y}%`} as CSSProperties}>
           <span className="gold-glove-position">{slotLabels[slot]}</span>
           {award?<>
-            <b>{award.name}{mine(award.id)&&<small>나</small>}</b>
+            <b>{renderPlayerName?.(award.id,award.name)??award.name}{mine(award.id)&&<small>나</small>}</b>
             <span className="gold-glove-club">{country(award.country)}</span>
             <span className="gold-glove-record" title={award.reason}><span>{award.reason}</span></span>
           </>:<b className="muted">—</b>}

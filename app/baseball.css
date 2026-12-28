@@ -25,13 +25,6 @@
 .overview-profile-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .overview-profile-heading .evaluation-open { color:#c3d2e8; font-size:10px; padding:0; }
 .records-evaluation-action { display:flex; justify-content:flex-end; margin-bottom:12px; }
-.records-tab-switch { width: max-content; max-width: 100%; margin-bottom: 16px; }
-.departed-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 20px; border-bottom: 1px solid var(--line); }
-.departed-toolbar input { flex: 1 1 200px; min-width: 0; max-width: 300px; padding: 9px 12px; border: 1px solid var(--line); background: white; font: inherit; font-size: 13px; }
-.departed-toolbar label { margin-left: auto; font-size: 12px; color: var(--muted); }
-.departed-toolbar select { margin-left: 6px; padding: 8px 10px; border: 1px solid var(--line); background: white; font: inherit; font-size: 13px; }
-.departed-records td, .departed-records th { white-space: nowrap; }
-.departed-more { display: block; margin: 16px auto 4px; }
 .modal.player-evaluation-modal { width:min(880px,calc(100vw - 28px)); }
 .player-evaluation-modal h2:focus { outline:none; }
 .player-evaluation-content { color:#596c88; font-size:12px; line-height:1.8; }
@@ -2312,8 +2305,8 @@ tbody tr:last-child td {
   white-space: normal;
   vertical-align: middle;
 }
-.draft-round-table td button {
-  width: 100%;
+.draft-cell {
+  position: relative;
   min-height: 110px;
   padding: 12px 5px;
   display: flex;
@@ -2323,12 +2316,28 @@ tbody tr:last-child td {
   gap: 5px;
   color: #5c6d86;
 }
-.draft-round-table td button:hover {
+.draft-cell:has(.draft-cell-review:hover) {
   background: #f2f5fa;
+}
+.draft-cell-review {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
+.draft-cell .player-name-button {
+  position: relative;
+  padding: 3px 6px;
 }
 .draft-round-table td button:focus-visible {
   outline: 2px solid var(--navy);
   outline-offset: -3px;
+}
+.draft-cell .player-name-button,.awards-mvp .player-name-button,.gold-glove-player .player-name-button,.postseason-format .player-name-button {
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 3px;
 }
 .draft-round-table td small {
   font-size: 9px;

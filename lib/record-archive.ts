@@ -11,7 +11,6 @@ import type {DraftPick,GameState,Player,RecordLine} from './sim/types';
 
 /** retired 프로 은퇴 · undrafted 미지명 · drafted 지명(이후 기록 없음) · school 고교 재학 · college 대학 */
 export type DepartureKind='retired'|'undrafted'|'drafted'|'school'|'college';
-export const departureLabels:Record<DepartureKind,string>={retired:'은퇴',undrafted:'미지명',drafted:'지명',school:'고교 재학',college:'대학'};
 export type DepartedPlayer={id:string;kind:DepartureKind;/** 마지막 시즌 */year:number;/** 마지막 소속(지명 선수는 지명 구단) */team:string;player:Player;seasons:PlayerSeason[];championYears:number[]};
 
 const battingKeys=['PA','AB','H','2B','3B','HR','BB','SO','R','RBI','SB','CS'] as const;
@@ -102,7 +101,8 @@ function unpack(id:string,text:string):DepartedPlayer|undefined{
 export function departedPlayer(state:Pick<GameState,'departedRecords'>,id:string|null|undefined){
   const text=id&&state.departedRecords&&Object.hasOwn(state.departedRecords,id)?state.departedRecords[id]:undefined;return text?unpack(id!,text):undefined;
 }
-export const departedPlayers=(state:Pick<GameState,'departedRecords'>)=>Object.entries(state.departedRecords??{}).flatMap(([id,text])=>unpack(id,text)??[]);
+/** 언제, 어디서, 왜 떠났는지 한 줄 설명 */
+export const departureText=(d:DepartedPlayer)=>d.kind==='retired'?`${d.year}년 은퇴 · ${d.team}`:d.kind==='undrafted'?`${d.year}년 드래프트 미지명 · ${d.team}`:d.kind==='drafted'?`${d.year}년 ${d.team} 지명`:`${d.year}년까지 ${d.kind==='college'?'대학':'고교 재학'} · ${d.team}`;
 /** 현역이거나 보관된 기록이 있어 기록 화면을 열 수 있는 선수 */
 export const hasPlayerRecords=(state:GameState,id:string|undefined)=>!!id&&(state.players.some(p=>p.id===id)||!!state.departedRecords&&Object.hasOwn(state.departedRecords,id));
 export const validDepartedRecords=(value:unknown)=>value===undefined||!!value&&typeof value==='object'&&!Array.isArray(value)&&Object.values(value).every(text=>typeof text==='string'&&text.startsWith('[1,'));
