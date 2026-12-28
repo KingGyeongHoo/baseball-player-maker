@@ -54,6 +54,37 @@ test('choices matter: grooving fastballs or only throwing chase pitches is worse
   assert.ok(grooved>mixed+.04,`grooved ${grooved} vs mixed ${mixed}`);assert.ok(chase>mixed+.15,`chase ${chase} vs mixed ${mixed}`);
 });
 
+test('real-time play: the pitch is fixed before it is thrown, and timing and bat position decide the swing',()=>{
+  const probs={bb:.08,hit:.27,hr:.08,double:.2,triple:.02,k:.25},ab=make('batting',probs);
+  const plan=L.liveNextPitch(ab,'seed','ev');assert.deepEqual(plan,L.liveNextPitch(ab,'seed','ev'));
+  assert.ok(plan.flightMs>=600&&plan.flightMs<=1300);
+  // 지켜보면 존 안은 스트라이크, 밖은 볼
+  const taken=L.swingLivePitch(ab,'seed','ev',{swing:false}).pitches[0];
+  assert.equal(taken.call,L.liveIsStrike(plan.x,plan.y)?'called':'ball');assert.equal(taken.x,plan.x);
+  // 완전히 빗나간 스윙은 헛스윙, 정타는 헛스윙이 아니다
+  assert.equal(L.swingLivePitch(ab,'seed','ev',{swing:true,timing:-400,x:plan.x,y:plan.y}).pitches[0].call,'whiff');
+  assert.equal(L.swingLivePitch(ab,'seed','ev',{swing:true,timing:0,x:plan.x+2,y:plan.y}).pitches[0].call,'whiff');
+  let contact=0,inplay=0;
+  for(let i=0;i<400;i++){const p=L.liveNextPitch(ab,'s'+i,'ev');const r=L.swingLivePitch(ab,'s'+i,'ev',{swing:true,timing:0,x:p.x,y:p.y}).pitches[0];if(r.call!=='whiff')contact++;if(r.call==='inplay')inplay++;}
+  assert.equal(contact,400);assert.ok(inplay>250,`perfect swings put the ball in play ${inplay}`);
+  assert.throws(()=>L.pitchLiveThrow(ab,'seed','ev',{pitch:0,x:0,y:0}),/투구/);
+});
+
+test('real-time pitching: aimed location decides the zone, a far ball is never swung at, the game state saves mid at-bat',()=>{
+  const probs={bb:.08,hit:.25,hr:.08,double:.2,triple:.02,k:.3},ab=make('pitching',probs);
+  for(let i=0;i<50;i++){const p=L.pitchLiveThrow(ab,'s'+i,'ev',{pitch:1,x:0,y:2.4}).pitches[0];assert.equal(p.swing,false);assert.equal(p.call,'ball');assert.equal(p.name,ab.breaking[0]);}
+  assert.equal(L.liveZoneOf(0,0),'M');assert.equal(L.liveZoneOf(.95,0),'E');assert.equal(L.liveZoneOf(0,1.4),'C');
+  const corners=[[.95,.9],[-.95,.9],[.9,-.95]];let onBase=0,middle=0;
+  for(let i=0;i<600;i++){
+    let a=ab,b=ab;while(!a.result){const [x,y]=corners[a.pitches.length%3];a=L.pitchLiveThrow(a,'c'+i,'ev',{pitch:(a.pitches.length%2),x,y});}
+    while(!b.result)b=L.pitchLiveThrow(b,'c'+i,'ev',{pitch:0,x:0,y:0});
+    if(!['SO','out'].includes(a.result.kind))onBase++;if(!['SO','out'].includes(b.result.kind))middle++;
+  }
+  assert.ok(middle>onBase+60,`grooving the middle (${middle}) is worse than working corners (${onBase})`);
+  const s={seed:'x',careerEvent:{id:'ev',choices:[],liveAtBat:ab}};
+  const next=L.playLiveInput(s,{pitch:2,x:.2,y:.9});assert.equal(next.careerEvent.liveAtBat.pitches.length,1);assert.ok(L.validLiveAtBat(next.careerEvent.liveAtBat));
+});
+
 // ---- 실제 경기 연결 ----
 const cache=new Map();
 function gameFixture(position){
@@ -79,7 +110,7 @@ test('a batting or pitching scene opens a live at-bat whose result is exactly wh
     assert.equal(mode==='batting'?ab.batterId:ab.pitcherId,s.playerId);assert.equal(paused.careerEvent.choices.length,2,'the original choices remain for older flows');
     // 화면: 상황판과 선택 버튼, 확률은 보이지 않는다
     const html=renderToStaticMarkup(createElement(Dialog,{event:paused.careerEvent,outcome:null,disabled:false,onChoose:()=>true,onDone:()=>{},onPitch:()=>{}}));
-    assert.ok(html.includes('LIVE AT-BAT'));assert.ok(html.includes(mode==='batting'?'직구 노림':'유인구'));assert.ok(!html.includes('%'));
+    assert.ok(html.includes('LIVE AT-BAT'));assert.ok(html.includes('스트라이크존'));assert.ok(html.includes(mode==='batting'?'투구 시작':'던질 곳'));assert.ok(!html.includes('%'));
     // 첫 공 뒤 저장·불러오기
     paused=L.playLivePitch(paused,mode==='batting'?'fast':'F-E');
     paused=save.decodeCareerSave(save.serializeCareerSave(save.encodeCareerSave(paused))).state;

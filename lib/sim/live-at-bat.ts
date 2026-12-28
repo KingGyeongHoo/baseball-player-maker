@@ -21,6 +21,10 @@ export type LivePitch={
   action:string;swing:boolean;
   call:"ball"|"called"|"whiff"|"foul"|"inplay";
   hit?:LiveResultKind;
+  /** 실제로 들어온 위치(존 좌표: 가로·세로 -1~1이 스트라이크존). 실시간 플레이에서만 있다 */
+  x?:number;y?:number;
+  /** 타격: 스윙 타이밍(도착 대비 ms, 음수는 빠름) */
+  timing?:number;
 };
 export type LiveResult={kind:LiveResultKind;pitches:number;text:string};
 export type LiveAtBat={
@@ -249,6 +253,117 @@ function resultText(ab:LiveAtBat,pitch:LivePitch,kind:LiveResultKind,r:number){
   return texts[kind];
 }
 
+// ---- 실시간 플레이(타이밍 스윙·조준 투구) ----
+/** 구종별 휘는 양(존 좌표, x는 투수 기준 바깥쪽, y는 아래쪽). 공이 날아오는 동안 후반에 몰아서 휜다 */
+export const liveBreaks:Record<string,{x:number;y:number}>={직구:{x:0,y:-.12},슬라이더:{x:1.05,y:.35},커브:{x:.45,y:1.45},체인지업:{x:.35,y:.85},포크볼:{x:0,y:1.25},커터:{x:.5,y:.12},스플리터:{x:.1,y:1.05}};
+/** 공이 홈플레이트까지 오는 시간(ms). 게임용으로 실제보다 약 1.9배 느리다 */
+export const liveFlightMs=(kmh:number)=>Math.round(clamp(18.44/(kmh/3.6)*1000*1.9,600,1300));
+export type LivePlan={type:LivePitchType;name:string;kmh:number;loc:LiveLocation;x:number;y:number;flightMs:number};
+export type LiveSwingInput={swing:false}|{swing:true;timing:number;x:number;y:number};
+export type LiveThrowInput={pitch:0|1|2;x:number;y:number};
+/** 존 좌표에서 코스 구분. 가장자리 큰 쪽 기준 */
+export function liveZoneOf(x:number,y:number):LiveLocation|"W"{
+  const m=Math.max(Math.abs(x),Math.abs(y));
+  return m<.34?"M":m<.82?"Z":m<1.16?"E":m<1.85?"C":"W";
+}
+/** 타자가 지켜봤을 때 스트라이크인가 */
+export const liveIsStrike=(x:number,y:number)=>Math.max(Math.abs(x),Math.abs(y))<=1.02;
+function coordsFor(loc:LiveLocation,type:LivePitchType,r:(k:string)=>number):[number,number]{
+  const u=(k:string,a:number,b:number)=>a+(b-a)*r(k),sign=(k:string)=>r(k)<.5?-1:1;
+  if(loc==="M")return [u("x",-.3,.3),u("y",-.3,.3)];
+  if(loc==="Z"){const x=u("x",-.78,.78),y=u("y",-.78,.78);return Math.max(Math.abs(x),Math.abs(y))<.36?[x,(y<0?-1:1)*u("y2",.4,.78)]:[x,y];}
+  if(loc==="E")return r("axis")<.5?[sign("sx")*u("a",.86,1.13),u("b",-1,1)]:[u("b",-1,1),sign("sy")*u("a",.86,1.13)];
+  // 유인구: 변화구는 대개 낮게 떨어진다
+  if(type==="B"&&r("low")<.6)return [u("b",-1.1,1.1),u("a",1.22,1.8)];
+  return r("axis")<.5?[sign("sx")*u("a",1.22,1.8),u("b",-1.2,1.2)]:[u("b",-1.2,1.2),sign("sy")*u("a",1.22,1.8)];
+}
+/** 실제 위치로 코스 이름을 붙인다(포수 시점, 우타자 기준: 왼쪽이 몸쪽) */
+export function liveSpotName(x:number,y:number){
+  const zone=liveZoneOf(x,y);
+  if(zone==="M")return "한가운데 실투";
+  if(zone==="W")return "크게 빠진 공";
+  if(zone==="C"&&y>1.45)return "원바운드 유인구";
+  const where=[y<-.33?"높은":y>.33?"낮은":"",x<-.33?"몸쪽":x>.33?"바깥쪽":""].filter(Boolean).join(" ")||"가운데";
+  return `${where} ${zone==="Z"?"스트라이크":zone==="E"?"코너":"유인구"}`;
+}
+const rngFor=(ab:LiveAtBat,seed:string,eventId:string)=>{const key=`${eventId}:live:${ab.pitches.length}`;return (k:string)=>roll(seed,`${key}:${k}`);};
+const pitchName=(ab:LiveAtBat,type:LivePitchType,r:(k:string)=>number,index?:number)=>type==="F"?"직구":ab.breaking[index??Math.floor(r("name")*2)];
+const pitchKmh=(ab:LiveAtBat,type:LivePitchType,r:(k:string)=>number)=>type==="F"?ab.kmh-Math.floor(r("kmh")*4):ab.kmh-12-Math.floor(r("kmh")*14);
+/** 타격 모드: 다음에 상대 투수가 던질 공. 화면이 이 공을 날려 보내고, 사용자는 타이밍과 위치를 맞춰 스윙한다 */
+export function liveNextPitch(ab:LiveAtBat,seed:string,eventId:string):LivePlan{
+  const r=rngFor(ab,seed,eventId);
+  const type:LivePitchType=r("type")<fastShare(ab.balls,ab.strikes)?"F":"B";
+  const intended=pick(Object.entries(locationShare(ab.calib.zone,ab.balls,ab.strikes)) as ["Z"|"E"|"C",number][],r("loc"));
+  const loc=pick(executed(intended,ab.control),r("miss"));
+  const [x,y]=coordsFor(loc,type,r),kmh=pitchKmh(ab,type,r);
+  return {type,name:pitchName(ab,type,r),kmh,loc,x:+x.toFixed(3),y:+y.toFixed(3),flightMs:liveFlightMs(kmh)};
+}
+/** 타자 능력에 따른 판정 너그러움(1이 평균): 타이밍 창과 배트 판정 반경이 커진다 */
+export function liveBatSkill(probs:LiveProbabilities){return clamp(1+(probs.hit-.27)*3+(.22-probs.k)*2.2,.6,1.5);}
+export const liveTimingWindow=(probs:LiveProbabilities)=>Math.round(120*liveBatSkill(probs));
+export const liveBatRadius=(probs:LiveProbabilities)=>.52*liveBatSkill(probs);
+/** 투수 제구에 따른 조준 흔들림 크기(존 좌표) */
+export const liveAimWobble=(control:number)=>+(missChance(control)*2.1).toFixed(3);
+/** 스윙의 맞은 정도: 0이면 헛스윙, 1이면 정타 */
+export function liveContactQuality(probs:LiveProbabilities,plan:Pick<LivePlan,"x"|"y">,input:{timing:number;x:number;y:number}){
+  const tq=1-Math.abs(input.timing)/liveTimingWindow(probs);
+  const sq=1-Math.hypot(input.x-plan.x,input.y-plan.y)/liveBatRadius(probs);
+  if(tq<=0||sq<=0)return {q:0,tq,sq};
+  const chase=Math.max(Math.abs(plan.x),Math.abs(plan.y))>1.16?.62:1;
+  return {q:clamp(Math.sqrt(tq*sq)*chase,0,1),tq,sq};
+}
+function swingOutcome(ab:LiveAtBat,plan:LivePlan,input:{timing:number;x:number;y:number},r:(k:string)=>number):PitchOutcome{
+  const {q,tq}=liveContactQuality(ab.probs,plan,input);
+  if(q<=0)return {call:"whiff",p:1};
+  // 빗맞은 타구는 대부분 파울, 일부는 힘없는 땅볼·뜬공
+  if(q<.32||tq<.25)return r("foul")<.78?{call:"foul",p:1}:{call:"inplay",p:1,hit:"out"};
+  if(r("foul")<.22-q*.18)return {call:"foul",p:1};
+  const babip=ab.probs.hit/Math.max(.05,ab.probs.hit+(1-ab.probs.hit)*(1-ab.probs.k));
+  const middle=plan.loc==="M"?1.25:1;
+  const hit=clamp(babip*(.4+1.15*q)*middle,.04,.88);
+  if(r("hit")>=hit)return {call:"inplay",p:1,hit:"out"};
+  const hr=clamp(ab.probs.hr*(q>.62?1+(q-.62)/.38*2.6:.25)*middle,0,.75),dbl=clamp(ab.probs.double*(.55+q*.8),0,.6),tpl=ab.probs.triple;
+  return {call:"inplay",p:1,hit:pick<LiveResultKind>([["HR",hr],["2B",dbl],["3B",tpl],["1B",Math.max(.05,1-hr-dbl-tpl)]],r("kind"))};
+}
+function commitPitch(ab:LiveAtBat,pitch:LivePitch,outcome:Pick<PitchOutcome,"call"|"hit">,r:(k:string)=>number):LiveAtBat{
+  const next=advance(ab.balls,ab.strikes,outcome.call,outcome.hit);
+  const pitches=[...ab.pitches,pitch];
+  const result=next.end?{kind:next.end,pitches:pitches.length,text:resultText(ab,pitch,next.end,r("text"))}:undefined;
+  return {...ab,balls:Math.min(3,next.balls),strikes:Math.min(2,next.strikes),pitches,...(result?{result}:{})};
+}
+const finite=(n:unknown,lim:number)=>typeof n==="number"&&Number.isFinite(n)?clamp(n,-lim,lim):0;
+/** 타격 모드 실시간: 날아온 공에 스윙했는지(타이밍·배트 위치)로 결과를 정한다 */
+export function swingLivePitch(ab:LiveAtBat,seed:string,eventId:string,input:LiveSwingInput):LiveAtBat{
+  if(ab.result)throw new Error("이미 끝난 타석입니다.");
+  if(ab.mode!=="batting")throw new Error("타격 차례가 아닙니다.");
+  const plan=liveNextPitch(ab,seed,eventId),r=rngFor(ab,seed,eventId);
+  const spot=liveSpotName(plan.x,plan.y);
+  const base={type:plan.type,name:plan.name,kmh:plan.kmh,loc:plan.loc,spot,x:plan.x,y:plan.y};
+  if(!input.swing){
+    const call=liveIsStrike(plan.x,plan.y)?"called" as const:"ball" as const;
+    return commitPitch(ab,{...base,action:"take",swing:false,call},{call},r);
+  }
+  const swing={timing:Math.round(finite(input.timing,2000)),x:finite(input.x,3),y:finite(input.y,3)};
+  const outcome=swingOutcome(ab,plan,swing,r);
+  return commitPitch(ab,{...base,action:"swing",swing:true,timing:swing.timing,call:outcome.call,...(outcome.hit?{hit:outcome.hit}:{})},outcome,r);
+}
+/** 투구 모드 실시간: 고른 구종을 조준한 곳(흔들림 반영된 실제 위치)으로 던진다. 상대 타자는 공을 보고 판단한다 */
+export function pitchLiveThrow(ab:LiveAtBat,seed:string,eventId:string,input:LiveThrowInput):LiveAtBat{
+  if(ab.result)throw new Error("이미 끝난 타석입니다.");
+  if(ab.mode!=="pitching")throw new Error("투구 차례가 아닙니다.");
+  if(![0,1,2].includes(input.pitch))throw new Error("유효하지 않은 구종입니다.");
+  const r=rngFor(ab,seed,eventId),type:LivePitchType=input.pitch===0?"F":"B";
+  const x=+finite(input.x,3).toFixed(3),y=+finite(input.y,3).toFixed(3),zone=liveZoneOf(x,y),loc:LiveLocation=zone==="W"?"C":zone;
+  const swing=zone!=="W"&&r("swing")<aiSwing(loc,ab.balls,ab.strikes);
+  const sitFast=r("guess")<aiGuessFast(ab.pitches,ab.balls,ab.strikes);
+  const profile:keyof typeof swingProfile=r("protect")<aiProtect(ab.strikes)?"protect":sitFast===(type==="F")?"match":"miss";
+  const outcome=swing?pick(contactOutcomes(ab.probs,ab.calib,loc,profile).map(row=>[row,row.p] as [PitchOutcome,number]),r("result"))
+    :{call:liveIsStrike(x,y)?"called" as const:"ball" as const,p:1};
+  const spot=liveSpotName(x,y);
+  const pitch:LivePitch={type,name:pitchName(ab,type,r,input.pitch===0?undefined:input.pitch-1),kmh:pitchKmh(ab,type,r),loc,spot,action:"aim",swing,call:outcome.call,x,y,...(outcome.hit?{hit:outcome.hit}:{})};
+  return commitPitch(ab,pitch,outcome,r);
+}
+
 // ---- GameState 연결 ----
 /** 경기 중 타격·투구 이벤트에서 공 하나를 진행한다. 타석이 끝나면 결과 확인 선택지(live-result)만 남긴다 */
 export function playLivePitch(input:GameState,action:string):GameState{
@@ -256,6 +371,14 @@ export function playLivePitch(input:GameState,action:string):GameState{
   const s:GameState={...input,careerEvent:{...event}};
   const ab=throwLivePitch(event.liveAtBat,input.seed,event.id,action);
   s.careerEvent!.liveAtBat=ab;
+  if(ab.result)s.careerEvent!.choices=[liveResultChoice(ab)];
+  return s;
+}
+/** 실시간 타격·투구 한 공을 GameState에 반영한다 */
+export function playLiveInput(input:GameState,move:LiveSwingInput|LiveThrowInput):GameState{
+  const event=input.careerEvent;if(!event?.liveAtBat)throw new Error("직접 플레이할 타석이 없습니다.");
+  const ab="pitch" in move?pitchLiveThrow(event.liveAtBat,input.seed,event.id,move):swingLivePitch(event.liveAtBat,input.seed,event.id,move);
+  const s:GameState={...input,careerEvent:{...event,liveAtBat:ab}};
   if(ab.result)s.careerEvent!.choices=[liveResultChoice(ab)];
   return s;
 }

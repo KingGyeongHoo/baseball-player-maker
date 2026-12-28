@@ -4598,3 +4598,16 @@ tbody tr:last-child td {
   .live-pitch-row { grid-template-columns: repeat(3, minmax(0,1fr)); }
   .live-pitch-row b { grid-column: 1 / -1; }
 }
+/* 실시간 타석: 포수 시점 필드 */
+.live-play { display: grid; gap: 8px; }
+.live-field { display: block; width: 100%; max-width: 440px; margin: 0 auto; aspect-ratio: 320 / 300; touch-action: none; user-select: none; -webkit-user-select: none; border-radius: 6px; }
+.live-field text { font-family: inherit; pointer-events: none; }
+.live-field .live-hint { fill: rgba(255,255,255,.85); font-size: 12px; }
+.live-field .live-call { fill: #fff; font-size: 22px; font-weight: 800; paint-order: stroke; stroke: rgba(0,0,0,.45); stroke-width: 3px; }
+.live-field .live-windup text { fill: rgba(255,255,255,.7); font-size: 11px; }
+.live-feedback { margin: 0; text-align: center; font-size: 13px; }
+.live-help { margin: 0; text-align: center; }
+.live-pitch-kinds { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
+.live-pitch-kinds button { padding: 9px 6px; font-size: 13px; }
+.live-pitch-kinds button.active { background: var(--navy); color: #fff; border-color: var(--navy); }
+.live-pitch-kinds button small { opacity: .6; margin-right: 2px; }

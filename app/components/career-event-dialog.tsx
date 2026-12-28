@@ -8,7 +8,7 @@ import NationalResult from './national-result';
 import {nationalResultEntry} from '../../lib/sim/national-result';
 import PositionOfferCompetition from './position-offer-competition';
 import {liveMilitaryDescription} from "../../lib/sim/military";
-import LiveAtBatPanel from "./live-at-bat";
+import LiveAtBatPanel,{type LiveMove} from "./live-at-bat";
 
 const awakeningPhrases: Record<Stat, string> = {
   contact: "정교한 타격에 눈을 떴다!", power: "공에 힘을 싣는 타격에 눈을 떴다!", speed: "폭발적인 첫발에 눈을 떴다!", defense: "타구를 읽는 수비에 눈을 떴다!",
@@ -42,7 +42,7 @@ export const liveResultEvent=(event:CareerEvent|null|undefined)=>!!event?.liveAt
 export default function CareerEventDialog({ event, outcome, disabled, onChoose, onDone, onRecover,onPitch,state }: {
   state?:GameState;
   /** 직접 플레이 타석에서 공 하나를 진행한다 */
-  onPitch?:(action:string)=>void;
+  onPitch?:(move:LiveMove)=>void;
   event: CareerEvent | null; outcome: CareerEventOutcome | null; disabled: boolean;
   onChoose: (id: string) => boolean; onDone: () => void; onRecover?:()=>void;
 }) {
@@ -67,7 +67,7 @@ export default function CareerEventDialog({ event, outcome, disabled, onChoose, 
       {choiceError&&<p className="error" role="alert">{choiceError}</p>}
       {disabled&&onRecover&&<div className="info-box"><p>선택을 기다리고 있습니다. 진행 잠금을 풀고 이 선택부터 이어갈 수 있습니다.</p><button className="secondary" onClick={()=>{choosing.current=false;setChoiceError("");onRecover();}}>선택 버튼 활성화</button></div>}
       {scene && <Scene scene={scene} />}
-      {live?<><p>{live.result?"승부가 끝났다.":event?.description}</p><LiveAtBatPanel ab={live} disabled={disabled} onPitch={action=>{try{setChoiceError("");onPitch!(action);}catch(error){setChoiceError(error instanceof Error?error.message:"투구를 처리하지 못했습니다.");}}} onFinish={()=>{try{setChoiceError("");submitChoice(choosing,disabled,()=>onChoose("live-result"));}catch(error){setChoiceError(error instanceof Error?error.message:"결과를 처리하지 못했습니다.");}}}/></>:outcome&&resultModal?<>{resultView}<div className="modal-actions"><button className="primary" onClick={onDone}>확인</button></div></>:outcome ? <><p><b>{outcome.title}</b></p><p>{outcome.choice}</p><p className="event-result-message">{outcome.message}</p>
+      {live?<><p>{live.result?"승부가 끝났다.":event?.description}</p><LiveAtBatPanel ab={live} seed={state?.seed??""} eventId={event!.id} disabled={disabled} onInput={move=>{try{setChoiceError("");onPitch!(move);}catch(error){setChoiceError(error instanceof Error?error.message:"투구를 처리하지 못했습니다.");}}} onFinish={()=>{try{setChoiceError("");submitChoice(choosing,disabled,()=>onChoose("live-result"));}catch(error){setChoiceError(error instanceof Error?error.message:"결과를 처리하지 못했습니다.");}}}/></>:outcome&&resultModal?<>{resultView}<div className="modal-actions"><button className="primary" onClick={onDone}>확인</button></div></>:outcome ? <><p><b>{outcome.title}</b></p><p>{outcome.choice}</p><p className="event-result-message">{outcome.message}</p>
         {outcome.awakened.length > 0 && <div className="event-awakening" role="status"><b>{outcome.awakened.length === 11 ? "야구 전반의 새로운 감각에 눈을 떴다!" : outcome.awakened.length === 1 ? awakeningPhrases[outcome.awakened[0]] : `${outcome.awakened.map(key => labels[key]).join("·")}의 새로운 감각에 눈을 떴다!`}</b></div>}
         <div className="event-changes">{(Object.entries(outcome.stats) as [Stat, number][]).filter(([,amount])=>!outcome.proEvent||Math.abs(amount)>1e-9).map(([key, amount]) => <span key={key}>{labels[key]} <b>{changeText(amount)}</b></span>)}{outcome.reputation !== 0 && <span>평판 <b>{changeText(outcome.reputation)}</b></span>}{outcome.fatigue !== 0 && <span>피로 <b>{changeText(outcome.fatigue,10)}</b></span>}</div>
         {outcome.selectionBonus!==undefined&&<div className="event-changes"><span>출전평가 보정 <b>{changeText(outcome.selectionBonus)}</b></span></div>}
