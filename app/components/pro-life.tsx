@@ -26,6 +26,8 @@ import MedicalReport from './medical-report';
 import {pendingMedicalReport,acknowledgeMedicalReport} from '../../lib/medical-report';
 import {ScoutingReportContent} from "./scouting-report";
 import SeasonRecords from "./season-records";
+import RecordsTab from "./departed-records";
+import {departedPlayer} from "../../lib/record-archive";
 import NationalHonors from "./national-honors";
 import HallOfFameButton from "./hall-of-fame";
 import CareerStorage from "./career-storage";
@@ -100,7 +102,7 @@ export default function ProLife({state,onChange,onReset}:{state:GameState;onChan
   const p=getPlayer(state),pro=state.postSchool?.pro,ended=state.phase==="ended",editing=busy||auto||!!state.weekProgress||ended;
   const nationalAction=ended&&!state.proWorld?.pendingRetirement?nationalOffseasonActionLabel(state):undefined;
   const medicalReport=pendingMedicalReport(state);
-  const recordsPlayer=state.players.find(q=>q.id===recordId)??p;
+  const recordActive=state.players.find(q=>q.id===recordId),recordDeparted=recordActive?undefined:departedPlayer(state,recordId),recordsPlayer=recordActive??recordDeparted?.player??p;
   const [retireConfirm,setRetireConfirm]=useState(false);
   const careerDisabled=busy||auto||!!state.weekProgress||autoWaitingForDecision(state,!!outcome);
   const tradeDisabledReason=busy?'진행 완료 후 요청 가능':auto?'일시정지 후 요청 가능':outcome?'선택 결과 확인 후 요청 가능':tradeRequestProgressBlock(state);
@@ -165,7 +167,7 @@ export default function ProLife({state,onChange,onReset}:{state:GameState;onChan
       {tab==="training"&&<TrainingCenter state={state} policy={policy} setPolicy={next=>{setPolicy(next);setTrainingMessage("");}} onSave={saveTraining} disabled={editing} message={trainingMessage} onChange={onChange} onPositionRequest={state.careerMode==="pro"?position=>onAction({type:"request",kind:"position",position}):undefined} positionRequestDisabled={careerDisabled}/>}
       {tab==="international"&&<InternationalHub state={state} onRecords={openRecords}/>}
       {tab==="roster"&&<><PlayerRoster state={state} onSelect={openRecords}/><PositionCompetition state={state} player={p} onSelect={openRecords}/></>}
-      {tab==="records"&&<><div className="records-evaluation-action"><PlayerEvaluationButton state={state} player={recordsPlayer}/></div><SeasonRecords state={state} key={recordsPlayer.id} player={recordsPlayer} year={state.calendar.seasonYear} school={(recordsPlayer.professional?.employment==="retired"?"은퇴 선수":teamById(state,recordsPlayer.teamId)?.name??"무소속")} ended={ended} mine={recordsPlayer.id===p.id} onMyRecords={()=>openRecords()}/><NationalHonors state={state} playerId={recordsPlayer.id}/></>}
+      {tab==="records"&&<RecordsTab state={state} onRecords={openRecords}>{!recordDeparted&&<div className="records-evaluation-action"><PlayerEvaluationButton state={state} player={recordsPlayer}/></div>}<SeasonRecords state={state} departed={recordDeparted} key={recordsPlayer.id} player={recordsPlayer} year={state.calendar.seasonYear} school={(recordsPlayer.professional?.employment==="retired"?"은퇴 선수":teamById(state,recordsPlayer.teamId)?.name??"무소속")} ended={!!recordDeparted||ended} mine={recordsPlayer.id===p.id} onMyRecords={()=>openRecords()}/><NationalHonors state={state} playerId={recordsPlayer.id}/></RecordsTab>}
       {tab==="league"&&<ProLeague state={state} onRecords={openRecords}/>}
       {tab==="awards"&&<ProAwardsHub state={state} onRecords={openRecords}/>}
       {tab==="shop"&&state.careerMode==="pro"&&state.proWorld?.stage!=="retired"&&<OffseasonShop state={state} player={p} disabled={careerDisabled} onAction={onAction}/>}

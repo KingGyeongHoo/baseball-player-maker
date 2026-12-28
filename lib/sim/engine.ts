@@ -23,6 +23,7 @@ import {mergeRecentRecord,recentSample} from "./recent-records";
 import {mergeGameCounters} from "./game-records";
 import {proSelectionScore,proManagementPenalty} from "./pro-selection";
 import {teamById} from "./club-names";
+import {archiveDepartures,schoolDeparture} from "../record-archive";
 export {proSelectionScore};
 export { simulateGame, advanceWeek, refreshWeekReport };
 export const answerCareerEvent = (...args:Parameters<typeof resolveCareerEvent>) => {const s=captureEvaluationChange(syncJerseyNumbers(resolveCareerEvent(...args)),getPlayer(args[0]));settleInjuryRetirements(s);return s;};
@@ -683,7 +684,8 @@ export function promote(s: GameState) {
   capturePlayerEvaluations(s,"season-end");
   // Grade 1/2 careers also have graduating NPC seniors. Evaluate their draft
   // with a private stream so recruitment does not consume the live draft RNG.
-  updateSchoolPrestige(s, selectSchoolDraft({ ...s, rngStates: { ...s.rngStates } }));
+  const seniorDraft=selectSchoolDraft({ ...s, rngStates: { ...s.rngStates } });
+  updateSchoolPrestige(s, seniorDraft);
   for (const p of s.players) {
     p.career.push({
       year: s.calendar.seasonYear,
@@ -701,6 +703,7 @@ export function promote(s: GameState) {
     p.recentAppearances = [];
     p.recentZ = 0;
   }
+  archiveDepartures(s,s.players.filter(p=>p.grade>3),schoolDeparture(seniorDraft));
   s.players = s.players.filter(p => p.grade <= 3);
   const year = s.calendar.seasonYear + 1;
   const intake=schoolPositions(s,year),talents=schoolTalentCohort(s,year,1,intake);

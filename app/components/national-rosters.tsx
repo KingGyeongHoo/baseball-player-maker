@@ -5,6 +5,7 @@ import {recordRates,formatInnings} from '../../lib/player-records';
 import {nationalRules} from '../../lib/sim/national-teams';
 import type {GameState,Position} from '../../lib/sim/types';
 import {teamById} from '../../lib/sim/club-names';
+import {hasPlayerRecords} from '../../lib/record-archive';
 
 const order:Position[]=['SP','RP','CP','C','1B','2B','3B','SS','LF','CF','RF','DH'];
 const rate=(n:number|null,digits=3)=>n===null?'—':n.toFixed(digits).replace(/^0\./,'.');
@@ -23,7 +24,7 @@ export default function NationalRosters({state,onRecords,initialField='pitching'
       <p className="draft-board-note">{entry.start}~{entry.end}</p>
       {view==='results'?<div id="national-results-panel" role="tabpanel" aria-labelledby="national-results-tab"><NationalTournamentView key={entry.year+'-'+entry.kind} entry={entry} playerId={state.playerId}/></div>:<div id="national-roster-panel" role="tabpanel" aria-labelledby="national-roster-tab">
       <div className="panel-heading"><h2>대한민국 대표팀</h2><div className="segmented small-segment"><button className={field==='pitching'?'selected':''} onClick={()=>setField('pitching')}>투수</button><button className={field==='batting'?'selected':''} onClick={()=>setField('batting')}>타자</button></div></div>
-      <div className="table-scroll"><table><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{visible.map(p=>{const r=p.records,rates=recordRates(r),counts=r.games??{};return <tr key={p.id} className={p.id===state.playerId?'my-player-row':''}><td>{state.players.some(row=>row.id===p.id)?<button className="player-name-button" onClick={()=>onRecords(p.id)}>{p.name}</button>:p.name}{p.wildcard&&<span className="national-wildcard-badge">와일드카드</span>}</td><td>{positions[p.position]}</td><td>{p.team}</td>{field==='pitching'?<><td>{counts.pitching??0}</td><td>{formatInnings(r.pitching.outs)}</td><td>{counts.wins??0}</td><td>{counts.losses??0}</td><td>{counts.holds??0}</td><td>{counts.saves??0}</td><td>{rate(rates.era,2)}</td></>:<><td>{counts.batting??0}</td><td>{r.batting.AB}</td><td>{r.batting.H}</td><td>{r.batting.HR}</td><td>{r.batting.RBI}</td><td>{rate(rates.average)}</td><td>{rate(rates.ops)}</td></>}</tr>;})}</tbody></table></div>
+      <div className="table-scroll"><table><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{visible.map(p=>{const r=p.records,rates=recordRates(r),counts=r.games??{};return <tr key={p.id} className={p.id===state.playerId?'my-player-row':''}><td>{hasPlayerRecords(state,p.id)?<button className="player-name-button" onClick={()=>onRecords(p.id)}>{p.name}</button>:p.name}{p.wildcard&&<span className="national-wildcard-badge">와일드카드</span>}</td><td>{positions[p.position]}</td><td>{p.team}</td>{field==='pitching'?<><td>{counts.pitching??0}</td><td>{formatInnings(r.pitching.outs)}</td><td>{counts.wins??0}</td><td>{counts.losses??0}</td><td>{counts.holds??0}</td><td>{counts.saves??0}</td><td>{rate(rates.era,2)}</td></>:<><td>{counts.batting??0}</td><td>{r.batting.AB}</td><td>{r.batting.H}</td><td>{r.batting.HR}</td><td>{r.batting.RBI}</td><td>{rate(rates.average)}</td><td>{rate(rates.ops)}</td></>}</tr>;})}</tbody></table></div>
       </div>}
     </>}
   </section>;

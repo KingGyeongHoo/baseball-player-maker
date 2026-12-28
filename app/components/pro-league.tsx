@@ -11,6 +11,7 @@ import {IndividualAwardsTable} from "./individual-awards-table";
 import type {GameState} from "../../lib/sim/types";
 import {clubTeam,isFirstTeam,teamClub} from "../../lib/sim/team-ids";
 import PostseasonView from "./postseason-view";
+import {hasPlayerRecords} from '../../lib/record-archive';
 
 function metricText(value:number,metric:LeaderMetric){
   if(metric.format==="innings")return formatInnings(value);
@@ -72,13 +73,13 @@ export default function ProLeague({state,onRecords}:{state:GameState;onRecords:(
     </section>
     <section className="league-individual"><div className="league-leaders-heading"><h2>개인 순위</h2><div className="segmented" aria-label="개인 순위 분야">{([["batting","타자"],["pitching","투수"]] as const).map(([key,label])=><button key={key} aria-pressed={field===key} className={field===key?"selected":""} onClick={()=>setField(key)}>{label}</button>)}</div></div>
       {boards?<div className="league-leader-grid">{boards.map(({metric,rows})=><section className="panel league-leader-card" key={metric.id}><div className="panel-heading"><h3>{metric.label} <span>TOP 10</span></h3><small>{metric.ascending?"낮은 순":"높은 순"}</small></div>
-        {rows.length?<div className="table-scroll"><table><thead><tr><th>순위</th><th>선수</th><th>소속</th><th>{metric.label}</th></tr></thead><tbody>{rows.map(({playerId,playerName,club,value},i)=><tr key={playerId} className={playerId===mine.id?"my-player-row":""}><td>{i+1}</td><td>{state.players.some(p=>p.id===playerId)?<button className="player-name-button" onClick={()=>onRecords(playerId)}>{playerName}</button>:playerName}</td><td>{teamLabel(club)}</td><td><b>{metricText(value,metric)}</b></td></tr>)}</tbody></table></div>:<p className="empty-note">{metric.qualified?"아직 규정 기록을 채운 선수가 없습니다.":"아직 기록이 없습니다."}</p>}
+        {rows.length?<div className="table-scroll"><table><thead><tr><th>순위</th><th>선수</th><th>소속</th><th>{metric.label}</th></tr></thead><tbody>{rows.map(({playerId,playerName,club,value},i)=><tr key={playerId} className={playerId===mine.id?"my-player-row":""}><td>{i+1}</td><td>{hasPlayerRecords(state,playerId)?<button className="player-name-button" onClick={()=>onRecords(playerId)}>{playerName}</button>:playerName}</td><td>{teamLabel(club)}</td><td><b>{metricText(value,metric)}</b></td></tr>)}</tbody></table></div>:<p className="empty-note">{metric.qualified?"아직 규정 기록을 채운 선수가 없습니다.":"아직 기록이 없습니다."}</p>}
       </section>)}</div>
       :<><IndividualAwardsTable state={state} season={archived} level={second?"second":"first"} field={field} onRecords={onRecords}/></>}
     </section>
     {pro&&<section className="panel league-retirees"><div className="panel-heading"><h2>{year} 은퇴 선수</h2><small>통산 {retirementHonorRules.ceremonyTotal}시즌 이상 {retirees.length}명 · 전체 {allRetirees.length}명</small></div>
       {retirees.length?<div className="table-scroll"><table><thead><tr>{["선수","나이","포지션","최종 소속","프로","예우"].map(t=><th key={t}>{t}</th>)}</tr></thead><tbody>{retirees.map(row=><tr key={row.playerId??row.name} className={row.playerId===mine.id?"my-player-row":""}>
-        <td>{row.playerId&&state.players.some(p=>p.id===row.playerId)?<button className="player-name-button" onClick={()=>onRecords(row.playerId!)}>{row.name}</button>:row.name}</td>
+        <td>{row.playerId&&hasPlayerRecords(state,row.playerId)?<button className="player-name-button" onClick={()=>onRecords(row.playerId!)}>{row.name}</button>:row.name}</td>
         <td>{row.age??"—"}</td><td>{row.position?positions[row.position]:"—"}</td><td>{row.club===undefined?"—":row.club>=0?teamLabel(row.club):"무소속"}</td><td>{row.proYears?`${row.proYears}시즌`:"—"}</td><td className="league-retiree-reason">{retireeHonorText(state,row.playerId)}</td>
       </tr>)}</tbody></table></div>:<p className="empty-note">{state.proWorld?.seasons.some(row=>row.year===year)?allRetirees.length?`통산 ${retirementHonorRules.ceremonyTotal}시즌 이상 뛴 은퇴 선수가 없습니다.`:"이 시즌에 은퇴한 선수가 없습니다.":"시즌 결산 후 은퇴 선수가 정해집니다."}</p>}
     </section>}

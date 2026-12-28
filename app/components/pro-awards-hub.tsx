@@ -13,6 +13,7 @@ import {farmSeriesMvpNames} from '../../lib/sim/pro-series-awards';
 import {getPlayer} from '../../lib/sim/engine';
 import {isLowerTeam} from '../../lib/sim/team-ids';
 import {militaryAwardBlocked} from '../../lib/sim/military-rules';
+import {hasPlayerRecords} from '../../lib/record-archive';
 
 export function PostseasonAwards({state,year,onRecords,initialLevel}:{state:GameState;year:number;onRecords:(id:string)=>void;initialLevel?:ProLevel}){
   const [level,setLevel]=useState<ProLevel>(initialLevel??(isLowerTeam(getPlayer(state).teamId)?'second':'first'));
@@ -23,7 +24,7 @@ export function PostseasonAwards({state,year,onRecords,initialLevel}:{state:Game
   const cards=level==='second'?Object.entries(farmSeriesMvpNames):Object.entries(seriesMvpNames);
   return <section className="panel"><div className="panel-heading awards-panel-heading"><h2>{year} 포스트시즌 MVP</h2><div className="segmented" aria-label="포스트시즌 MVP 리그">{(['first','second'] as const).map(key=><button key={key} aria-pressed={level===key} className={level===key?'selected':''} onClick={()=>setLevel(key)}>{key==='first'?'1군':'2군'}</button>)}</div></div><div className="career-panel-body"><div className={`postseason-rounds series-awards-grid${level==='second'?' legacy-bracket':''}`}>{cards.map(([id,label])=>{
     const award=rows.find(row=>level==='second'?row.seriesId===id:row.series===id);
-    return <article key={id} className={`postseason-round series-award-card${award?.playerId===state.playerId?' awards-mine':''}`}><h3>{label}</h3>{award?<><b>{state.players.some(p=>p.id===award.playerId)?<button className="player-name-button" onClick={()=>onRecords(award.playerId)}>{award.playerName}</button>:award.playerName}</b><p>{clubLabel(state,award.club)}</p><p className="series-award-record">{seriesAwardRecordText(state,award)}</p></>:<p className="muted">시리즈 종료 후 발표</p>}</article>;
+    return <article key={id} className={`postseason-round series-award-card${award?.playerId===state.playerId?' awards-mine':''}`}><h3>{label}</h3>{award?<><b>{hasPlayerRecords(state,award.playerId)?<button className="player-name-button" onClick={()=>onRecords(award.playerId)}>{award.playerName}</button>:award.playerName}</b><p>{clubLabel(state,award.club)}</p><p className="series-award-record">{seriesAwardRecordText(state,award)}</p></>:<p className="muted">시리즈 종료 후 발표</p>}</article>;
   })}</div></div></section>;
 }
 

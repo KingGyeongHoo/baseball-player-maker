@@ -11,6 +11,8 @@ import {proClubNames} from "../../lib/sim/club-names";
 import {dashboardRecordValues} from "./dashboard-records";
 import {seasonRecordHonors,type SeasonRecordHonors} from "../../lib/career-summary";
 import {militarySeasonClub} from "../../lib/military-display";
+import type {DepartedPlayer} from "../../lib/record-archive";
+import {departureText} from "./departed-records";
 const seasonLabel=(s:PlayerSeason)=>s.careerMode==="pro"?"프로":s.careerMode==="college"?"대학":`고${s.grade}`;
 
 const rate = (value: number | null, digits = 3) => {
@@ -61,8 +63,10 @@ function PitchingRow({ records, label, season, ended, war, retiredYear, honors, 
   </tr>;
 }
 
-export default function SeasonRecords({ player, year, school, ended, mine, onMyRecords,state }: {
+export default function SeasonRecords({ player, year, school, ended, mine, onMyRecords,state,departed }: {
   state?:GameState;
+  /** 은퇴·졸업으로 선수단에서 빠져 보관된 기록으로 보여 주는 선수 */
+  departed?:DepartedPlayer;
   player: Player;
   year: number;
   school: string;
@@ -74,10 +78,10 @@ export default function SeasonRecords({ player, year, school, ended, mine, onMyR
   const [level,setLevel]=useState(player.careerMode==="pro"?"first":"all");
   const [club,setClub]=useState("all");
   // 현역 복무가 걸친 시즌의 소속은 "군 입대"로 적는다(경기 기록이 없어도 행을 남긴다)
-  const seasons = playerSeasons(player, year).map(season => ({ ...season, schoolName: season.careerMode === "pro" ? militarySeasonClub(player, season.year, season.schoolName ?? school, season.records) : season.schoolName ?? school }));
+  const seasons = (departed?.seasons ?? playerSeasons(player, year)).map(season => ({ ...season, schoolName: season.careerMode === "pro" ? militarySeasonClub(player, season.year, season.schoolName ?? school, season.records) : season.schoolName ?? school }));
   // 은퇴한 선수는 기록상 마지막 시즌이 은퇴 시즌
   const honors = state ? seasonRecordHonors(state, player.id) : new Map<number, SeasonRecordHonors>();
-  const retiredYear = player.professional?.employment === "retired" && seasons.length ? Math.max(...seasons.map(s => s.year)) : null;
+  const retiredYear = (departed ? departed.kind === "retired" : player.professional?.employment === "retired") && seasons.length ? Math.max(...seasons.map(s => s.year)) : null;
   const byYear = selectedYear === "all" ? seasons : seasons.filter(s => s.year === Number(selectedYear));
   const scoped=club==="all"?byYear:byYear.filter(s=>s.byClub?.[club]).map(s=>({...s,records:totalRecords([{records:s.byClub![club].first},{records:s.byClub![club].second}]),byLevel:{first:s.byClub![club].first,second:s.byClub![club].second},postseason:s.byClub![club].postseason,farmPostseason:s.byClub![club].farmPostseason,spring:emptyRecord()}));
   const visible = level==="all"?scoped:level==="highSchool"?scoped.filter(s=>!s.careerMode):scoped.filter(s=>s.byLevel).map(s=>({...s,records:level==="spring"?s.spring??emptyRecord():level==="farmPostseason"?s.farmPostseason??emptyRecord():level==="postseason"?s.postseason??emptyRecord():s.byLevel![level as "first"|"second"]}));
@@ -96,16 +100,16 @@ export default function SeasonRecords({ player, year, school, ended, mine, onMyR
   return <div className="season-records"><SchoolPersonalAwards player={player}/>
     <div className="section-intro">
       <div><span className="eyebrow">PLAYER CAREER RECORDS</span><h1>{player.name}의 연도별 기록</h1>
-        <p>{school} · {positionLabel(player)} · {player.age??16+player.grade}세 · {handednessLabel(player)}</p></div>
+        <p>{departed ? departureText(departed) : school} · {positionLabel(player)} · {player.age??16+player.grade}세 · {handednessLabel(player)}</p></div>
       {!mine && <button className="secondary" onClick={onMyRecords}>내 기록 보기</button>}
     </div>
     <div className="records-toolbar">
       <div><b>{selectedYear === "all" ? "커리어 통산" : `${selectedYear} 시즌`} 요약</b><span>{visible.length}개 시즌 · {ended ? "최종 기록" : "이번 주까지의 누적 기록"}</span></div>
       <div className="records-selectors"><label>시즌 선택 <select value={selectedYear} onChange={event => setSelectedYear(event.target.value)}>
         <option value="all">모든 시즌</option>{seasons.map(s => <option value={s.year} key={s.year}>{s.year} · {seasonLabel(s)}</option>)}
-      </select></label>{player.careerMode==="pro"&&<label>팀별 선택 <select value={club} onChange={e=>setClub(e.target.value)}><option value="all">모든 팀</option>{[...new Set(seasons.flatMap(s=>Object.keys(s.byClub??{})))].map(id=><option key={id} value={id}>{proClubNames[Number(id)]}</option>)}</select></label>}</div>
+      </select></label>{player.careerMode==="pro"&&!departed&&<label>팀별 선택 <select value={club} onChange={e=>setClub(e.target.value)}><option value="all">모든 팀</option>{[...new Set(seasons.flatMap(s=>Object.keys(s.byClub??{})))].map(id=><option key={id} value={id}>{proClubNames[Number(id)]}</option>)}</select></label>}</div>
     </div>
-    {player.careerMode === "pro" && <div className="segmented pro-level-filter">{[["first","프로"],["second","프로 2군"],["spring","시범경기"],["postseason","포스트시즌"],["farmPostseason","2군 포스트시즌"],["highSchool","고교"],["all","전체 정규 기록"]].map(([id,label])=><button className={level===id?"selected":""} key={id} onClick={()=>setLevel(id)}>{label}</button>)}</div>}<div className="career-record-summary">{summary.map(([label, value]) => <div key={label}><span>{label}</span><b>{value}</b></div>)}</div>
+    {player.careerMode === "pro" && <div className="segmented pro-level-filter">{[["first","프로"],["second","프로 2군"],["spring","시범경기"],["postseason","포스트시즌"],["farmPostseason","2군 포스트시즌"],["highSchool","고교"],["all","전체 정규 기록"]].filter(([id])=>!departed||id!=="spring").map(([id,label])=><button className={level===id?"selected":""} key={id} onClick={()=>setLevel(id)}>{label}</button>)}</div>}<div className="career-record-summary">{summary.map(([label, value]) => <div key={label}><span>{label}</span><b>{value}</b></div>)}</div>
     {showPitching&&<section className="panel">
       <div className="panel-heading"><div><span className="eyebrow">PITCHING RECORDS</span><h2>연도별 투수 기록</h2></div><span className="small muted">{total.pitching.BF} 상대 타자</span></div>
       <div className="table-scroll season-table" tabIndex={0} role="region" aria-label="연도별 투수 기록, 가로로 스크롤 가능">

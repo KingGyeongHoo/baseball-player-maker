@@ -14,6 +14,8 @@ export type PlayerSeason = {
   farmPostseason?:RecordLine;
   spring?:RecordLine;
   byClub?:Player["seasonByClub"];
+  /** 보관된 선수의 시즌별 확정 WAR */
+  archivedWar?:Partial<Record<string,{batting:number;pitching:number}>>;
 };
 
 export function playerSeasons(player: Player, currentYear: number): PlayerSeason[] {

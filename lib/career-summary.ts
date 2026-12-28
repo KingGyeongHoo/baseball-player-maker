@@ -14,6 +14,7 @@ import {regularSeasonDays} from './sim/retirement-honors';
 import {allstarMvps} from './sim/pro-allstar-result';
 import {teamClub} from './sim/team-ids';
 import {militaryChampionshipExcluded} from './sim/military-rules';
+import {departedPlayer} from './record-archive';
 
 export function lifetimeRecords(player:Player,year:number){
   const total=emptyRecord();
@@ -92,6 +93,7 @@ export function seasonRecordHonors(state:GameState,playerId:string):Map<number,S
   }
   const player=state.players.find(row=>row.id===playerId);
   if(player)for(const row of championshipSeasons(state,player))entry(row.year).champion=true;
+  else for(const year of departedPlayer(state,playerId)?.championYears??[])entry(year).champion=true;
   return result;
 }
 export function careerHonors(state:GameState):Record<CareerHonorCategory,CareerHonor[]>{
