@@ -4,7 +4,7 @@ import {useId} from 'react';
 type HonorKind='allstar'|'gold'|'mvp'|'rookie'|'championship'|'national'|'title';
 const ICON_KIND:Record<HonorBadgeIcon,HonorKind>={star:'allstar',glove:'gold',mvp:'mvp',rookie:'rookie',ring:'championship',flag:'national',title:'title'};
 const categories:{kind:HonorBadgeCard;label:string;note:string}[]=[
-  {kind:'mvp',label:'MVP · 신인왕',note:'금색 1군 · 은색 2군'},
+  {kind:'mvp',label:'MVP · 신인왕',note:'MVP 금색 1군 · 은색 2군 / 신인왕 은색 R'},
   {kind:'gold',label:'골든글러브',note:'포지션 최고의 선수'},
   {kind:'title',label:'개인 타이틀',note:'금색 1군 · 은색 2군 기록 부문 1위'},
   {kind:'championship',label:'한국시리즈 우승',note:'우승 당시 소속팀 기준'},
@@ -12,11 +12,15 @@ const categories:{kind:HonorBadgeCard;label:string;note:string}[]=[
   {kind:'national',label:'국가대표',note:'성인 대표'},
 ];
 
+// 트로피 색. 신인왕은 MVP와 같은 모양을 은색으로 칠하고 가운데 별 대신 R을 넣는다
+const GOLD_CUP={stops:['#fff0b0','#e3b34c','#fff1ba','#c79332','#91631f'],branch:'#bc8d35',leaf:'#d9ae50',spark:'#e4b444',handle:'#bd8a32',edge:'#a77b32',rim:'#fff0ad',shine:'#ffe8a0',stem:'#c18f39',plate:'#edcf8a'};
+const SILVER_CUP:typeof GOLD_CUP={stops:['#ffffff','#bcc6d3','#f8fafc','#9ca9ba','#69778c'],branch:'#8f9cae',leaf:'#b1bccb',spark:'#bcc6d3',handle:'#93a0b2',edge:'#7c899c',rim:'#ffffff',shine:'#f6f8fb',stem:'#9aa6b7',plate:'#dbe2ec'};
 function HonorIcon({kind}:{kind:HonorKind}){
+  const cup=kind==='rookie'?SILVER_CUP:GOLD_CUP,laurel=kind==='mvp'||kind==='rookie';
   const id=useId(),gold=`url(#${id}-gold)`,darkGold=`url(#${id}-dark-gold)`;
   return <svg viewBox="0 0 64 64" aria-hidden="true" focusable="false" className={`retirement-honor-icon honor-icon-${kind}`} fill="none" strokeLinecap="round" strokeLinejoin="round">
     <defs>
-      <linearGradient id={`${id}-gold`} x1="12" y1="8" x2="50" y2="48" gradientUnits="userSpaceOnUse"><stop stopColor="#fff0b0"/><stop offset=".3" stopColor="#e3b34c"/><stop offset=".53" stopColor="#fff1ba"/><stop offset=".73" stopColor="#c79332"/><stop offset="1" stopColor="#91631f"/></linearGradient>
+      <linearGradient id={`${id}-gold`} x1="12" y1="8" x2="50" y2="48" gradientUnits="userSpaceOnUse"><stop stopColor={cup.stops[0]}/><stop offset=".3" stopColor={cup.stops[1]}/><stop offset=".53" stopColor={cup.stops[2]}/><stop offset=".73" stopColor={cup.stops[3]}/><stop offset="1" stopColor={cup.stops[4]}/></linearGradient>
       <linearGradient id={`${id}-dark-gold`} x1="16" y1="16" x2="47" y2="48" gradientUnits="userSpaceOnUse"><stop stopColor="#94601e"/><stop offset=".45" stopColor="#dba749"/><stop offset="1" stopColor="#704816"/></linearGradient>
     </defs>
     {kind==='allstar'?<>
@@ -55,20 +59,21 @@ function HonorIcon({kind}:{kind:HonorKind}){
         <g transform="translate(15 42) rotate(56.31)"><path d="M-5-3H5M-5 0h4m2 0h4M-5 3H5"/></g>
       </g>
     </>:<>
-      {kind==='mvp'&&<>
-        <path d="M17 46C6 39 5 24 12 17m35 29c11-7 12-22 5-29" stroke="#bc8d35" strokeWidth="1.5"/>
-        <path d="m12 22-6-5 1 8 6 3m-2 4-6-3 3 8 6 2m1 3-5-1 5 7 5 1m32-27 6-5-1 8-6 3m2 4 6-3-3 8-6 2m-1 3 5-1-5 7-5 1" fill="#d9ae50"/>
-        <path d="m32 2 1.5 4.5L38 8l-4.5 1.5L32 14l-1.5-4.5L26 8l4.5-1.5Z" fill="#e4b444"/>
+      {laurel&&<>
+        <path d="M17 46C6 39 5 24 12 17m35 29c11-7 12-22 5-29" stroke={cup.branch} strokeWidth="1.5"/>
+        <path d="m12 22-6-5 1 8 6 3m-2 4-6-3 3 8 6 2m1 3-5-1 5 7 5 1m32-27 6-5-1 8-6 3m2 4 6-3-3 8-6 2m-1 3 5-1-5 7-5 1" fill={cup.leaf}/>
+        <path d="m32 2 1.5 4.5L38 8l-4.5 1.5L32 14l-1.5-4.5L26 8l4.5-1.5Z" fill={cup.spark}/>
       </>}
-      <path d="M20 17H12v6c0 8 6 11 12 10m20-16h8v6c0 8-6 11-12 10" stroke="#bd8a32" strokeWidth="3"/>
-      <path d="M19 14h26l-2 16c-1 7-6 12-11 12s-10-5-11-12Z" fill={gold} stroke="#a77b32" strokeWidth="1.2"/>
-      <path d="M19 14h26" stroke="#fff0ad" strokeWidth="2.4"/>
-      <path d="m23 17 2 13c1 4 3 7 5 8V17Z" fill="#ffe8a0"/>
+      <path d="M20 17H12v6c0 8 6 11 12 10m20-16h8v6c0 8-6 11-12 10" stroke={cup.handle} strokeWidth="3"/>
+      <path d="M19 14h26l-2 16c-1 7-6 12-11 12s-10-5-11-12Z" fill={gold} stroke={cup.edge} strokeWidth="1.2"/>
+      <path d="M19 14h26" stroke={cup.rim} strokeWidth="2.4"/>
+      <path d="m23 17 2 13c1 4 3 7 5 8V17Z" fill={cup.shine}/>
       {kind==='mvp'&&<path d="m32 20 2.4 4.8 5.3.8-3.9 3.8.9 5.3-4.7-2.5-4.7 2.5.9-5.3-3.9-3.8 5.3-.8Z" fill="#9a3c31" stroke="#fff0b0"/>}
-      <path d="M29 42h6v9h-6Z" fill="#c18f39"/>
-      <path d="m25 49-4 5h22l-4-5Z" fill={gold} stroke="#a77b32"/>
-      <rect x="19" y="54" width="26" height="6" rx="1.5" fill={kind==='mvp'?'#263d61':'#806644'}/>
-      <path d="M28 57h8" stroke="#edcf8a" strokeWidth="1.5"/>
+      {kind==='rookie'&&<path className="honor-rookie-mark" transform="translate(5.8 4.8) scale(.82)" d="M26.5 18.5h6.6a5 5 0 0 1 2 9.6l3.4 6.9h-4.5l-2.9-6.2h-.6V35h-4Zm4 3.4v3.7h2.2a1.85 1.85 0 0 0 0-3.7Z" fillRule="evenodd" fill="#9a3c31" stroke="#fff" strokeWidth=".9" paintOrder="stroke"/>}
+      <path d="M29 42h6v9h-6Z" fill={cup.stem}/>
+      <path d="m25 49-4 5h22l-4-5Z" fill={gold} stroke={cup.edge}/>
+      <rect x="19" y="54" width="26" height="6" rx="1.5" fill={laurel?'#263d61':'#806644'}/>
+      <path d="M28 57h8" stroke={cup.plate} strokeWidth="1.5"/>
     </>}
   </svg>;
 }
