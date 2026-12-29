@@ -126,3 +126,24 @@ test('professional selection keeps unproven recent form neutral and leaves fatig
   delete p.injury;assert.equal(e.available(p,'2028-05-01'),true);assert.equal(e.lineup([p],'2028-05-01').starter,p);
   delete p.careerMode;p.fatigue=80;p.recentZ=1;assert.equal(e.selectionScore(p),baseline-80*.15+5);
 });
+test('any club or school roster can be opened, and farm-only clubs offer only the squads they have',()=>{
+  const {JerseyDialog}=require('../.test-build/app/components/jersey-change.js');
+  const mine=player('내선수','SS',0),mate=player('우리동료','SS',10),rival=player('상대주전','SS',3),farm=player('포항선수','SS',110),army=player('문경선수','SS',111),s=state([mine,mate,rival,farm,army]);
+  s.careerMode='pro';s.proWorld={stage:'regular',clubs:[]};mine.jerseyNumber=7;mate.jerseyNumber=51;rival.jerseyNumber=13;
+  const view={scope:'club',field:'batting',level:'first',sort:'grade'},render=(over={},props={})=>renderToStaticMarkup(createElement(PlayerRoster,{state:s,onSelect(){},view:{...view,...over},...props}));
+  const before=structuredClone(s),incheon=render({team:3});
+  assert.match(incheon,/인천 랜더스 선수/);assert.match(incheon,/상대주전/);assert.doesNotMatch(incheon,/내선수|우리동료|포항선수/);assert.match(incheon,/title="등번호">13</);
+  // 팀을 아직 고르지 않았으면 소속 팀이 아닌 첫 팀을 연다
+  assert.match(render(),/인천 랜더스 선수/);assert.match(render({team:0}),/서울 베어스 \(소속 팀\)/);
+  // 1군이 없는 구단은 1군을 고르고 있었어도 2군을 보여준다
+  const pohang=render({team:10}),mungyeong=render({team:11});
+  assert.match(pohang,/포항선수/);assert.doesNotMatch(pohang,/>1군<\/button>/);assert.match(pohang,/육성선수<\/button>/);
+  assert.match(mungyeong,/문경선수/);assert.doesNotMatch(mungyeong,/>1군<\/button>|육성선수<\/button>/);assert.match(mungyeong,/class="selected">2군</);
+  assert.doesNotMatch(incheon,/등번호 변경/);assert.match(render({},{onJerseyChange(){}}),/내 등번호 <b>7<\/b>.*등번호 변경/);
+  const dialog=renderToStaticMarkup(createElement(JerseyDialog,{state:s,onChange(){},onClose(){}}));
+  assert.match(dialog,/<b>51<\/b><small>우리동료/);assert.match(dialog,/<b>7<\/b><small>내 번호/);assert.match(dialog,/disabled="" title="김영선 영구결번"[^>]*><b>54/);assert.doesNotMatch(dialog,/상대주전/);
+  assert.deepEqual(s,before);
+  const school=state([player('우리학생'),player('다른학생','SS',4)]),other=renderToStaticMarkup(createElement(PlayerRoster,{state:school,onSelect(){},view:{...view,level:'total',team:4}}));
+  assert.match(other,/학교별 선수/);assert.match(other,/다른학생/);assert.doesNotMatch(other,/우리학생/);
+  assert.deepEqual([rival,mine,mate].sort((a,b)=>r.compareRosterPlayers(a,b,'batting','total','number',true)).map(p=>p.jerseyNumber),[7,13,51]);
+});

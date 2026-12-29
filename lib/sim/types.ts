@@ -351,6 +351,8 @@ export type CareerEvent = {
   competitionId?: string; targetRole?: Role; scene?: EventScene;
   twoWayProposal?: { pitchingPosition: Position; battingPosition: Position };
   transferOffers?: TransferOffer[];
+  /** 내가 요청한 트레이드의 수락/거절 대기(구단 번호, 교환 상대, 이적 후 소속) */
+  tradeOffer?: { from: number; to: number; partnerId: string; squad: ProSquad };
 };
 export type CareerEventOutcome = {
   selectionBonus?: number;

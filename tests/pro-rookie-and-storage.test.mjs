@@ -104,14 +104,17 @@ test('each postseason series awards a real winner and applies a distinct immedia
 test('forfeit-only series cannot invent an MVP or a bonus',()=>{
  const s=fixture(),p=e.getPlayer(s),series={id:'wildcard',stage:'wildcard',clubs:[0,1],wins:[2,0],target:2,game:1,lastDate:s.date,winner:0,rosters:{0:[p.id],1:[]},excluded:[]};assert.equal(require('../.test-build/lib/sim/pro-series-awards.js').settleSeriesMvp(s,series),false);assert.equal(series.mvp,undefined);assert.equal(p.professional.awardBonuses,undefined);
 });
-test('Rookie celebrations follow the ceremony one at a time and survive mid-queue reload',()=>{
- let s=fixture();const p=e.getPlayer(s),rows=awards.regularAwards(s);s.proWorld.seasonClosed=true;s.phase='ended';s.proWorld.stage='summary';s.proWorld.seasons=[{year:2028,endDate:s.date,standings:[],farmStandings:[],champion:0,awards:rows,draft:[],rookieRulesVersion:1,awardsCeremony:{version:1,scheduledAt:'2028-12-06'}}];
- s.date='2028-12-06';const before=e.selectionScore(p);ceremony.presentAwardsCeremony(s);const score=e.selectionScore(p),ledger=structuredClone(p.professional.awardBonuses);assert.equal(score,before);assert.equal(s.careerNotice.code,'awards:2028');assert.deepEqual(s.noticeQueue.filter(row=>row.award).map(row=>row.award.title),['신인왕']);
- s=pc.acknowledgeCareer(pc.acknowledgeCareer(s));if(s.careerNotice.code==='club-award:2028')s=pc.acknowledgeCareer(s);
- const {CareerNoticeDialog}=require('../.test-build/app/components/career-continuation.js'),html=renderToStaticMarkup(createElement(CareerNoticeDialog,{state:s,onChange(){}}));assert.ok(html.includes('2028년 <span class="award-celebration-title">신인왕</span>을 획득했다!!'));assert.ok(html.includes('+2'));assert.equal(s.careerNotice.award.before,undefined);
- s=save.decodeCareerSave(save.serializeCareerSave(save.encodeCareerSave(s))).state;const titles=[];while(s.careerNotice?.award){titles.push(s.careerNotice.award.title);s=pc.acknowledgeCareer(s);}assert.deepEqual(titles,['신인왕']);assert.ok(!s.careerNotice?.individualTitles);assert.deepEqual(e.getPlayer(s).professional.awardBonuses,ledger);assert.equal(e.selectionScore(e.getPlayer(s)),score);assert.equal(ceremony.presentAwardsCeremony(s),false);assert.equal(s.noticeQueue.length,0);
+test('the rookie award keeps its bonus and season listing without a personal modal, and old saved copies are skipped',()=>{
+ const s=fixture(),p=e.getPlayer(s),rows=awards.regularAwards(s);assert.ok(rows.some(row=>row.category==='rookie'&&row.playerId===p.id));s.proWorld.seasonClosed=true;s.phase='ended';s.proWorld.stage='summary';s.proWorld.seasons=[{year:2028,endDate:s.date,standings:[],farmStandings:[],champion:0,awards:rows,draft:[],rookieRulesVersion:1,awardsCeremony:{version:1,scheduledAt:'2028-12-06'}}];
+ s.date='2028-12-06';ceremony.presentAwardsCeremony(s);const ledger=structuredClone(p.professional.awardBonuses);assert.ok(ledger.some(row=>/rookie/.test(JSON.stringify(row))));
+ let seen=s;const codes=[];for(let i=0;i<6&&seen.careerNotice;i++){codes.push(seen.careerNotice.code);assert.equal(seen.careerNotice.award,undefined);assert.ok(!seen.careerNotice.title.includes('획득했다'));seen=pc.acknowledgeCareer(seen);}
+ assert.deepEqual(codes.slice(0,2),['awards:2028','awards-summary:2028']);assert.deepEqual(e.getPlayer(seen).professional.awardBonuses,ledger);
+ const {CareerNoticeDialog}=require('../.test-build/app/components/career-continuation.js'),render=state=>renderToStaticMarkup(createElement(CareerNoticeDialog,{state,onChange(){}})),load=state=>save.decodeCareerSave(save.serializeCareerSave(save.encodeCareerSave(state))).state;
+ assert.ok(render(pc.acknowledgeCareer(s)).includes('신인'));
+ const legacy={id:'old-rookie',date:s.date,kind:'pro',code:'award-celebration:2028:rookie:',title:'2028년 신인왕을 획득했다!!',message:'',award:{year:2028,title:'신인왕',bonus:2,after:72}},other={id:'next-notice',date:s.date,kind:'pro',title:'다음 안내',message:''};
+ s.noticeQueue=[legacy,other];assert.deepEqual(load(s).noticeQueue.map(row=>row.id),['next-notice']);
+ s.careerNotice=legacy;assert.equal(render(s),'');const active=load(s);assert.equal(active.careerNotice.id,'next-notice');assert.ok(active.proWorld.seasons[0].awards.some(row=>row.category==='rookie'&&row.playerId===p.id));
 });
-
 
 function farmAndFirstSeries(s,{awarded=false}={}){
  const p=e.getPlayer(s);p.teamId=10;s.proWorld.postseason={seeds:[0,1,2,3,4],series:[]};s.proWorld.farmPostseason={seeds:[10,11,12,13],series:[],champion:10};

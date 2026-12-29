@@ -4,6 +4,11 @@ import type {GameState,Player,Position,ProSquad} from './types';
 type StovePlayer={id:string;name:string;position:Position};
 export type StoveMove=StovePlayer&{club:number;direction:'joined'|'released'|'traded'|'retired'|'fa';reason:string;date?:string;otherClub?:number;exchange?:StovePlayer;from?:number;to?:number;retiredNumber?:number;squad?:ProSquad};
 export type StoveReport={club:number;moves:StoveMove[];tradeOnly?:true};
+/** 1대1 교환 한 건만 보여주는 표. p가 from 구단에서 to 구단으로 간다 */
+export const tradeReport=(p:Player,q:Player,from:number,to:number):StoveReport=>({club:from,tradeOnly:true,moves:[{
+  id:p.id,name:p.name,position:p.position,club:from,direction:'traded',otherClub:to,reason:'트레이드',
+  exchange:{id:q.id,name:q.name,position:q.position},
+}]});
 
 function arrivalLabel(m:NonNullable<Player['professional']>['movements'][number],p?:Player){
   if(m.kind==='입단'){

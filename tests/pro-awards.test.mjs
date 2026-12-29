@@ -213,7 +213,7 @@ test('camp shortcut pauses for the December ceremony and confirming resumes dire
  for(const label of labels)assert.ok(summary.includes(label));
  assert.doesNotMatch(summary,/골든글러브/);
  s=pc.acknowledgeCareer(s);if(s.careerNotice.code==='club-award:2028')s=pc.acknowledgeCareer(s);
- while(s.careerNotice?.award||s.careerNotice?.individualTitles){assert.ok(!ceremonies.isGoldGloveCelebration(s.careerNotice));s=pc.acknowledgeCareer(s);}assert.ok(!s.careerNotice?.stoveReport);assert.equal(s.date,'2029-02-01');assert.equal(s.proWorld.stage,'camp');assert.equal(s.proWorld.resumeCampAfterAwards,undefined);assert.equal(s.careerNotice.title,'2029 캠프 시작');assert.deepEqual(s.proWorld.seasons[0].awards,awards);assert.equal(s.proWorld.news.filter(row=>row.id==='2028:awards:2028').length,1);
+ while(s.careerNotice?.award||s.careerNotice?.individualTitles){assert.ok(!ceremonies.isRemovedAwardCelebration(s.careerNotice));s=pc.acknowledgeCareer(s);}assert.ok(!s.careerNotice?.stoveReport);assert.equal(s.date,'2029-02-01');assert.equal(s.proWorld.stage,'camp');assert.equal(s.proWorld.resumeCampAfterAwards,undefined);assert.equal(s.careerNotice.title,'2029 캠프 시작');assert.deepEqual(s.proWorld.seasons[0].awards,awards);assert.equal(s.proWorld.news.filter(row=>row.id==='2028:awards:2028').length,1);
 });
 
 test('loading removes an active or queued individual gold glove celebration without dropping other notices',()=>{

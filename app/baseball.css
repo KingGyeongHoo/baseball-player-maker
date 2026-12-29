@@ -2476,6 +2476,7 @@ tbody tr:last-child td {
 .stove-trade-out { text-align:left; }
 .stove-trade-in { text-align:right; }
 .stove-trade small { display:block; color:var(--navy); margin-bottom:3px; }
+.stove-section + .event-scene { margin-top:14px; }
 .registration-column { min-width:0; border:1px solid #e3e8ef; border-radius:6px; overflow:hidden; }
 .registration-column h3 { display:flex; align-items:center; gap:8px; margin:0; padding:12px 14px; font-size:13px; color:var(--navy); border-bottom:1px solid #e3e8ef; background:#f8fafc; }
 .registration-direction { display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; border-radius:50%; }
@@ -3275,7 +3276,24 @@ tbody tr:last-child td {
 .jersey-setting button { padding:9px 13px; font-size:11px; }
 .jersey-setting p { flex-basis:100%; color:var(--muted); font-size:10px; line-height:1.8; }
 .overview-jersey { margin-left:8px; color:#b8c9e2; font:10px Arial,sans-serif; white-space:nowrap; }
-.roster-number { margin-left:6px; color:#8290a5; font:10px Arial,sans-serif; }
+.roster-number { display:inline-block; min-width:36px; margin-right:8px; text-align:center; }
+td>.roster-number { color:var(--navy); font-size:12px; font-weight:700; }
+.roster-count { margin-left:10px; font-weight:400; }
+.jersey-change { display:flex; align-items:center; gap:12px; font-size:12px; color:var(--muted); white-space:nowrap; }
+.jersey-change b { margin-left:4px; color:var(--navy); }
+.jersey-change>button,.jersey-confirm>button { height:38px; padding:0 14px; font-size:12px; }
+.modal.jersey-modal { width:min(720px,calc(100vw - 28px)); max-width:calc(100vw - 28px); }
+.jersey-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(62px,1fr)); gap:6px; margin:16px 0; }
+.jersey-grid>button { padding:8px 2px; border:1px solid var(--line); border-radius:4px; background:#fff; color:var(--navy); }
+.jersey-grid b { display:block; color:inherit; font-size:14px; }
+.jersey-grid small { display:block; margin-top:3px; overflow:hidden; color:var(--muted); font-size:10px; text-overflow:ellipsis; white-space:nowrap; }
+.jersey-grid>.free { background:#f1f8f4; border-color:#cfe5d8; }
+.jersey-grid>.mine { background:#eaf1fb; border-color:#9db9de; }
+.jersey-grid>.retired { background:#f3f1ea; color:#a39a80; }
+.jersey-grid>.selected { background:var(--navy); border-color:var(--navy); color:#fff; }
+.jersey-grid>.selected small { color:#d4def0; }
+.jersey-grid>button:not(:disabled):not(.selected):hover { border-color:var(--navy); }
+.jersey-confirm { position:sticky; bottom:0; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:14px 0; border-top:1px solid var(--line); background:#fff; color:var(--navy); font-size:12px; }
 .postseason-bracket { margin:0 0 22px; }
 .postseason-level-picker { margin-bottom:12px; }
 .retirement-farewell { margin-bottom:22px; }
@@ -3308,12 +3326,16 @@ tbody tr:last-child td {
   .postseason-round:not(:last-child)::after { content:'↓'; right:50%; top:auto; bottom:-20px; }
   .postseason-note { padding:0 16px 16px; }
 }
-.roster-controls { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:0 20px; margin-bottom:16px; }
-.roster-controls input { flex:1; min-width:160px; }
+.roster-controls { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:16px 20px 0; margin-bottom:16px; }
+.roster-controls input,.roster-controls select,.roster-controls .segmented { box-sizing:border-box; height:38px; font-size:12px; }
+.roster-controls input,.roster-controls select { padding:0 10px; }
+.roster-controls .segmented>button { padding:0 9px; font-size:12px; }
+.roster-controls input { flex:1; min-width:140px; }
 .roster-controls select { max-width:180px; }
-.roster-controls .roster-squad-filter { flex-wrap:wrap; max-width:100%; }
 .roster-records-table table { min-width:980px; }
-.roster-records-table th,.roster-records-table td { white-space:nowrap; }
+.roster-records-table th,.roster-records-table td { white-space:nowrap; font-size:12px; }
+.roster-records-table th { font-size:11px; font-weight:700; }
+.roster-records-table .player-name-button { font-size:12px; }
 .roster-sort { padding:0; border:0; background:transparent; color:inherit; font:inherit; font-weight:700; cursor:pointer; }
 .roster-sort:focus-visible { outline:2px solid #1d67b2; outline-offset:4px; }
 .roster-records-table td:first-child { position:sticky; left:0; background:#fff; }
@@ -3335,9 +3357,12 @@ tbody tr:last-child td {
 .roster-grade-guide summary { cursor:pointer; font-weight:700; }
 .roster-grade-guide p { margin:8px 0; }
 @media(max-width:700px) {
-  .roster-controls { gap:8px; padding:0 14px; }
+  .roster-controls { gap:8px; padding:14px 14px 0; }
   .roster-controls input { min-width:0; width:100%; flex-basis:100%; }
   .roster-controls select { max-width:none; width:100%; }
+  .roster-controls .segmented { width:100%; }
+  .roster-controls .segmented>button { padding:0 4px; }
+  .roster-controls .roster-squad-filter>button { flex:auto; font-size:11px; }
 }
 @media(max-width:430px) { .career-mode-picker { gap:7px; } .career-mode-picker>button { padding:12px 10px; } .career-mode-picker b { font-size:11px; } }
 .creation-hero {
@@ -4510,7 +4535,7 @@ tbody tr:last-child td {
 .postseason-format>b{color:#3c6b50;margin-left:4px}
 .series-awards-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.series-award-card{padding:20px;border:1px solid #dce4ef;border-radius:5px;background:#fafbfd}.series-award-card>span{color:#8091a9;font-size:9px;font-weight:700;letter-spacing:1px}.series-award-card>h3{margin:8px 0 18px}.series-award-card>b{font-size:20px;color:var(--navy)}.series-award-card>p{color:#7d8ca3;font-size:11px;line-height:1.8}.series-award-card>small{color:#426c50;font-size:11px}.series-award-card.awards-mine{border-color:#b3985f;background:#fcfaf4}
 @media(max-width:600px){.series-awards-grid{grid-template-columns:1fr}.awards-category-tabs{flex-wrap:wrap}}
-.award-celebration-modal .modal-header{background:#102147;align-items:flex-start}.award-celebration-modal .modal-header h2{color:#fff;line-height:1.7}.award-celebration-title{color:#f5d65c}.award-celebration-modal .position-tag{color:#dccb93;border-color:#6a5f3e;flex-shrink:0}.award-celebration-body{text-align:center;padding:24px 0 12px}.award-celebration-body>p{color:#8090a8;font-size:13px}.award-rating-gain{margin:26px auto 14px;padding:23px;max-width:300px;background:#faf7ee;border:1px solid #e8d9b4;border-radius:6px}.award-rating-gain>span{font-size:12px;color:#8b7b54}.award-rating-gain>b{display:block;margin:13px 0;font:bold 44px Arial,sans-serif;color:#a27e20}.award-rating-gain>p{margin:0;font-size:13px;color:#857656}
+.award-celebration-modal .modal-header{background:#102147;align-items:flex-start}.award-celebration-modal .modal-header h2{color:#fff;line-height:1.7}.award-celebration-modal .position-tag{color:#dccb93;border-color:#6a5f3e;flex-shrink:0}
 .individual-titles-modal{width:min(800px,calc(100vw - 28px))}.individual-titles-modal .modal-header h2{color:#f5d65c}.individual-titles-context{margin:0 0 18px;color:var(--navy);font-weight:700}
 @media(max-width:600px){.award-celebration-modal .modal-header{flex-direction:column;gap:12px}.award-celebration-modal .modal-header h2{font-size:18px}}
 

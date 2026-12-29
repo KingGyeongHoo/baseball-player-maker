@@ -59,3 +59,31 @@ test('save round trips preserve numbers and legacy saves gain numbers after chec
   for(const p of s.players){delete p.jerseyNumber;delete p.jerseyKind;delete p.freshmanReserve;}
   const raw=JSON.stringify(save.encodeCareerSave(s)),restored=save.decodeCareerSave(raw);schools(restored.state);assert.equal(JSON.parse(raw).state.players[0].jerseyNumber,undefined);assert.equal(restored.checksum,save.saveChecksum(JSON.stringify(restored.state)));
 });
+test('a pro player changes numbers mid-career, swapping with the teammate who wears it, and keeps it afterwards',()=>{
+  const s=creation.createRandomProCareer('번호변경','SS',7,entropy('jersey-change')),p=e.getPlayer(s),club=p.teamId%10,before=structuredClone(s);
+  const options=j.jerseyOptions(s),mate=options.find(o=>o.holder&&!o.retired),free=options.find(o=>!o.holder&&!o.retired&&!o.current);
+  assert.equal(options.length,99);assert.equal(options.find(o=>o.current).number,7);assert.equal(s.players.find(q=>q.id===mate.holder.id).teamId%10,club);
+  const swapped=j.changePlayerJersey(s,mate.number);assert.deepEqual(s,before);
+  assert.equal(e.getPlayer(swapped).jerseyNumber,mate.number);assert.equal(swapped.players.find(q=>q.id===mate.holder.id).jerseyNumber,7);
+  // 나와 그 동료 말고는 아무도 번호가 바뀌지 않는다
+  assert.deepEqual(swapped.players.filter((q,i)=>q.jerseyNumber!==before.players[i].jerseyNumber).map(q=>q.id).sort(),[p.id,mate.holder.id].sort());assert.deepEqual(swapped.rngStates,before.rngStates);
+  const moved=j.changePlayerJersey(swapped,free.number);assert.equal(e.getPlayer(moved).jerseyNumber,free.number);
+  assert.equal(e.getPlayer(j.syncJerseyNumbers(structuredClone(moved))).jerseyNumber,free.number);assert.equal(e.getPlayer(save.decodeCareerSave(JSON.stringify(save.encodeCareerSave(moved))).state).jerseyNumber,free.number);
+  // 이적해도 내 번호를 유지하고 새 동료가 비켜 준다
+  const other=s.players.find(q=>q.teamId>=0&&q.teamId<40&&q.teamId%10!==club&&!j.jerseyOptions(moved).find(o=>o.number===q.jerseyNumber).retired),traded=j.changePlayerJersey(moved,other.jerseyNumber);
+  e.getPlayer(traded).teamId=other.teamId;j.syncJerseyNumbers(traded);assert.equal(e.getPlayer(traded).jerseyNumber,other.jerseyNumber);assert.notEqual(traded.players.find(q=>q.id===other.id).jerseyNumber,other.jerseyNumber);
+});
+test('retired numbers, numbers out of range and finished careers cannot be chosen',()=>{
+  const s=creation.createRandomProCareer('번호제한','SS',undefined,entropy('jersey-limits')),p=e.getPlayer(s);p.teamId=10;j.syncJerseyNumbers(s);
+  assert.equal(j.jerseyOptions(s).find(o=>o.number===54).retired,'김영선');assert.throws(()=>j.changePlayerJersey(s,54),/영구결번/);
+  for(const number of [0,100,1.5,NaN])assert.throws(()=>j.changePlayerJersey(s,number),/범위/);
+  s.proWorld.stage='retired';assert.throws(()=>j.changePlayerJersey(s,8),/은퇴/);
+});
+test('high-school reserves pick from 11 to 23 while starters keep their position number',()=>{
+  const s=e.createGame('jersey-school-change','후보선수','SS'),p=e.getPlayer(s),options=j.jerseyOptions(s),mate=options.find(o=>o.holder),old=p.jerseyNumber;
+  assert.equal(j.jerseyChangeBlock(s),undefined);assert.deepEqual([options[0].number,options.at(-1).number],[11,23]);
+  const next=j.changePlayerJersey(s,mate.number);assert.equal(e.getPlayer(next).jerseyNumber,mate.number);assert.equal(next.players.find(q=>q.id===mate.holder.id).jerseyNumber,old);schools(next);
+  assert.throws(()=>j.changePlayerJersey(s,30),/범위/);
+  delete p.freshmanReserve;for(const stat of Object.keys(p.stats))p.stats[stat]=99;j.syncJerseyNumbers(s);
+  assert.ok(p.jerseyNumber<=10);assert.match(j.jerseyChangeBlock(s),/포지션 번호/);assert.throws(()=>j.changePlayerJersey(s,12),/포지션 번호/);
+});

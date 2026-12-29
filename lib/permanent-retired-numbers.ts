@@ -21,7 +21,7 @@ export const permanentRetiredNumbers = [
   {club:3, number:26, playerName:'박강완'},
 ] as const;
 
-export function reservedJerseyNumbers(state:GameState, club:number){
-  const honors=[...permanentRetiredNumbers,...(state.proWorld?.retiredNumbers??[]),...(state.savedRetiredNumbers??[])];
-  return new Set(honors.filter(row=>row.club===club).map(row=>row.number));
+export function reservedJerseys(state:GameState, club:number){
+  return [...permanentRetiredNumbers,...(state.proWorld?.retiredNumbers??[]),...(state.savedRetiredNumbers??[])].filter(row=>row.club===club);
 }
+export const reservedJerseyNumbers=(state:GameState, club:number)=>new Set(reservedJerseys(state,club).map(row=>row.number));

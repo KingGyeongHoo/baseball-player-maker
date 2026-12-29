@@ -1,4 +1,4 @@
-import {showStoveReport} from './stove-report';
+import {showStoveReport,tradeReport} from './stove-report';
 import {upgradeRawSeasonWar} from './pro-war-upgrade';
 import {winterShopBenefit} from './offseason-shop';
 import {faPackageFor,faPackageTotals,paySigningBonus,scaleFaPackage} from './pro-fa-package';
@@ -7,10 +7,10 @@ import {assessmentValue,hydrateAssessments,requiresDevelopmentalOffer,salaryUnit
 import {canPlayPosition} from './position-eligibility';
 import {MIN_PRO_SALARY,proContractRules as rules} from "./pro-contract-rules";
 import {regularSeasonDays} from './retirement-honors';
-import {addDays,assignRole,getPlayer,hash,ovr,positions,roleFor,roleScore,selectionScore} from "./engine";
+import {addDays,assignRole,dateLabel,getPlayer,hash,ovr,positions,roleFor,roleScore,selectionScore} from "./engine";
 import {contractValue} from "./pro-evaluation";
 import {BASE_SALARY,clubName,contractFor,proNews,proNotice} from "./pro-world";
-import type {GameState,Player,Position} from "./types";
+import type {CareerEvent,GameState,Player,Position} from "./types";
 import type {ContractOffer} from "./pro-types";
 import {focusProRole} from "./pro-two-way";
 import {beginProRoleTrial,positionRequestBlock,proRoleAptitudeIssue} from "./pro-role-evaluation";
@@ -379,51 +379,71 @@ export function trimForRookies(s:GameState,club:number,needed:number,year:number
     .sort((a,b)=>Number(!!a.professional!.contract&&a.professional!.contract!.endYear>=year)-Number(!!b.professional!.contract&&b.professional!.contract!.endYear>=year)||contractValue(a,year-1,s.date)-contractValue(b,year-1,s.date)||b.age!-a.age!||a.id.localeCompare(b.id));
   for(const p of removable){if(clubRoster(s,club).length+needed<=75&&clubRoster(s,club).filter(q=>isLowerTeam(q.teamId)).length+needed<=45)break;if(canRemove(s,p))releasePlayer(s,p,"신인 합류 후 포지션 수요·하위 군 합산 정원을 검토한 잉여 인원 조정",year);}
 }
-export function tradePlayer(s:GameState,p:Player,requestedByPlayer=false):boolean{
-  const w=s.proWorld!,pro=p.professional;if(!pro?.contract||pro.employment!=="active"||!["camp","regular","offseason","summary"].includes(w.stage))return false;
+type TradeMatch={partner:Player;from:number;to:number;requiredYear:number;mine:NonNullable<ReturnType<typeof contractPlacement>>;theirs:NonNullable<ReturnType<typeof contractPlacement>>};
+// 가치가 가장 비슷한 선수부터 살펴 계약·예산·명단이 모두 맞는 첫 교환을 찾는다. partnerId를 주면 그 상대만 다시 확인한다
+function findTrade(s:GameState,p:Player,partnerId?:string):TradeMatch|undefined{
+  const w=s.proWorld!,pro=p.professional;if(!pro?.contract||pro.employment!=="active"||!["camp","regular","offseason","summary"].includes(w.stage))return;
   const activity=tradeActivity(s);
-  if(activity.regular+activity.winter>=tradeLimit(s))return false;
-  const half=s.calendar.events.filter(g=>g.competitionId==="pro-first")[360]?.date;if(w.stage==="regular"&&half&&s.date>half)return false;
-  const requiredYear=w.stage==="summary"||w.stage==="offseason"?w.year+1:w.year;if(pro.contract.endYear<requiredYear)return false;
+  if(activity.regular+activity.winter>=tradeLimit(s))return;
+  const half=s.calendar.events.filter(g=>g.competitionId==="pro-first")[360]?.date;if(w.stage==="regular"&&half&&s.date>half)return;
+  const requiredYear=w.stage==="summary"||w.stage==="offseason"?w.year+1:w.year;if(pro.contract.endYear<requiredYear)return;
   const from=pro.contract.club,value=contractValue(p,w.year,s.date);
   // 2군 전용 구단(포항)은 트레이드에 참여하지 않는다
-  if(isFarmOnlyClub(from))return false;
-  const options=s.players.filter(q=>q.id!==p.id&&q.teamId>=0&&teamClub(q.teamId)!==from&&!isFarmOnlyClub(teamClub(q.teamId))&&q.professional?.contract&&!isFarmOnlyClub(q.professional.contract.club)&&q.professional.contract.endYear>=requiredYear&&q.professional.employment==="active"&&Math.abs(contractValue(q,w.year,s.date)-value)<=12)
+  if(isFarmOnlyClub(from))return;
+  const options=s.players.filter(q=>q.id!==p.id&&(partnerId===undefined||q.id===partnerId)&&q.teamId>=0&&teamClub(q.teamId)!==from&&!isFarmOnlyClub(teamClub(q.teamId))&&q.professional?.contract&&!isFarmOnlyClub(q.professional.contract.club)&&q.professional.contract.endYear>=requiredYear&&q.professional.employment==="active"&&Math.abs(contractValue(q,w.year,s.date)-value)<=12)
     .filter(q=>canRemove(s,p)&&canRemove(s,q)&&!(w.stove&&!w.stove.closed&&w.stove.movedIds.includes(q.id))).sort((a,b)=>Math.abs(contractValue(a,w.year,s.date)-value)-Math.abs(contractValue(b,w.year,s.date)-value)||a.id.localeCompare(b.id));
   for(const q of options){const other=q.professional!,to=other.contract!.club,pc=pro.contract,qc=other.contract!;
     const future=Math.max(pc.endYear,qc.endYear);let affordable=true;
     for(let y=w.year;y<=future;y++)if(clubCost(s,from,y,[p.id,q.id])+(qc.startYear<=y&&qc.endYear>=y?qc.salary:0)>w.clubs[from].budget||clubCost(s,to,y,[p.id,q.id])+(pc.startYear<=y&&pc.endYear>=y?pc.salary:0)>w.clubs[to].budget)affordable=false;
     const pPlan=contractPlacement(s,p,to,p.proContract?.status==="developmental",[q.id]),qPlan=contractPlacement(s,q,from,q.proContract?.status==="developmental",[p.id]);
-    if(!affordable||!pPlan||!qPlan)continue;
-    for(const move of [...pPlan.moves,...qPlan.moves])setProSquad(s,move.player,move.level);
-    p.teamId=pPlan.team;q.teamId=qPlan.team;pc.club=to;qc.club=from;
-    if(w.stove&&!w.stove.closed)w.stove.movedIds.push(p.id,q.id);
-    for(const [player,partner,old,dest] of [[p,q,from,to],[q,p,to,from]] as [Player,Player,number,number][]){
-      const info=player.professional!;
-      info.movements.push({date:s.date,from:old,to:dest,kind:"트레이드",reason:"구단 간 포지션 수요와 계약 조건을 반영한 1대1 교환",...(requestedByPlayer&&player.id===p.id?{requestedTrade:true as const}:{}),exchange:{id:partner.id,name:partner.name,position:partner.position}});
-      const stint=info.service.at(-1);if(stint)stint.to=w.year;
-      info.service.push({club:dest,from:requiredYear,to:requiredYear});info.lastRegistration=s.date;
-    }
-    const mine=p.id===s.playerId?p:q.id===s.playerId?q:undefined;
-    if(mine&&s.postSchool?.pro){s.postSchool.pro.club=teamClub(mine.teamId);s.postSchool.pro.level=proSquad(mine.teamId)!;}
-    if(w.stage==='camp'||w.stage==='regular')activity.regular++;else activity.winter++;
-    const userTeam=getPlayer(s).teamId;
-    if(mine||userTeam>=0&&[from,to].includes(teamClub(userTeam))){
-      if(mine||w.stage==='regular')showTradeNotice(s,p,q,from,to);
-      else proNews(s,`${clubName(s,from)} ↔ ${clubName(s,to)} · ${p.name} / ${q.name} 1대1 교환`);
-    }
-    return true;
-  }return false;
+    if(affordable&&pPlan&&qPlan)return {partner:q,from,to,requiredYear,mine:pPlan,theirs:qPlan};
+  }
+}
+export function tradePlayer(s:GameState,p:Player,requestedByPlayer=false):boolean{
+  const match=findTrade(s,p);if(!match)return false;
+  completeTrade(s,p,match,requestedByPlayer);return true;
+}
+function completeTrade(s:GameState,p:Player,match:TradeMatch,requestedByPlayer:boolean){
+  const w=s.proWorld!,activity=tradeActivity(s),{partner:q,from,to,requiredYear,mine:pPlan,theirs:qPlan}=match;
+  for(const move of [...pPlan.moves,...qPlan.moves])setProSquad(s,move.player,move.level);
+  p.teamId=pPlan.team;q.teamId=qPlan.team;p.professional!.contract!.club=to;q.professional!.contract!.club=from;
+  if(w.stove&&!w.stove.closed)w.stove.movedIds.push(p.id,q.id);
+  for(const [player,partner,old,dest] of [[p,q,from,to],[q,p,to,from]] as [Player,Player,number,number][]){
+    const info=player.professional!;
+    info.movements.push({date:s.date,from:old,to:dest,kind:"트레이드",reason:"구단 간 포지션 수요와 계약 조건을 반영한 1대1 교환",...(requestedByPlayer&&player.id===p.id?{requestedTrade:true as const}:{}),exchange:{id:partner.id,name:partner.name,position:partner.position}});
+    const stint=info.service.at(-1);if(stint)stint.to=w.year;
+    info.service.push({club:dest,from:requiredYear,to:requiredYear});info.lastRegistration=s.date;
+  }
+  const mine=p.id===s.playerId?p:q.id===s.playerId?q:undefined;
+  if(mine&&s.postSchool?.pro){s.postSchool.pro.club=teamClub(mine.teamId);s.postSchool.pro.level=proSquad(mine.teamId)!;}
+  if(w.stage==='camp'||w.stage==='regular')activity.regular++;else activity.winter++;
+  const userTeam=getPlayer(s).teamId;
+  if(mine||userTeam>=0&&[from,to].includes(teamClub(userTeam))){
+    if(mine||w.stage==='regular')showTradeNotice(s,p,q,from,to);
+    else proNews(s,`${clubName(s,from)} ↔ ${clubName(s,to)} · ${p.name} / ${q.name} 1대1 교환`);
+  }
+}
+// 내가 요청한 트레이드는 바로 옮기지 않고, 이적할 구단과 교환 상대를 보여준 뒤 수락/거절을 묻는다
+function offerRequestedTrade(s:GameState,p:Player,match:TradeMatch){
+  const {partner,from,to}=match,squad=proSquad(match.mine.team)!,again=dateLabel(p.professional!.tradeRequestAfter!);
+  s.careerEvent={id:`${p.id}:${s.date}:PRO-TRADE`,definitionId:"PRO-TRADE",kind:"special",rewardVersion:2,date:s.date,title:"트레이드 제안",tradeOffer:{from,to,partnerId:partner.id,squad},
+    description:`${clubName(s,to)} 구단이 ${partner.name} 선수와의 1대1 트레이드에 응했다. 수락하면 바로 이적하며, 남은 계약 기간과 연봉은 그대로다. 거절하면 지금 팀에 남고 ${again}부터 다시 요청할 수 있다.`,
+    choices:[
+      {id:"accept",label:"트레이드를 수락한다",outcomes:[{weight:100,message:`${clubName(s,to)} 구단으로 가는 트레이드를 수락했다.`}]},
+      {id:"decline",label:"지금 팀에 남는다",outcomes:[{weight:100,message:`${clubName(s,to)} 구단으로 가는 트레이드를 거절했다.`}]}]};
+}
+export function resolveTradeOffer(s:GameState,event:CareerEvent,choiceId:string){
+  const offer=event.tradeOffer;if(!offer||choiceId!=="accept"||!s.proWorld)return;
+  const p=getPlayer(s),match=findTrade(s,p,offer.partnerId);
+  if(match&&match.from===offer.from&&match.to===offer.to)completeTrade(s,p,match,true);
+  else proNotice(s,`trade-cancelled:${s.date}`,"트레이드 무산",`${clubName(s,offer.to)} 구단의 계약·명단 상황이 바뀌어 트레이드가 성사되지 않았습니다.`);
 }
 function showTradeNotice(s:GameState,p:Player,q:Player,from:number,to:number){
   if(inClub(getPlayer(s).teamId,to)){[p,q]=[q,p];[from,to]=[to,from];}
   const code=`trade:${s.date}:${p.id}:${q.id}`;
   proNotice(s,code,'트레이드 통보',`${clubName(s,from)} ${p.name} ↔ ${clubName(s,to)} ${q.name}`);
   const notice=[s.careerNotice,...(s.noticeQueue??[])].find(row=>row?.code===code);
-  if(notice)notice.stoveReport={club:from,tradeOnly:true,moves:[{
-    id:p.id,name:p.name,position:p.position,club:from,direction:'traded',otherClub:to,reason:'트레이드',
-    exchange:{id:q.id,name:q.name,position:q.position},
-  }]};
+  if(notice)notice.stoveReport=tradeReport(p,q,from,to);
 }
 export function careerRequest(s:GameState,kind:"chance"|"position"|"manage"|"trade"|"release",position?:Position){
   const p=getPlayer(s),pro=p.professional!;
@@ -451,7 +471,9 @@ export function careerRequest(s:GameState,kind:"chance"|"position"|"manage"|"tra
   if(kind==="trade"&&isFarmOnlyClub(pro.contract?.club??teamClub(p.teamId)))throw new Error("포항 웨일즈는 트레이드에 참여하지 않습니다. 시즌 후 프로 구단의 영입 제안을 기다려 주세요.");
   if(kind==="trade"){
     pro.tradeRequestAfter=addDays(s.date,winterTrade?7:28);
-    if(!tradePlayer(s,p,true))proNotice(s,`request:${s.date}`,"트레이드 요청 결과","현재 조건에 맞는 교환 상대와 구단 합의를 찾지 못했습니다.");return;
+    const match=findTrade(s,p);
+    if(match)offerRequestedTrade(s,p,match);
+    else proNotice(s,`request:${s.date}`,"트레이드 요청 결과","현재 조건에 맞는 교환 상대와 구단 합의를 찾지 못했습니다.");return;
   }
   if(kind==="release"){
     if(canRemove(s,p)&&contractValue(p,s.proWorld!.year,s.date)<55){releasePlayer(s,p,"선수 요청과 구단 동의에 따른 계약 해제",s.proWorld!.year+1);s.proWorld!.market=undefined;}

@@ -3,9 +3,12 @@ import './pro-stove.test.mjs';
 import './pro-retirement.test.mjs';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
 const require=createRequire(import.meta.url),e=require('../.test-build/lib/sim/engine.js'),pc=require('../.test-build/lib/sim/pro-career.js'),life=require('../.test-build/lib/sim/pro-season.js'),world=require('../.test-build/lib/sim/pro-world.js'),market=require('../.test-build/lib/sim/pro-market.js'),growth=require('../.test-build/lib/sim/pro-growth.js'),evaluation=require('../.test-build/lib/sim/pro-evaluation.js');
 const {eventTrainingReward}=require('../.test-build/lib/sim/event-system.js');
 const {encodeCareerSave,decodeCareerSave,validateCareerState}=require('../.test-build/lib/career-save.js');
+const CareerEventDialog=require('../.test-build/app/components/career-event-dialog.js').default,{clubName}=world;
 e.params['pro_events.enabled']=0;
 const template=pc.acknowledgeCareer(pc.createProfessionalDemo('lifecycle-tests','긴커리어','SS'));
 template.proWorld.farmPostseason={seeds:[10,11,12,13],series:[],champion:10};
@@ -84,7 +87,8 @@ test('a trade changes both memberships atomically, keeps contracts/records/statu
 test('a trade request marks only the player who asked to leave',()=>{
   const s=fixture(),p=e.getPlayer(s);
   for(const q of s.players.filter(q=>q.teamId>=10&&q.teamId%10!==0))for(const key of ['contact','power','speed','defense'])q.stats[key]=76;
-  market.careerRequest(s,'trade');
+  market.careerRequest(s,'trade');assert.ok(!p.professional.movements.some(row=>row.kind==='트레이드'));
+  market.resolveTradeOffer(s,s.careerEvent,'accept');
   const movement=p.professional.movements.at(-1);
   assert.equal(movement.kind,'트레이드');
   assert.equal(movement.requestedTrade,true);
@@ -144,12 +148,41 @@ test('a paused weekly cursor allows trades before games or between days without 
  for(const phase of [undefined,'beforeGames']){
   const s=pausedTradeFixture(phase),p=e.getPlayer(s),club=p.teamId%10,progress=structuredClone(s.weekProgress),records=structuredClone(p.seasonByLevel),original=JSON.stringify(s);
   assert.equal(life.tradeRequestProgressBlock(s),undefined);
-  const next=life.actOnProCareer(s,{type:'request',kind:'trade'}),q=e.getPlayer(next);
+  const offered=life.actOnProCareer(s,{type:'request',kind:'trade'});
+  assert.equal(offered.careerEvent.definitionId,'PRO-TRADE');assert.equal(e.getPlayer(offered).teamId,p.teamId);assert.deepEqual(offered.weekProgress,progress);
+  const next=e.answerCareerEvent(offered,'accept'),q=e.getPlayer(next);assert.equal(next.careerEvent,null);assert.equal(next.careerNotice.title,'트레이드 통보');
   assert.notEqual(q.teamId%10,club);assert.equal(q.professional.movements.at(-1).requestedTrade,true);
-  assert.deepEqual(next.weekProgress,progress);assert.deepEqual(q.seasonByLevel,records);assert.equal(next.date,s.date);assert.equal(JSON.stringify(s),original);
+  assert.equal(next.weekProgress.remainingDays,progress.remainingDays);assert.equal(next.weekProgress.day?.phase,phase);assert.deepEqual(q.seasonByLevel,records);assert.equal(next.date,s.date);assert.equal(JSON.stringify(s),original);
   assert.equal(q.professional.tradeRequestAfter,e.addDays(s.date,28));
   const restored=decodeCareerSave(JSON.stringify(encodeCareerSave(next))).state;
-  assert.deepEqual(restored.weekProgress,progress);assert.equal(e.getPlayer(restored).professional.contract.club,q.teamId%10);
+  assert.deepEqual(restored.weekProgress,next.weekProgress);assert.equal(e.getPlayer(restored).professional.contract.club,q.teamId%10);
+ }
+});
+test('a requested trade shows the club and partner first; declining, reloading or a vanished partner never moves the player silently',()=>{
+ const s=pausedTradeFixture('beforeGames'),before=e.getPlayer(s),club=before.teamId%10,offered=life.actOnProCareer(s,{type:'request',kind:'trade'}),offer=offered.careerEvent.tradeOffer;
+ assert.equal(offer.from,club);assert.notEqual(offer.to,club);assert.deepEqual(offered.careerEvent.choices.map(row=>row.id),['accept','decline']);
+ const partner=offered.players.find(q=>q.id===offer.partnerId),teams=offered.players.map(q=>[q.id,q.teamId]);assert.equal(partner.teamId%10,offer.to);
+ const html=renderToStaticMarkup(createElement(CareerEventDialog,{state:offered,event:offered.careerEvent,outcome:null,disabled:false,onChoose(){},onDone(){}}));
+ for(const text of [clubName(offered,offer.to),clubName(offered,club),partner.name,'트레이드를 수락한다','지금 팀에 남는다','합류'])assert.ok(html.includes(text),text);
+ const restored=decodeCareerSave(JSON.stringify(encodeCareerSave(offered))).state;assert.deepEqual(restored.careerEvent.tradeOffer,offer);
+ // 거절: 아무도 움직이지 않고 리그 트레이드 횟수도 그대로지만 요청 대기는 남는다
+ const stayed=e.answerCareerEvent(offered,'decline'),q=e.getPlayer(stayed);
+ assert.deepEqual(stayed.players.map(row=>[row.id,row.teamId]),teams);assert.ok(!q.professional.movements.some(row=>row.kind==='트레이드'));assert.equal(stayed.careerEvent,null);assert.ok(!stayed.careerNotice);
+ assert.equal(stayed.proWorld.tradeActivity.regular,0);assert.equal(q.professional.tradeRequestAfter,e.addDays(s.date,28));assert.throws(()=>life.actOnProCareer(stayed,{type:'request',kind:'trade'}),/이후/);
+ // 수락: 보여준 구단·상대와 그대로 교환한다
+ const moved=e.answerCareerEvent(offered,'accept');assert.equal(e.getPlayer(moved).teamId%10,offer.to);assert.equal(moved.players.find(row=>row.id===partner.id).teamId%10,club);assert.equal(moved.proWorld.tradeActivity.regular,1);
+ // 그 사이 상대가 빠졌으면 다른 구단으로 보내지 않고 무산을 알린다
+ const gone=structuredClone(offered);gone.players.find(row=>row.id===partner.id).professional.employment='retired';
+ const cancelled=e.answerCareerEvent(gone,'accept');assert.equal(e.getPlayer(cancelled).teamId,before.teamId);assert.equal(cancelled.careerNotice.title,'트레이드 무산');
+});
+test('a stove-league trade request can be answered after the season has ended',()=>{
+ for(const choice of ['accept','decline']){
+  const s=pausedTradeFixture(),p=e.getPlayer(s),club=p.teamId%10,year=s.proWorld.year;delete s.weekProgress;
+  s.date=`${year}-12-10`;s.phase='ended';s.proWorld.stage='offseason';s.proWorld.seasonClosed=true;for(const q of s.players)if(q.professional?.contract)q.professional.contract.endYear=year+2;
+  s.proWorld.stove={version:1,year:year+1,openedAt:s.date,closesAt:`${year+1}-01-01`,nextUpdate:e.addDays(s.date,7),round:0,closed:false,movedIds:[]};
+  market.careerRequest(s,'trade');assert.equal(s.careerEvent.definitionId,'PRO-TRADE');
+  const next=e.answerCareerEvent(s,choice),q=e.getPlayer(next);assert.equal(next.careerEvent,null);assert.equal(q.teamId%10===club,choice==='decline');
+  assert.equal(next.proWorld.stove.movedIds.includes(q.id),choice==='accept');assert.equal(q.professional.tradeRequestAfter,`${year}-12-17`);
  }
 });
 test('trade requests still reject active games, unfinished training, notices and choices while other actions retain the weekly lock',()=>{

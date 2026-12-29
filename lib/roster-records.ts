@@ -30,7 +30,8 @@ export const rosterMetrics:Record<RosterField,Metric[]>={
 };
 export function compareRosterPlayers(a:Player,b:Player,field:RosterField,level:RosterLevel,sort:string,pro=a.careerMode==="pro"){
   const metric=rosterMetrics[field].find(m=>m.id===sort);
-  const x=sort==="ovr"?ovr(a,field==="pitching"):metric?metric.value(rosterRecords(a,level)):rosterGradeScore(a,pro),y=sort==="ovr"?ovr(b,field==="pitching"):metric?metric.value(rosterRecords(b,level)):rosterGradeScore(b,pro);
+  const value=(p:Player)=>sort==="ovr"?ovr(p,field==="pitching"):sort==="number"?p.jerseyNumber??null:metric?metric.value(rosterRecords(p,level)):rosterGradeScore(p,pro);
+  const x=value(a),y=value(b);
   if(x==null&&y!=null)return 1;if(y==null&&x!=null)return -1;
-  return (x==null||y==null?0:(metric?.ascending?x-y:y-x))||a.id.localeCompare(b.id);
+  return (x==null||y==null?0:(sort==="number"||metric?.ascending?x-y:y-x))||a.id.localeCompare(b.id);
 }

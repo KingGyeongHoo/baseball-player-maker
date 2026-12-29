@@ -96,7 +96,7 @@ export default function SeasonRecords({ player, year, school, ended, mine, onMyR
   return <div className="season-records"><SchoolPersonalAwards player={player}/>
     <div className="section-intro">
       <div><span className="eyebrow">PLAYER CAREER RECORDS</span><h1>{player.name}의 연도별 기록</h1>
-        <p>{school} · {positionLabel(player)} · {player.age??16+player.grade}세 · {handednessLabel(player)}</p></div>
+        <p>{school}{player.jerseyNumber!==undefined&&` · ${player.jerseyNumber}번`} · {positionLabel(player)} · {player.age??16+player.grade}세 · {handednessLabel(player)}</p></div>
       {!mine && <button className="secondary" onClick={onMyRecords}>내 기록 보기</button>}
     </div>
     <div className="records-toolbar">

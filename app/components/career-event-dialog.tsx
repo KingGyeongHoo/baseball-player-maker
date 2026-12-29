@@ -1,13 +1,18 @@
 import { scoreText, changeText } from "../../lib/display";
 import { useEffect, useId, useRef, useState } from "react";
 import {submitChoice} from "../../lib/choice-submission";
-import { dateLabel, getPlayer, labels, positions } from "../../lib/sim/engine";
+import { dateLabel, getPlayer, labels, overall, positions } from "../../lib/sim/engine";
 import type { CareerEvent, CareerEventOutcome, EventScene, MatchEffect, Stat, GameState } from "../../lib/sim/types";
 import AllstarResult from './allstar-result';
 import NationalResult from './national-result';
 import {nationalResultEntry} from '../../lib/sim/national-result';
 import PositionOfferCompetition from './position-offer-competition';
 import {liveMilitaryDescription} from "../../lib/sim/military";
+import {leagueStandings} from "../../lib/sim/league-standings";
+import {clubName} from "../../lib/sim/pro-world";
+import {squadLabels} from "../../lib/sim/pro-squads";
+import {tradeReport} from "../../lib/sim/stove-report";
+import StoveChanges from './stove-changes';
 
 const awakeningPhrases: Record<Stat, string> = {
   contact: "정교한 타격에 눈을 떴다!", power: "공에 힘을 싣는 타격에 눈을 떴다!", speed: "폭발적인 첫발에 눈을 떴다!", defense: "타구를 읽는 수비에 눈을 떴다!",
@@ -33,9 +38,19 @@ function MilitaryDescription({text}:{text:string}){
   const lines=text.split("\n"),warning=lines.filter(line=>line.startsWith("경고:"));
   return <div className="military-event-description"><p style={{whiteSpace:"pre-line"}}>{lines.filter(line=>!line.startsWith("경고:")).join("\n")}</p>{warning.map(line=><p key={line} className="error" role="alert"><b>{line}</b></p>)}</div>;
 }
+// 트레이드 제안: 교환 선수와 이적할 구단의 순위·소속을 보여준다
+function TradeOffer({state,offer}:{state:GameState;offer:NonNullable<CareerEvent['tradeOffer']>}){
+  const mine=getPlayer(state),partner=state.players.find(p=>p.id===offer.partnerId);if(!partner)return null;
+  const row=leagueStandings(state.calendar,'pro-first').find(team=>team.teamId===offer.to);
+  return <><StoveChanges report={tradeReport(mine,partner,offer.from,offer.to)} playerId={mine.id} players={state.players}/>
+    <section className="event-scene"><b>{clubName(state,offer.to)} · {squadLabels[offer.squad]} 합류</b>
+      {row&&row.played>0&&<span>정규시즌 {row.rank}위 · {row.wins}승 {row.draws}무 {row.losses}패</span>}
+      <span>교환 상대 {partner.name} · {partner.age}세 · OVR {scoreText(overall(partner))} (나 {scoreText(overall(mine))})</span></section></>;
+}
 // 올스타전·국제대회 결산처럼 결과 화면을 이벤트 단계에서 이미 보여주는 이벤트.
 // "확인"을 누르면 선택 결과 단계(같은 화면을 한 번 더)를 건너뛰고 바로 닫는다.
-export const resultOnlyEvent=(definitionId:string)=>definitionId.startsWith('AS-RESULT-')||definitionId==='NT-RESULT';
+// 트레이드 제안도 수락하면 트레이드 통보가 따로 뜨므로 결과 단계를 건너뛴다.
+export const resultOnlyEvent=(definitionId:string)=>definitionId.startsWith('AS-RESULT-')||definitionId==='NT-RESULT'||definitionId==='PRO-TRADE';
 export default function CareerEventDialog({ event, outcome, disabled, onChoose, onDone, onRecover,state }: {
   state?:GameState;
   event: CareerEvent | null; outcome: CareerEventOutcome | null; disabled: boolean;
@@ -73,7 +88,7 @@ export default function CareerEventDialog({ event, outcome, disabled, onChoose, 
         {outcome.positionChange && <p>포지션 변경: {positions[outcome.positionChange.from]} → {positions[outcome.positionChange.to]}</p>}
         {outcome.match && <MatchChanges effect={outcome.match} batting={outcome.scene?.batting ?? (outcome.definitionId === "NT-CLUTCH" && ["patient", "power"].includes(outcome.choiceId ?? ""))} />}
         <div className="modal-actions"><button className="primary" onClick={onDone}>확인</button></div>
-      </> : <>{resultModal?resultView:event?.military?<MilitaryDescription text={state?liveMilitaryDescription(state,event):event.description}/>:<p>{event?.description}</p>}{event?.proEvent?.target&&event.proEvent.channel!=="followup"&&<div className="info-box event-trial-info"><b>평가 대상 · {positions[event.proEvent.target]} · 14일 평가</b></div>}{state&&event?.proEvent?.target&&!fieldlessTargets.has(event.proEvent.target)&&<PositionOfferCompetition state={state} player={getPlayer(state)} target={event.proEvent.target}/>}{event?.transferOffers?.map(offer => <section className="event-scene" key={offer.teamId}><b>{offer.name} · {offer.kind === "strong" ? "전력 상위권 학교" : "포지션 경쟁이 적은 학교"}</b><span>현재 팀 전력 {scoreText(offer.strength)} · 다음 학년 포지션 경쟁 선수 능력 {scoreText(offer.competition)}</span>{offer.twoWay && <span>투타 겸업을 검토할 수 있는 선수로 관심을 보이고 있습니다.</span>}</section>)}<div className={resultModal?"modal-actions":"career-event-choices"}>{(resultModal?[{id:event?.choices.find(choice=>choice.id==="remember")?.id??event?.choices[0]?.id??"remember",label:"확인"}]:event?.choices)?.map(choice => <button key={choice.id} disabled={disabled} onClick={() => { try { setChoiceError(""); submitChoice(choosing,disabled,()=>onChoose(choice.id)); } catch(error) { setChoiceError(error instanceof Error?error.message:"선택을 처리하지 못했습니다. 다시 선택해 주세요."); } }}><b>{choice.label}</b></button>)}</div></>}
+      </> : <>{resultModal?resultView:event?.military?<MilitaryDescription text={state?liveMilitaryDescription(state,event):event.description}/>:<p>{event?.description}</p>}{event?.proEvent?.target&&event.proEvent.channel!=="followup"&&<div className="info-box event-trial-info"><b>평가 대상 · {positions[event.proEvent.target]} · 14일 평가</b></div>}{state&&event?.proEvent?.target&&!fieldlessTargets.has(event.proEvent.target)&&<PositionOfferCompetition state={state} player={getPlayer(state)} target={event.proEvent.target}/>}{state&&event?.tradeOffer&&<TradeOffer state={state} offer={event.tradeOffer}/>}{event?.transferOffers?.map(offer => <section className="event-scene" key={offer.teamId}><b>{offer.name} · {offer.kind === "strong" ? "전력 상위권 학교" : "포지션 경쟁이 적은 학교"}</b><span>현재 팀 전력 {scoreText(offer.strength)} · 다음 학년 포지션 경쟁 선수 능력 {scoreText(offer.competition)}</span>{offer.twoWay && <span>투타 겸업을 검토할 수 있는 선수로 관심을 보이고 있습니다.</span>}</section>)}<div className={resultModal?"modal-actions":"career-event-choices"}>{(resultModal?[{id:event?.choices.find(choice=>choice.id==="remember")?.id??event?.choices[0]?.id??"remember",label:"확인"}]:event?.choices)?.map(choice => <button key={choice.id} disabled={disabled} onClick={() => { try { setChoiceError(""); submitChoice(choosing,disabled,()=>onChoose(choice.id)); } catch(error) { setChoiceError(error instanceof Error?error.message:"선택을 처리하지 못했습니다. 다시 선택해 주세요."); } }}><b>{choice.label}</b></button>)}</div></>}
     </div>
   </dialog>;
 }
