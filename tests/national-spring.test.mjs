@@ -11,7 +11,8 @@ const save=require('../.test-build/lib/career-save.js');
 const NationalRosters=require('../.test-build/app/components/national-rosters.js').default;
 const template=pc.acknowledgeCareer(pc.createProfessionalDemo('national-spring-test','대표','SS'));
 function fixture(year=2030){
-  const s=structuredClone(template);s.calendar=developmentCalendar(year,true);s.proWorld.year=year;s.date=`${year}-03-01`;s.proWorld.stage='camp';s.proWorld.seasonClosed=false;s.careerNotice=null;s.noticeQueue=[];s.careerEvent=null;delete s.proEvents;delete s.nationalTeams;delete s.weekProgress;delete s.matchProgress;
+  // 모두 60으로 맞춘 약한 대표팀이라, 올림픽·프리미어12 예선을 통과하는 시드를 쓴다
+  const s=structuredClone(template);s.seed='national-spring-120';s.calendar=developmentCalendar(year,true);s.proWorld.year=year;s.date=`${year}-03-01`;s.proWorld.stage='camp';s.proWorld.seasonClosed=false;s.careerNotice=null;s.noticeQueue=[];s.careerEvent=null;delete s.proEvents;delete s.nationalTeams;delete s.weekProgress;delete s.matchProgress;
   for(const p of s.players){p.age=24;p.fatigue=0;p.forcedRest=false;p.injury=null;p.lastPitched=null;p.professional.employment='active';p.proContract.status='regular';p.trainingPolicy=e.defaultPolicy(p.primaryRole);p.professional.nationalBonus=undefined;delete p.twoWay;
     for(const key of Object.keys(p.stats))p.stats[key]=60;
     const r=e.emptyRecord();if(e.isPitcher(p.primaryRole))Object.assign(r.pitching,{outs:150,BF:210,SO:45,ER:15,BB:15});else Object.assign(r.batting,{PA:200,AB:180,H:60,BB:20});
@@ -21,7 +22,7 @@ function fixture(year=2030){
 test('national calendars follow the requested four-year anchors and September youth team is annual',()=>{
   for(const [kind,first,month] of [['premier12',2027,'11'],['apbc',2029,'11'],['olympics',2028,'08'],['wbc',2030,'03']]){
     for(let year=2026;year<=2042;year++)assert.equal(n.nationalInYear(kind,year),year>=first&&(year-first)%4===0,`${kind} ${year}`);
-    assert.equal(n.nationalWindow(kind,first).start,`${first}-${month}-01`);
+    assert.equal(n.nationalWindow(kind,first).start,`${first}-${month}-${kind==='olympics'?'11':'01'}`);
   }for(let year=2027;year<2035;year++){assert.ok(n.nationalInYear('youth',year));assert.equal(n.nationalWindow('youth',year).start,`${year}-09-01`);}
 });
 test('adult national teams have 30 unique members with fifteen per field and position quotas',()=>{
@@ -55,7 +56,8 @@ test('national honors retain their prestige without adding to club selection rat
 test('Olympic invitation opens in August after the July all-star games, can be declined, and uses named options',()=>{
   const s=fixture(2028);s.date='2028-07-01';s.proWorld.stage='regular';const p=e.getPlayer(s);for(const key of Object.keys(p.stats))p.stats[key]=95;
   assert.equal(n.tryScheduledNational(s),false,'Olympics must not overlap the July all-star season');
-  assert.equal(s.nationalTeams,undefined);s.date='2028-08-01';
+  assert.equal(s.nationalTeams,undefined);s.date='2028-08-10';
+  assert.equal(n.tryScheduledNational(s),false,'첫 경기 이틀 전인 8월 11일에 소집한다');s.date='2028-08-11';
   assert.equal(n.tryScheduledNational(s),true);assert.match(s.careerEvent.title,/올림픽 대표/);assert.match(s.careerEvent.choices[1].label,/차출을 거부/);assert.ok(s.nationalTeams[0].roster.some(row=>row.id===p.id));
   const next=e.answerCareerEvent(s,'choice-2');assert.equal(next.nationalTeams[0].participated,false);assert.equal(n.tryScheduledNational(next),false);
   const a=fixture(2029);a.date='2029-07-01';assert.equal(n.tryScheduledNational(a),false);a.date='2029-11-01';a.proWorld.stage='summary';a.proWorld.seasonClosed=true;a.phase='ended';for(const key of Object.keys(e.getPlayer(a).stats))e.getPlayer(a).stats[key]=95;

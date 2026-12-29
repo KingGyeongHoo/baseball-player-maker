@@ -6,6 +6,8 @@ import {randomPlayerHands} from './handedness';
 import {statKeys} from './types';
 import {eventTrainingReward} from './event-system';
 import {nationalRoster,nationalRules,type NationalSelection} from './national-teams';
+import {drawNationalGroups,korea,nationalCountryTools,youthEntrants} from './national-draw';
+import {runNationalQualifying} from './national-qualifying';
 import {compactNationalTournament} from './national-storage';
 import {nationalBestTeamSlots} from './national-result';
 import {refreshSeasonEvaluations} from './pro-season-evaluation';
@@ -17,13 +19,11 @@ export type NationalCountry={id:number;name:string;players:NationalAthlete[]};
 export type NationalStage={id:string;name:string;groups:number[][];knockout?:boolean;byes?:number[]};
 export type NationalTournament={version:1;strengthVersion?:2;lastDay?:string;countries:NationalCountry[];games:Game[];stages:NationalStage[];current:number;finished?:string;champion?:number;bronze?:number;returned?:string;rewarded?:boolean;prepared:string[];scenes:string[];rng?:number;progress?:GameState['matchProgress'];effect?:GameState['matchEffect'];awards?:{title:string;id:string;name:string;country:number;score:number;reason:string}[]};
 const slots:Position[]=['SP','SP','SP','SP','SP','RP','RP','RP','RP','RP','RP','RP','RP','CP','CP','C','C','1B','2B','3B','SS','1B','2B','3B','LF','CF','RF','LF','RF','DH'];
-const nations=['대한민국','일본','미국','대만','도미니카공화국','베네수엘라','멕시코','푸에르토리코','쿠바','호주','네덜란드','캐나다','파나마','이탈리아','콜롬비아','체코','니카라과','영국','브라질','중국'];
 const surnames=['Smith','Garcia','Rodriguez','Martinez','Lopez','Brown','Wilson','Davis'];
-// Game balance targets, anchored by country rather than drifting downward each
+// Game balance targets, anchored by country tier rather than drifting downward each
 // time an old youth international reappears in a senior tournament.
-const countryTools:Record<string,number>={'일본':80,'미국':82,'대만':74,'도미니카공화국':80,'베네수엘라':78,'멕시코':76,'푸에르토리코':75,'쿠바':73,'호주':67,'네덜란드':69,'캐나다':70};
-export function nationalOpponentStats(name:string,position:Position,seed:number,youth:boolean):Stats{
-  const pitching=['SP','RP','CP'].includes(position),base=youth?47:countryTools[name]??64;
+export function nationalOpponentStats(name:string,position:Position,seed:number,youth:boolean,ageLimited=false):Stats{
+  const pitching=['SP','RP','CP'].includes(position),base=youth?47:nationalCountryTools(name,ageLimited);
   return Object.fromEntries(statKeys.map(key=>{
     const opposite=pitching?['contact','power','speed','defense'].includes(key):['velocity','control','movement'].includes(key);
     return [key,clamp((opposite?15:base)+(hash(`${seed}:${key}`)%13-6),1)];
@@ -62,39 +62,49 @@ function koreanTournamentRoster(s:GameState,entry:NationalSelection){
   const players=new Map(s.players.map(p=>[p.id,p]));
   return roster.map(row=>athlete(players.get(row.id)!,row.position));
 }
+// 본선 진출국. 예선이 생기기 전에 명단을 발표한 저장은 한국이 이미 나가기로 했으므로 마지막 한 자리를 한국에 준다.
+function tournamentEntrants(s:GameState,entry:NationalSelection):string[]{
+  if(entry.kind==='apbc')return [korea,'일본','대만','호주'];
+  if(entry.kind==='youth')return youthEntrants(`${entry.year}:youth:${s.seed}`);
+  if(entry.qualifying)return entry.qualifying.qualified;
+  const names=runNationalQualifying(s.seed,entry.kind,entry.year)!.qualified;
+  return names.includes(korea)?names:[korea,...names.slice(0,-1)];
+}
 export function ensureNationalTournament(s:GameState,entry:NationalSelection){
   if(entry.tournament)return entry.tournament;
   if(!entry.simulationVersion&&entry.settled&&s.date>entry.end)return;
   // Settled saves from the former instant-result system remain historical.
   if(!entry.simulationVersion&&entry.settled&&entry.result&&!['participate','choice-1'].includes(entry.result))return;
-  const count=entry.kind==='wbc'?20:entry.kind==='premier12'?12:entry.kind==='olympics'?6:entry.kind==='apbc'?4:12;
-  const names=entry.kind==='apbc'?['대한민국','일본','대만','호주']:entry.kind==='olympics'?nations.slice(0,6):nations.slice(0,count);
-  const countries:NationalCountry[]=names.map((name,id)=>({id,name,players:[]}));
-  countries[0].players=koreanTournamentRoster(s,entry);
+  // 0번은 언제나 대한민국이다. 예선에서 떨어졌으면 선수도 조도 없이 자리만 남긴다.
+  const names=tournamentEntrants(s,entry),absent=!names.includes(korea),ageLimited=entry.kind==='olympics'||entry.kind==='apbc';
+  const countries:NationalCountry[]=[korea,...names.filter(name=>name!==korea)].map((name,id)=>({id,name,players:[]}));
+  if(!absent)countries[0].players=koreanTournamentRoster(s,entry);
   const templates=s.players.filter(p=>available(p,s.date));if(!templates.length)return;
   for(const country of countries.slice(1))country.players=slots.map((position,i)=>{
     const p=templates.find(p=>p.position===position)??templates[i%templates.length],row=athlete(p,position),seed=hash(`${s.seed}:${country.name}:${entry.year}:${i}`);
     row.id=`nt:${entry.year}:${entry.kind}:${country.id}:${i}`;row.name=country.name==='일본'?`${['Sato','Suzuki','Takahashi','Tanaka'][i%4]} ${['Haruto','Ren','Yuto','Kaito'][Math.floor(i/4)%4]}`:`${surnames[seed%surnames.length]} ${String.fromCharCode(65+i%26)}.`;
     row.age=entry.kind==='youth'?17:19+seed%7;delete row.sourceId;row.fatigue=0;row.lastPitched=null;
-    row.stats=nationalOpponentStats(country.name,position,seed,entry.kind==='youth');
+    row.stats=nationalOpponentStats(country.name,position,seed,entry.kind==='youth',ageLimited);
     return row;
   });
   entry.simulationVersion=1;entry.tournament={version:1,strengthVersion:2,countries,games:[],stages:[],current:0,prepared:[],scenes:[]};
-  const ids=countries.map(c=>c.id),size=entry.kind==='wbc'?5:entry.kind==='premier12'?6:entry.kind==='olympics'?3:entry.kind==='apbc'?4:6;
-  const groups=Array.from({length:count/size},(_,i)=>ids.filter((_,j)=>j%(count/size)===i));
-  schedule(entry,{id:'opening',name:'조별리그',groups},addDays(entry.start,entry.kind==='wbc'?4:entry.kind==='premier12'?7:entry.kind==='olympics'?12:entry.kind==='apbc'?11:4));
+  const groups=(entry.kind==='apbc'?[names]:drawNationalGroups(names,entry.kind==='wbc'||entry.kind==='olympics'?4:2,`${entry.year}:${entry.kind}:${s.seed}`)).map(group=>group.map(name=>countries.findIndex(c=>c.name===name)));
+  schedule(entry,{id:'opening',name:'조별리그',groups},addDays(entry.start,entry.kind==='wbc'?4:entry.kind==='premier12'?7:entry.kind==='olympics'?2:entry.kind==='apbc'?11:4));
   return entry.tournament;
 }
 function advanceRound(s:GameState,entry:NationalSelection){
   const t=entry.tournament!,stage=t.stages[t.current],games=t.games.filter(g=>g.national?.stage===stage.id);
   if(!games.length||games.some(g=>g.status!=='completed'))return;
-  const date=addDays(games.map(g=>g.date).sort().at(-1)!,2),top=(n:number)=>stage.groups.map(group=>nationalTable(t,stage,group).slice(0,n).map(r=>r.id)),winners=()=>games.map(g=>g.advancingTeamId!);
+  const date=addDays(games.map(g=>g.date).sort().at(-1)!,2),top=(n:number)=>stage.groups.map(group=>nationalTable(t,stage,group).slice(0,n).map(r=>r.id)),winners=()=>games.map(g=>g.advancingTeamId!),losers=()=>games.map(g=>g.advancingTeamId===g.homeTeamId?g.awayTeamId:g.homeTeamId);
   if(stage.id==='medals'||stage.id==='final'){
     t.champion=games[0].advancingTeamId;t.bronze=games[1]?.advancingTeamId;t.finished=s.date;finishNational(s,entry);return;
   }
-  if(entry.kind==='wbc'){
+  // 올림픽도 WBC처럼 4개 조 상위 2팀이 8강에 오르고, 준결승 뒤에 3·4위전까지 치른다.
+  // 예전 방식(6개국 2개 조)으로 이미 편성된 올림픽은 아래쪽 원래 순서로 끝낸다.
+  if(entry.kind==='wbc'||entry.kind==='olympics'&&t.stages[0].groups.length===4){
     if(stage.id==='opening'){const rows=top(2),pairs=[[rows[0][0],rows[1][1],rows[1][0],rows[0][1]],[rows[2][0],rows[3][1],rows[3][0],rows[2][1]]];schedule(entry,{id:'quarter',name:'8강',groups:pairs,knockout:true},date);}
     else if(stage.id==='quarter')schedule(entry,{id:'semi',name:'준결승',groups:[winners()],knockout:true},date);
+    else if(entry.kind==='olympics')medals([...winners(),...losers()]);
     else schedule(entry,{id:'final',name:'결승',groups:[winners()],knockout:true},date);
   }else if(entry.kind==='premier12'){
     if(stage.id==='opening'){
@@ -117,7 +127,7 @@ function advanceRound(s:GameState,entry:NationalSelection){
     schedule(entry,{id:'quarter',name:'준준결승',groups:[[r[0][1],r[1][2],r[1][1],r[0][2]]],knockout:true},date);
   }else if(stage.id==='quarter'){
     const byes=t.stages[0].byes!,w=winners();schedule(entry,{id:'semi',name:'준결승',groups:[[byes[0],w[1],byes[1],w[0]]],knockout:true},date);
-  }else {const w=winners(),losers=games.map(g=>g.advancingTeamId===g.homeTeamId?g.awayTeamId:g.homeTeamId);medals([...w,...losers]);}
+  }else medals([...winners(),...losers()]);
   function medals(ids:number[]){schedule(entry,{id:'medals',name:'메달 결정전',groups:[ids.slice(0,2),ids.slice(2,4)],knockout:true},date);}
 }
 const battingMerit=(r:RecordLine)=>r.batting.H+2*r.batting.HR+.6*r.batting.BB+.7*r.batting.RBI+.4*r.batting.R-.18*(r.batting.AB-r.batting.H);

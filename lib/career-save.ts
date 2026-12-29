@@ -4,6 +4,7 @@ import {upgradeCareerHonors} from './sim/career-honor-upgrade';
 import {validProPitchWorkload} from './sim/pro-pitching-fatigue';
 import {upgradeSchoolPositions} from './sim/school-position-upgrade';
 import {validNationalTournament} from "./sim/national-tournament";
+import {validNationalQualifying} from './sim/national-qualifying';
 import {upgradeNationalInvitation} from './sim/national-teams';
 import {hydrateAssessments} from "./sim/pro-assessment";
 import {upgradeRawSeasonWar} from './sim/pro-war-upgrade';
@@ -139,6 +140,7 @@ export function validateCareerState(value:unknown):asserts value is GameState {
   if(s.proEvents&&(s.proEvents.version!==1||!Array.isArray(s.proEvents.history)||!Array.isArray(s.proEvents.attemptedGames)||!Array.isArray(s.proEvents.cancellations)||!s.proEvents.national||Object.values(s.proEvents.national).some(row=>!Array.isArray(row.roster)||row.roster.length>30||new Set(row.roster.map(p=>p.id)).size!==row.roster.length)))throw new Error("프로 이벤트 저장 상태가 손상됐거나 지원하지 않는 버전입니다.");
   if(s.proEvents?.wbc&&Object.entries(s.proEvents.wbc).some(([year,row])=>Number(year)<2026||(Number(year)-2026)%4!==0||row.sourceYear!==Number(year)-1||typeof row.evaluatedAt!=="string"||typeof row.offered!=="boolean"||typeof row.settled!=="boolean"||!Array.isArray(row.roster)||row.roster.length>30||row.roster.some(p=>!p||typeof p.id!=="string"||!Number.isFinite(p.selectionScore??p.reputation)||!Number.isFinite(p.roleScore))||new Set(row.roster.map(p=>p.id)).size!==row.roster.length))throw new Error("WBC 국가대표 명단을 복원할 수 없습니다.");
   if(s.nationalTeams&&(!Array.isArray(s.nationalTeams)||new Set(s.nationalTeams.map(row=>`${row.year}:${row.kind}`)).size!==s.nationalTeams.length||s.nationalTeams.some(row=>!['wbc','premier12','apbc','olympics','youth'].includes(row.kind)||!Number.isInteger(row.year)||typeof row.start!=='string'||typeof row.end!=='string'||!Array.isArray(row.roster)||row.roster.length>30||row.participationField!==undefined&&!['pitching','batting'].includes(row.participationField)||new Set(row.roster.map(p=>p.id)).size!==row.roster.length||row.roster.some(p=>typeof p.id!=='string'||typeof p.name!=='string'||typeof p.team!=='string'||!['batting','pitching'].includes(p.field)||!Number.isFinite(p.roleScore)||p.wildcard!==undefined&&p.wildcard!==true))))throw new Error("국가대표 선발 기록이 손상됐습니다.");
+  if(s.nationalTeams?.some(row=>row.qualifying&&!validNationalQualifying(row.qualifying)))throw new Error("국가대표 예선 기록이 손상됐습니다.");
   if(s.nationalTeams?.some(row=>row.tournament&&!validNationalTournament(row.tournament)))throw new Error("국가대표 대회 진행 기록이 손상됐습니다.");
   const trade=s.careerEvent?.tradeOffer;
   if(trade!==undefined&&(!trade||![trade.from,trade.to].every(club=>Number.isInteger(club)&&club>=0&&club<12)||typeof trade.partnerId!=="string"||!['first','second','third','developmental'].includes(trade.squad)))throw new Error("트레이드 제안을 복원할 수 없습니다.");
