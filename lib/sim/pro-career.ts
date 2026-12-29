@@ -21,7 +21,7 @@ import {tryProNationalInvitation} from "./pro-national-events";
 import {syncProClubNames,proTeamName} from "./club-names";
 import {createCareerNPC,mixInitialVeterans,proRosterPositions,seedVeteranHistory} from './pro-roster';
 import {rookieDevelopmentalIds,setProSquad} from "./pro-squads";
-import {isRemovedAwardCelebration,queuePersonalAwardNotices} from './pro-awards-ceremony';
+import {isRemovedAwardCelebration} from './pro-awards-ceremony';
 import {clubAwardLevel,clubAwardNames} from './pro-career-evaluation';
 import {archiveDepartures,schoolDeparture} from '../record-archive';
 import {pendingNationalOffseason} from './national-tournament';
@@ -40,9 +40,8 @@ export const acknowledgeCareer = (input: GameState): GameState => {
   const s=cloneGameState(input),notice=s.careerNotice;
   if(s.noticeQueue)s.noticeQueue=s.noticeQueue.filter(row=>!row.individualTitles&&!row.code?.startsWith('individual-titles:')&&!isRemovedAwardCelebration(row));
   const ceremony=notice?.code?.match(/^awards(-summary)?:(\d{4})$/);
-  const awardYear=ceremony?Number(ceremony[2]):notice?.award?.year;
+  const awardYear=ceremony?Number(ceremony[2]):undefined;
   const season=ceremony?s.proWorld?.seasons.find(row=>row.year===awardYear):undefined;
-  if(awardYear!==undefined)queuePersonalAwardNotices(s,awardYear);
   if(notice&&season&&ceremony&&!ceremony[1]){
     s.careerNotice={...notice,id:`${notice.id}:summary`,code:`awards-summary:${awardYear}`,title:`${awardYear} 시즌 어워드`,message:''};
     return s;

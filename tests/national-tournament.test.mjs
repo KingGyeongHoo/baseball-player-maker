@@ -2,19 +2,97 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url),e=require('../.test-build/lib/sim/engine.js'),pc=require('../.test-build/lib/sim/pro-career.js'),n=require('../.test-build/lib/sim/national-teams.js'),nt=require('../.test-build/lib/sim/national-tournament.js');
-const save=require('../.test-build/lib/career-save.js');
+const save=require('../.test-build/lib/career-save.js'),draw=require('../.test-build/lib/sim/national-draw.js'),qualifying=require('../.test-build/lib/sim/national-qualifying.js');
 const template=pc.acknowledgeCareer(pc.createProfessionalDemo('national-tournament','대표','SS'));
 function fixture(kind,year){const s=structuredClone(template);s.date=`${year}-${n.nationalRules[kind].month}-01`;s.calendar.seasonYear=year;s.careerEvent=null;s.careerNotice=null;s.noticeQueue=[];delete s.nationalTeams;for(const p of s.players){p.fatigue=0;p.lastPitched=null;p.injury=null;p.age=24;p.proContract.status='regular';const r=e.emptyRecord();r.batting.PA=200;r.pitching.outs=150;p.seasonByLevel={first:r,second:e.emptyRecord()};}if(kind==='youth')for(const p of s.players){delete p.careerMode;delete p.professional;p.grade=2;p.reputation=60;}const roster=n.nationalRoster(s,p=>p.seasonByLevel.first,kind);const entry=n.rememberNational(s,kind,roster,year);entry.participated=false;entry.settled=true;entry.result='choice-2';return {s,entry};}
-for(const [kind,year,count,stages] of [['wbc',2030,20,4],['premier12',2027,12,3],['olympics',2028,6,4],['apbc',2029,4,2],['youth',2027,12,3]])test(`${kind}: complete real-format rounds, isolated records and performance awards`,()=>{
+for(const [kind,year,count,stages] of [['wbc',2030,20,4],['premier12',2027,12,3],['olympics',2028,16,4],['apbc',2029,4,2],['youth',2027,12,3]])test(`${kind}: complete real-format rounds, isolated records and performance awards`,()=>{
   const {s,entry}=fixture(kind,year);delete entry.result;const before=structuredClone(s.players.map(p=>p.seasonByLevel));
   const t=nt.ensureNationalTournament(s,entry);assert.equal(t.countries.length,count);
   for(let i=0;i<40&&!t.finished;i++){assert.equal(nt.playNationalDay(s),false);s.date=e.addDays(s.date,1);}
   assert.ok(t.finished,`${kind} failed to finish`);assert.equal(t.stages.length,stages);assert.ok(t.games.every(g=>g.status==='completed'));assert.ok(t.games.every(g=>g.score[0]!==g.score[1]));assert.ok(t.awards.find(a=>a.title==='MVP'));assert.equal(t.awards[0].score,Math.max(...t.awards.map(a=>a.score)));assert.ok(t.countries.slice(1).every(country=>country.players.length===0),'foreign players are discarded after the awards');assert.ok(nt.validNationalTournament(t));
   if(kind==='premier12'){assert.deepEqual(t.stages.map(stage=>stage.id),['opening','super','medals']);assert.deepEqual(t.stages[0].groups.map(group=>group.length),[6,6]);assert.deepEqual(t.stages[1].groups,[t.stages[0].groups.flatMap(group=>nt.nationalTable(t,t.stages[0],group).slice(0,2).map(row=>row.id))]);assert.equal(t.games.filter(g=>g.national.stage==='medals').length,2);}
+  if(kind==='olympics'){assert.deepEqual(t.stages.map(stage=>stage.id),['opening','quarter','semi','medals']);assert.deepEqual(t.stages[0].groups.map(group=>group.length),[4,4,4,4]);assert.equal(t.stages[0].byes,undefined);
+    const stage=id=>t.games.filter(g=>g.national.stage===id),loser=g=>g.advancingTeamId===g.homeTeamId?g.awayTeamId:g.homeTeamId;
+    assert.equal(stage('opening').length,24);assert.deepEqual(stage('quarter').flatMap(g=>[g.homeTeamId,g.awayTeamId]).sort((a,b)=>a-b),t.stages[0].groups.flatMap(group=>nt.nationalTable(t,t.stages[0],group).slice(0,2).map(row=>row.id)).sort((a,b)=>a-b));
+    assert.deepEqual(stage('medals').map(g=>[g.homeTeamId,g.awayTeamId]),[stage('semi').map(g=>g.advancingTeamId),stage('semi').map(loser)],'준결승 승자끼리 결승, 패자끼리 3·4위전');
+    assert.equal(stage('opening')[0].date,'2028-08-13');assert.equal(t.finished,'2028-08-21');}
   assert.deepEqual(s.players.map(p=>p.seasonByLevel),before);
   assert.ok(t.games.filter(g=>[g.homeTeamId,g.awayTeamId].includes(0)&&!g.national.carried).every(g=>g.forfeitTeamId===undefined),'national quotas must field a playable team');
   for(const c of t.countries)for(const p of c.players){const total=e.emptyRecord();for(const g of t.games)if(g.boxScore[p.id])e.mergeRecord(total,g.boxScore[p.id]);assert.deepEqual(p.records,total,'carried games must not duplicate appearances');}
   const snapshot=structuredClone(t);nt.playNationalDay(s);assert.deepEqual(t,snapshot);
+});
+test('country tiers set opponent strength and every qualifying format fills the final field',()=>{
+  const names=draw.nationalNames('S','A','B','C','D');assert.equal(names.length,23);assert.equal(new Set(names).size,23);
+  const tools=['미국','멕시코','쿠바','체코','독일'].map(name=>draw.nationalCountryTools(name));assert.deepEqual([...tools].sort((a,b)=>b-a),tools);assert.equal(new Set(tools).size,5);
+  assert.ok(draw.nationalCountryTools('일본',true)<draw.nationalCountryTools('일본'));
+  const tier=draw.nationalTier,seats={S:0,A:0,B:0,C:0,D:0},groupsSeen=new Set(),rounds=(q,name)=>q.rounds.find(round=>round.name===name);
+  for(let i=0;i<80;i++)for(const [kind,first,count,groupCount] of [['wbc',2030,20,4],['premier12',2027,12,2],['olympics',2028,16,4]]){
+    const year=first+(i%5)*4,seed='qualifying-'+i,q=qualifying.runNationalQualifying(seed,kind,year,kind==='olympics'?72:77);
+    assert.deepEqual(qualifying.runNationalQualifying(seed,kind,year,kind==='olympics'?72:77),q,'같은 저장·대회·연도는 결과가 같다');
+    assert.equal(q.qualified.length,count);assert.equal(new Set(q.qualified).size,count);assert.ok(qualifying.validNationalQualifying(q));
+    if(kind==='wbc'){
+      assert.deepEqual([...q.direct].sort(),draw.nationalNames('S','A','B').sort());assert.deepEqual(q.rounds[0].groups.map(group=>group.length),[3,3,3]);
+      assert.ok(q.rounds[0].groups.flat().every(row=>['C','D'].includes(tier(row.name))));assert.equal(q.qualified.filter(name=>['C','D'].includes(tier(name))).length,6);
+    }else if(kind==='premier12'){
+      assert.deepEqual([...q.direct].sort(),draw.nationalNames('S').sort());assert.deepEqual(q.rounds.map(round=>round.name),['1라운드','2라운드','최종 라운드','패자부활전']);
+      // 포스트시즌처럼 D·C급은 1라운드, B급은 2라운드, A급은 최종 라운드에서 시작한다
+      assert.ok(rounds(q,'1라운드').series.every(row=>tier(row.upper)==='C'&&tier(row.lower)==='D'));assert.ok(rounds(q,'2라운드').series.every(row=>tier(row.upper)==='B'));assert.ok(rounds(q,'최종 라운드').series.every(row=>tier(row.upper)==='A'));
+      for(const round of q.rounds)for(const row of round.series??[])assert.equal(Math.max(...row.wins),2);
+      const final=rounds(q,'최종 라운드').series,won=final.map(row=>row.wins[0]>row.wins[1]?row.upper:row.lower),lost=final.map(row=>row.wins[0]>row.wins[1]?row.lower:row.upper),last=rounds(q,'패자부활전').groups[0];
+      assert.deepEqual(last.map(row=>row.name).sort(),lost.sort());assert.deepEqual([...q.qualified].sort(),[...q.direct,...won,...last.slice(0,3).map(row=>row.name)].sort());
+    }else{
+      assert.deepEqual(q.direct,[]);assert.deepEqual(q.rounds[0].groups.map(group=>group.length).sort(),[5,6,6,6]);assert.equal(q.rounds[0].groups.flat().length,23);
+      assert.ok(q.rounds[0].groups.every(group=>group.filter(row=>row.through).length===4&&group.filter(row=>tier(row.name)==='S').length===1));
+      for(const name of q.qualified)seats[tier(name)]++;
+    }
+    const groups=draw.drawNationalGroups(q.qualified,groupCount,`${year}:${kind}:${seed}`);assert.deepEqual(groups.flat().sort(),[...q.qualified].sort());assert.ok(groups.every(group=>group.length===count/groupCount));
+    // 4개 조 대회에서는 S급이 한 조에 한 팀, 2개 조인 프리미어12는 두 팀씩 나뉜다
+    assert.ok(groups.every(group=>group.filter(name=>tier(name)==='S').length<=4/groupCount));
+    if(kind==='wbc')groupsSeen.add(groups.find(group=>group.includes('대한민국')).slice().sort().join());
+  }
+  assert.ok(seats.S/4>seats.B/5&&seats.B/5>seats.D/4&&seats.D>0,'상위 등급이 더 자주 나가고 D급도 가끔 나간다');assert.ok(groupsSeen.size>60,'대회마다 조가 바뀐다');
+  assert.equal(qualifying.runNationalQualifying('x','apbc',2029),undefined);assert.equal(qualifying.runNationalQualifying('x','youth',2027),undefined);
+  assert.equal(draw.youthEntrants('x').length,12);assert.equal(draw.youthEntrants('x')[0],'대한민국');
+});
+test('Korea can miss the Olympics and Premier12: no roster, bonus or absence, and the others still play',()=>{
+  const {renderToStaticMarkup}=require('react-dom/server'),{createElement}=require('react'),View=require('../.test-build/app/components/national-tournament.js').default;
+  for(const [kind,year,count] of [['olympics',2028,17],['premier12',2027,13]]){
+    const {s}=fixture(kind,year),p=e.getPlayer(s);delete s.nationalTeams;for(const player of s.players){delete player.professional.nationalBonus;for(const key of Object.keys(player.stats))player.stats[key]=5;}for(const key of Object.keys(p.stats))p.stats[key]=60;
+    const selected=n.nationalRoster(s,row=>row.seasonByLevel.first,kind);assert.ok(selected.some(row=>row.id===p.id));
+    const entry=n.rememberNational(s,kind,selected,year);assert.ok(!entry.qualifying.qualified.includes('대한민국'));assert.deepEqual(entry.roster,[]);
+    assert.match(s.careerNotice.title,/예선 탈락/);assert.ok(s.players.every(player=>player.professional.nationalBonus===undefined));s.careerNotice=null;entry.settled=true;
+    for(let i=0;i<40&&!entry.tournament?.finished;i++){nt.playNationalDay(s);assert.equal(n.nationalAway(s,p),false);s.date=e.addDays(s.date,1);}
+    const t=entry.tournament;assert.ok(t.finished);assert.equal(t.countries.length,count);assert.deepEqual(t.countries[0].players,[]);assert.ok(t.games.every(game=>![game.homeTeamId,game.awayTeamId].includes(0)));assert.notEqual(t.champion,0);assert.ok(nt.validNationalTournament(t));
+    const restored=save.decodeCareerSave(JSON.stringify(save.encodeCareerSave(s))).state.nationalTeams[0];assert.deepEqual(restored.qualifying,entry.qualifying);
+    assert.match(renderToStaticMarkup(createElement(View,{entry})),/대한민국 예선 탈락/);
+  }
+});
+test('a call-up announced before qualifying existed keeps Korea in the final field',()=>{
+  for(const [kind,year,count] of [['olympics',2028,16],['premier12',2027,12],['wbc',2030,20]])for(let i=0;i<12;i++){
+    const {s,entry}=fixture(kind,year);delete entry.result;delete entry.qualifying;s.seed='legacy-'+i;const t=nt.ensureNationalTournament(s,entry);
+    assert.equal(t.countries.length,count);assert.equal(t.countries[0].players.length,30);assert.ok(t.stages[0].groups.some(group=>group.includes(0)));
+  }
+});
+test('the bracket shows each semifinal beside the two quarterfinals that feed it',()=>{
+  const {renderToStaticMarkup}=require('react-dom/server'),{createElement}=require('react'),View=require('../.test-build/app/components/national-tournament.js').default;
+  for(const [kind,year] of [['olympics',2028],['olympics',2032],['wbc',2030]]){
+    const {s,entry}=fixture(kind,year);delete entry.result;const t=nt.ensureNationalTournament(s,entry);for(let i=0;i<40&&!t.finished;i++){nt.playNationalDay(s);s.date=e.addDays(s.date,1);}
+    const html=renderToStaticMarkup(createElement(View,{entry,initialMode:'knockout'}));
+    const card=title=>{const block=html.split('<article').find(part=>part.includes(`<h4>${title}</h4>`));assert.ok(block,title);return t.countries.filter(c=>block.includes(`<span>${c.name}<`)).map(c=>c.name);};
+    const feeders=[...card('8강 1경기'),...card('8강 2경기')];assert.equal(feeders.length,4);assert.equal(card('4강 · 준결승 1경기').length,2);
+    assert.ok(card('4강 · 준결승 1경기').every(name=>feeders.includes(name)),`${kind} ${year}`);
+  }
+});
+test('an Olympics already drawn with six countries finishes on its original path',()=>{
+  const {s,entry}=fixture('olympics',2028);delete entry.result;const t=nt.ensureNationalTournament(s,entry),sample=t.games[0];
+  t.countries=t.countries.slice(0,6);t.stages=[{id:'opening',name:'조별리그',groups:[[0,2,4],[1,3,5]]}];
+  t.games=t.stages[0].groups.flatMap((group,gi)=>[[0,1],[0,2],[1,2]].map(([a,b],i)=>({...structuredClone(sample),id:`old:${gi}:${i}`,date:`2028-08-${13+i}`,homeTeamId:group[a],awayTeamId:group[b],national:{...sample.national,group:gi}})));
+  for(let i=0;i<40&&!t.finished;i++){nt.playNationalDay(s);s.date=e.addDays(s.date,1);}
+  assert.ok(t.finished);assert.equal(t.stages[0].byes.length,2);assert.deepEqual(t.stages.map(stage=>stage.id),['opening','quarter','semi','medals']);assert.equal(t.games.filter(g=>g.national.stage==='quarter').length,2);assert.ok(nt.validNationalTournament(t));
+  const {renderToStaticMarkup}=require('react-dom/server'),{createElement}=require('react'),View=require('../.test-build/app/components/national-tournament.js').default;
+  assert.match(renderToStaticMarkup(createElement(View,{entry,initialMode:'knockout'})),/준준결승 2경기/);assert.match(renderToStaticMarkup(createElement(View,{entry})),/준결승 직행/);
+  const next=fixture('olympics',2032);delete next.entry.result;nt.ensureNationalTournament(next.s,next.entry);
+  const html=renderToStaticMarkup(createElement(View,{entry:next.entry,initialMode:'knockout'}));assert.match(html,/8강 4경기/);assert.doesNotMatch(html,/준준결승/);
 });
 test('youth opening games record pitching even when reputation favors relievers and left-handed first basemen',()=>{
   const s=e.createGame('youth-roster','대표','SS');

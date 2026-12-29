@@ -9,6 +9,9 @@ import type {CareerEvent,GameState,Player,Position,RecordLine} from './types';
 import type {NationalRosterMember} from './pro-event-types';
 import {isFirstTeam,isSecondTeam,isThirdTeam,teamClub} from './team-ids';
 import {teamById} from './club-names';
+import {korea} from './national-draw';
+import {runNationalQualifying,type NationalQualifying} from './national-qualifying';
+import {proNews,proNotice} from './pro-world';
 
 export type NationalKind='premier12'|'apbc'|'olympics'|'wbc'|'youth';
 export const nationalRules={
@@ -18,9 +21,9 @@ export const nationalRules={
   wbc:{name:'WBC 국가대표',first:2030,month:'03',bonus:10,weeks:8,advanced:12},
   youth:{name:'청소년대표',first:2027,month:'09',bonus:0,weeks:4,advanced:8},
 } as const;
-export type NationalSelection={kind:NationalKind;year:number;date:string;start:string;end:string;roster:(NationalRosterMember&{name:string;team:string;club?:number;field:'pitching'|'batting'})[];offered?:boolean;settled?:boolean;participated?:boolean;participationField?:'pitching'|'batting';result?:string;simulationVersion?:1;tournament?:import('./national-tournament').NationalTournament};
+export type NationalSelection={kind:NationalKind;year:number;date:string;start:string;end:string;roster:(NationalRosterMember&{name:string;team:string;club?:number;field:'pitching'|'batting'})[];offered?:boolean;settled?:boolean;participated?:boolean;participationField?:'pitching'|'batting';result?:string;qualifying?:NationalQualifying;simulationVersion?:1;tournament?:import('./national-tournament').NationalTournament};
 export const nationalInYear=(kind:NationalKind,year:number)=>year>=nationalRules[kind].first&&(kind==='youth'||(year-nationalRules[kind].first)%4===0);
-export const nationalWindow=(kind:NationalKind,year:number)=>({start:`${year}-${nationalRules[kind].month}-01`,end:`${year}-${nationalRules[kind].month}-${kind==='wbc'?'20':kind==='olympics'?'31':'30'}`});
+export const nationalWindow=(kind:NationalKind,year:number)=>({start:`${year}-${nationalRules[kind].month}-${kind==='olympics'?'11':'01'}`,end:`${year}-${nationalRules[kind].month}-${kind==='wbc'?'20':kind==='olympics'?'31':'30'}`});
 export function nationalRole(p:Player){
   const pitching=p.twoWay?ovr(p,true)>ovr(p,false):isPitcher(p.primaryRole);
   const position=p.twoWay?(pitching?p.twoWay.pitchingPosition:p.twoWay.battingPosition):p.position;
@@ -77,9 +80,25 @@ export function nationalRoster(s:GameState,records:(p:Player)=>RecordLine|undefi
   }
   return selected.map(row=>({id:row.p.id,position:row.position,selectionScore:row.score,roleScore:roleScore(row.p,row.role),...(wildcards.has(row.p.id)?{wildcard:true as const}:{})}));
 }
-export function rememberNational(s:GameState,kind:NationalKind,roster:NationalRosterMember[],year=s.calendar.seasonYear){
+// 예선에서 쓰는 한국의 전력: 뽑힌 선수들의 포지션별 주요 능력치 평균
+function rosterTools(s:GameState,roster:NationalRosterMember[]){
+  const players=new Map(s.players.map(p=>[p.id,p])),scores=roster.map(row=>{
+    const p=players.get(row.id)!,keys=isPitcher(roleFor(row.position))?['velocity','control','movement'] as const:['contact','power','speed','defense'] as const;
+    return keys.reduce((sum,key)=>sum+p.stats[key],0)/keys.length;
+  });
+  return scores.length?scores.reduce((sum,score)=>sum+score,0)/scores.length:undefined;
+}
+export function rememberNational(s:GameState,kind:NationalKind,selected:NationalRosterMember[],year=s.calendar.seasonYear){
   const rows=s.nationalTeams??=[],old=rows.find(row=>row.kind===kind&&row.year===year);if(old)return old;
-  const entry:NationalSelection={kind,year,simulationVersion:1,date:s.date,...nationalWindow(kind,year),roster:roster.map(row=>{const p=s.players.find(p=>p.id===row.id)!;return {...row,name:p.name,team:teamById(s,p.teamId)?.name??'무소속',...(p.professional&&p.teamId>=0?{club:teamClub(p.teamId)}:{}),field:isPitcher(roleFor(row.position))?'pitching':'batting'};})};rows.push(entry);
+  // 예선에서 떨어지면 대표팀을 꾸리지 않고 다른 나라들끼리 본선을 치른다.
+  const qualifying=runNationalQualifying(s.seed,kind,year,rosterTools(s,selected)),failed=!!qualifying&&!qualifying.qualified.includes(korea);
+  const roster=failed?[]:selected;
+  if(qualifying&&!qualifying.direct.includes(korea)){
+    const name=nationalRules[kind].name.replace(/ (국가대표|대표)$/,'');
+    if(failed&&selected.some(row=>row.id===s.playerId))proNotice(s,`national-qualifying:${kind}`,`${name} 예선 탈락`,`대한민국이 ${year} ${name} 예선에서 떨어져 본선에 나가지 못합니다. 대표팀 후보였던 선수들은 소속팀에 남습니다.`);
+    else proNews(s,`대한민국, ${year} ${name} 예선 ${failed?'탈락':'통과'}`,`${year}:${kind}:qualifying`);
+  }
+  const entry:NationalSelection={kind,year,simulationVersion:1,date:s.date,...nationalWindow(kind,year),...(qualifying?{qualifying}:{}),roster:roster.map(row=>{const p=s.players.find(p=>p.id===row.id)!;return {...row,name:p.name,team:teamById(s,p.teamId)?.name??'무소속',...(p.professional&&p.teamId>=0?{club:teamClub(p.teamId)}:{}),field:isPitcher(roleFor(row.position))?'pitching':'batting'};})};rows.push(entry);
   if(kind!=='youth')for(const row of roster){const p=s.players.find(p=>p.id===row.id);if(p?.professional)p.professional.nationalBonus=Math.max(p.professional.nationalBonus??0,nationalRules[kind].bonus);}
   syncCareerHonorBonuses(s);
   return entry;

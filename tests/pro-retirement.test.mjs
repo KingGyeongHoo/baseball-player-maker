@@ -68,26 +68,26 @@ test('last-chance choices cannot reroll offers, wait or enter an unattached seas
 });
 
 test('qualifying club WAR retirement registers the last jersey, persists it and renders the honor',()=>{
- const s=fixture(),p=e.getPlayer(s),club=p.professional.contract.club;jersey.choosePlayerJersey(s,77);scores(p,[84,82]);
+ const s=fixture(),p=e.getPlayer(s),club=p.professional.contract.club;jersey.choosePlayerJersey(s,67);scores(p,[84,82]);
  const history=structuredClone(p.career);life.retireProfessional(s);
- const honor=s.proWorld.retiredNumbers[0];assert.equal(honor.club,club);assert.equal(honor.number,77);assert.equal(honor.score,100);assert.equal(honor.playerId,p.id);assert.equal(s.careerNotice.title,`${p.name} 선수 은퇴`);assert.equal(s.noticeQueue.at(-1).title,`${s.teams[club].name.replace(' 1군','')} 77번 영구결번`);assert.deepEqual(p.career,history);
+ const honor=s.proWorld.retiredNumbers[0];assert.equal(honor.club,club);assert.equal(honor.number,67);assert.equal(honor.score,100);assert.equal(honor.playerId,p.id);assert.equal(s.careerNotice.title,`${p.name} 선수 은퇴`);assert.equal(s.noticeQueue.at(-1).title,`${s.teams[club].name.replace(' 1군','')} 67번 영구결번`);assert.deepEqual(p.career,history);
  life.retireProfessional(s);assert.equal(s.proWorld.retiredNumbers.length,1);
  const restored=save.decodeCareerSave(JSON.stringify(save.encodeCareerSave(s))).state;assert.deepEqual(restored.proWorld.retiredNumbers,s.proWorld.retiredNumbers);
- assert(careerHonors(restored).individual.some(row=>row.title==='영구결번'&&row.detail.includes('77번')));
- const html=renderToStaticMarkup(createElement(ProRetirement,{state:restored,onRecords(){},onNew(){}}));assert(html.includes('77'));assert(html.includes('영구결번'));assert(html.includes('구단 WAR 105.0'));
+ assert(careerHonors(restored).individual.some(row=>row.title==='영구결번'&&row.detail.includes('67번')));
+ const html=renderToStaticMarkup(createElement(ProRetirement,{state:restored,onRecords(){},onNew(){}}));assert(html.includes('67'));assert(html.includes('영구결번'));assert(html.includes('구단 WAR 105.0'));
 });
 
 test('a retired number is unavailable in all four squads, available in other clubs, and preserved after NPC removal',()=>{
- const s=fixture(),p=e.getPlayer(s),club=p.professional.contract.club;jersey.choosePlayerJersey(s,77);scores(p,[90]);life.retireProfessional(s);
- for(const offset of [0,10,20,30]){const teammate=s.players.find(q=>q.id!==p.id&&q.teamId===club);teammate.teamId=club+offset;teammate.jerseyNumber=77;jersey.syncJerseyNumbers(s);assert.notEqual(teammate.jerseyNumber,77);}
- const other=s.players.filter(q=>q.teamId>=0&&q.teamId%10!==club&&!reservedJerseyNumbers(s,q.teamId%10).has(77)).sort((a,b)=>a.id.localeCompare(b.id))[0];
- other.jerseyNumber=77;other.jerseyKind='pro';
- for(const q of s.players)if(q.id!==other.id&&q.teamId>=0&&q.teamId%10===other.teamId%10&&q.jerseyNumber===77)delete q.jerseyNumber;
- jersey.syncJerseyNumbers(s);assert.equal(other.jerseyNumber,77);
- const before=p.jerseyNumber;p.teamId=club+20;assert.throws(()=>jersey.choosePlayerJersey(s,77),/영구결번/);assert.equal(p.jerseyNumber,before);p.teamId=-1;
- const npc=s.players.find(q=>q.id!==p.id&&q.teamId>=0&&!reservedJerseyNumbers(s,q.teamId%10).has(88));scores(npc,[90]);npc.jerseyNumber=88;const npcHonor=retirement.registerRetiredNumber(s,npc);assert(npcHonor);
+ const s=fixture(),p=e.getPlayer(s),club=p.professional.contract.club;jersey.choosePlayerJersey(s,67);scores(p,[90]);life.retireProfessional(s);
+ for(const offset of [0,10,20,30]){const teammate=s.players.find(q=>q.id!==p.id&&q.teamId===club);teammate.teamId=club+offset;teammate.jerseyNumber=67;jersey.syncJerseyNumbers(s);assert.notEqual(teammate.jerseyNumber,67);}
+ const other=s.players.filter(q=>q.teamId>=0&&q.teamId%10!==club&&!reservedJerseyNumbers(s,q.teamId%10).has(67)).sort((a,b)=>a.id.localeCompare(b.id))[0];
+ other.jerseyNumber=67;other.jerseyKind='pro';
+ for(const q of s.players)if(q.id!==other.id&&q.teamId>=0&&q.teamId%10===other.teamId%10&&q.jerseyNumber===67)delete q.jerseyNumber;
+ jersey.syncJerseyNumbers(s);assert.equal(other.jerseyNumber,67);
+ const before=p.jerseyNumber;p.teamId=club+20;assert.throws(()=>jersey.choosePlayerJersey(s,67),/영구결번/);assert.equal(p.jerseyNumber,before);p.teamId=-1;
+ const npc=s.players.find(q=>q.id!==p.id&&q.teamId>=0&&!reservedJerseyNumbers(s,q.teamId%10).has(68));scores(npc,[90]);npc.jerseyNumber=68;const npcHonor=retirement.registerRetiredNumber(s,npc);assert(npcHonor);
  npc.professional.movements.push({date:s.date,from:npcHonor.club,to:null,kind:'은퇴',reason:'테스트 은퇴'});
  npc.professional.employment='retired';npc.teamId=-1;
- assert.equal(showStoveReport(s,'review',npcHonor.club).find(move=>move.id===npc.id&&move.direction==='retired')?.retiredNumber,88);
+ assert.equal(showStoveReport(s,'review',npcHonor.club).find(move=>move.id===npc.id&&move.direction==='retired')?.retiredNumber,68);
  const restored=save.decodeCareerSave(JSON.stringify(save.encodeCareerSave(s))).state;assert(!restored.players.some(q=>q.id===npc.id));assert(restored.proWorld.retiredNumbers.some(row=>row.playerId===npc.id));
 });

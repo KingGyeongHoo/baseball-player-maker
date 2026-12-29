@@ -7,6 +7,7 @@ import {chooseNationalField,nationalParticipationChoices,nationalRoster,remember
 import { addDays, assignRole, available, clamp, overall, focusGrowth, getPlayer, growthMultiplier, isPitcher, lineup, params, random, refreshWeekReport, reputationScore, roleScore, roles, slowdown } from "./engine";
 import {applyProTwoWayChoice} from "./pro-two-way";
 import {applyProCallUpChoice} from "./pro-world";
+import {resolveTradeOffer} from "./pro-market";
 import {clearProfessionalReputation} from "./pro-selection";
 import {beginProRoleTrial,decideProRoleTrial} from "./pro-role-evaluation";
 import {recordProChoice} from "./pro-event-ledger";
@@ -202,8 +203,8 @@ export function upgradePendingCareerEvent(s:GameState){
 }
 export function resolveCareerEvent(input: GameState, choiceId: string): GameState {
   const national=input.careerEvent?.proEvent?.catalogId==="PE27"?input.proEvents?.national[String(input.careerEvent.proEvent.year)]:undefined;
-  // 병역 신청 이벤트는 10월 신청 기간이 시즌 결산 뒤(스토브리그)에 열릴 때도 고를 수 있다
-  if (!input.careerEvent||input.phase === "ended"&&!(input.careerMode==="pro"&&["summary","offseason"].includes(input.proWorld?.stage??"")&&(!!input.careerEvent?.military||!!input.careerEvent?.nationalContext||(national?.offered||!!input.careerEvent?.proEvent?.nationalKind)&&!national?.settled))) throw new Error("선택할 이벤트가 없습니다.");
+  // 병역 신청 이벤트는 10월 신청 기간이 시즌 결산 뒤(스토브리그)에 열릴 때도 고를 수 있다. 트레이드 요청도 스토브리그에 할 수 있다
+  if (!input.careerEvent||input.phase === "ended"&&!(input.careerMode==="pro"&&["summary","offseason"].includes(input.proWorld?.stage??"")&&(!!input.careerEvent?.military||!!input.careerEvent?.tradeOffer||!!input.careerEvent?.nationalContext||(national?.offered||!!input.careerEvent?.proEvent?.nationalKind)&&!national?.settled))) throw new Error("선택할 이벤트가 없습니다.");
   // An unchosen event from the previous fixed-point policy must not retain its
   // old +8/+12/+24 rewards after upgrading. Settled history is never rerolled.
   if(needsPendingEventUpgrade(input)){input=cloneGameState(input);upgradePendingCareerEvent(input);}
@@ -288,6 +289,7 @@ export function resolveCareerEvent(input: GameState, choiceId: string): GameStat
   resolveNationalContext(s,event,outcome,selected.id);
   resolveFinalGameChoice(s,event,outcome);
   resolveMilitaryEvent(s,event,selected.id);
+  resolveTradeOffer(s,event,selected.id);
   observeTwoWayQualification(s);
   s.careerEvent = null;
   if (s.weekProgress) {

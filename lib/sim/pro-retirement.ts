@@ -1,4 +1,4 @@
-import {reservedJerseyNumbers} from '../permanent-retired-numbers';
+import {mainJersey,reservedJerseyNumbers} from '../permanent-retired-numbers';
 import {getPlayer,emptyRecord} from "./engine";
 import {retirementEligibility,retirementHonorRules} from './retirement-honors';
 import {meetsCareerRegistration} from './pro-career-evaluation';
@@ -64,7 +64,7 @@ export function archiveProfessionalSeason(s:GameState,p:Player){
 export function registerRetiredNumber(s:GameState,p:Player,eligibility=retirementEligibility(s,p)){
   const w=s.proWorld,pro=p.professional;if(!w||!pro)return;
   const existing=w.retiredNumbers?.find(row=>row.playerId===p.id);if(existing)return existing;
-  const {club,criteria,score,grade}=eligibility,number=p.jerseyNumber;
+  const {club,criteria,score,grade}=eligibility,number=mainJersey(p);
   if(!eligibility.retiredNumber||club===undefined||!criteria||!Number.isInteger(number)||number!<1||number!>99||reservedJerseyNumbers(s,club).has(number!))return;
   const honor={club,number:number!,playerId:p.id,playerName:p.name,date:s.date,score:score??Math.min(100,criteria.clubWar+criteria.awardBonus),...(score===null?{}:{grade}),criteria};
   (w.retiredNumbers??=[]).push(honor);

@@ -1,7 +1,7 @@
 "use client";
 import {militaryCohortTag,militaryTeamName} from "../../lib/military-display";
 import { memo, useMemo, useState } from "react";
-import {teamById} from "../../lib/sim/club-names";
+import {clubLabel,teamById} from "../../lib/sim/club-names";
 import {
   draftProjection,
   getPlayer,
@@ -25,9 +25,10 @@ import type { DraftPick, GameState, Player } from "../../lib/sim/types";
 import { dashboardRecordValues } from "./dashboard-records";
 import DraftRoundBadge from "./draft-round-badge";
 import { proSquad } from "../../lib/sim/pro-squads";
-import { MUNGYEONG_CLUB, isDevelopmentalTeam, isFarmOnlyClub, isGameTeam, isReserveTeam, teamClub } from "../../lib/sim/team-ids";
+import { MUNGYEONG_CLUB, farmLeagueClubs, isDevelopmentalTeam, isFarmOnlyClub, isGameTeam, isReserveTeam, teamClub } from "../../lib/sim/team-ids";
 import {positionRivals} from '../../lib/sim/pro-positions';
 import {proRegistrationStatus} from '../../lib/sim/pro-registration-status';
+import JerseyChange from "./jersey-change";
 import Tooltip from "./tooltip";
 import GradeBadge from "./grade-badge";
 
@@ -100,7 +101,14 @@ export function RosterTable({
       <table>
         <thead>
           <tr>
-            <th>선수</th>
+            <th aria-sort={sort === "number" ? "ascending" : undefined}>
+              {onSort && (
+                <button className="roster-sort roster-number" onClick={() => onSort("number")}>
+                  번호{sort === "number" ? " ↑" : ""}
+                </button>
+              )}
+              선수
+            </th>
             <th aria-sort={sort === "ovr" ? "descending" : undefined}>
               {onSort ? (
                 <button className="roster-sort" onClick={() => onSort("ovr")}>
@@ -158,14 +166,12 @@ export function RosterTable({
                 .join(" ")}
             >
               <td>
+                <span className="roster-number" title="등번호">{p.jerseyNumber ?? "—"}</span>
                 <button
                   className="player-name-button"
                   onClick={() => onSelect(p.id)}
                 >
                   {p.name}
-                  {p.jerseyNumber !== undefined && (
-                    <small className="roster-number">#{p.jerseyNumber}</small>
-                  )}
                   {hideAffiliation&&pro&&p.proContract?.status==='developmental'&&<small className="roster-badge reserve">육성</small>}
                   {pro&&militaryCohortTag(p)&&<small className="roster-badge reserve military-cohort" title={`${p.military?.kind==="active"?"현역":"문경 피닉스(상무)"} ${militaryCohortTag(p)} · ${p.military?.discharge} 전역 예정`}>{militaryCohortTag(p)}</small>}
                   {projections?.has(p.id) ? (
@@ -230,30 +236,92 @@ export function PositionCompetition({state,player,onSelect}:{
   </section>;
 }
 
+const rosterLevels = [
+  ["first", "1군"],
+  ["second", "2군"],
+  ["third", "잔류군(3군)"],
+  ["developmental", "육성선수"],
+  ["total", "전체·시즌 합계"],
+] as const satisfies readonly (readonly [RosterLevel, string])[];
+/** 보고 있는 목록. team은 프로 구단 번호 또는 학교 팀 번호이며 scope가 club일 때 쓴다 */
+export type RosterViewState = {
+  scope: "team" | "club" | "all";
+  team?: number;
+  field: RosterField;
+  level: RosterLevel;
+  sort: string;
+};
+
 function PlayerRoster({
   state,
   onSelect,
   selectedId,
+  view: savedView,
+  onView,
+  onJerseyChange,
+  jerseyDisabled,
 }: {
   state: GameState;
   onSelect: (id: string) => void;
   selectedId?: string;
+  /** 다른 탭에 다녀와도 보던 팀을 이어서 보여줄 때 쓴다(소속 팀을 보고 있으면 undefined) */
+  view?: RosterViewState;
+  onView?: (view: RosterViewState | undefined) => void;
+  onJerseyChange?: (number: number) => void;
+  jerseyDisabled?: boolean;
 }) {
   const mine = getPlayer(state),
     pro = state.careerMode === "pro";
-  const [scope, setScope] = useState("team"),
-    [field, setField] = useState<RosterField>(
-      isPitcher(mine.primaryRole) ? "pitching" : "batting",
-    );
-  const [query, setQuery] = useState(""),
-    [sort, setSort] = useState("grade"),
-    [level, setLevel] = useState<RosterLevel>(
-      pro ? (proSquad(mine.teamId) ?? "total") : "total",
-    );
+  const [view, setView] = useState<RosterViewState>(
+      () =>
+        savedView ?? {
+          scope: "team",
+          field: isPitcher(mine.primaryRole) ? "pitching" : "batting",
+          level: pro ? (proSquad(mine.teamId) ?? "total") : "total",
+          sort: "grade",
+        },
+    ),
+    [query, setQuery] = useState("");
+  const { scope, field, sort } = view;
+  function change(patch: Partial<RosterViewState>) {
+    const next = { ...view, ...patch };
+    setView(next);
+    onView?.(next.scope === "team" ? undefined : next);
+  }
+  const setSort = (sort: string) => change({ sort });
   // 상무 복무 중에는 계약이 원소속 구단에 남아 있어도 문경 피닉스 선수단을 보여 준다. 무소속이면 마지막 구단을 쓴다
   const myClub =
     mine.teamId >= 0 ? teamClub(mine.teamId) : state.postSchool?.pro?.club;
-  const farmOnlyClub = pro && myClub !== undefined && isFarmOnlyClub(myClub);
+  const myTeam = pro ? myClub : mine.teamId;
+  const teams = useMemo(() => {
+    const active = new Set(
+      state.players.map((p) => (pro ? teamClub(p.teamId) : p.teamId)),
+    );
+    return pro
+      ? farmLeagueClubs
+          .filter((id) => active.has(id))
+          .map((id) => ({ id, name: clubLabel(state, id) }))
+      : state.teams
+          .filter((team) => active.has(team.id))
+          .map(({ id, name }) => ({ id, name }))
+          .sort((a, b) => a.name.localeCompare(b.name, "ko"));
+  }, [state, pro]);
+  const viewTeam =
+    scope === "club"
+      ? (teams.find((t) => t.id === view.team) ??
+          teams.find((t) => t.id !== myTeam))?.id
+      : myTeam;
+  // 2군 전용 구단 선수단에는 1군이 없고, 문경 피닉스(상무)는 2군만 있다
+  const farmOnlyClub =
+    pro && scope !== "all" && viewTeam !== undefined && isFarmOnlyClub(viewTeam);
+  const levels = rosterLevels.filter(
+    ([id]) =>
+      !farmOnlyClub ||
+      id === "second" ||
+      id === "total" ||
+      (viewTeam !== MUNGYEONG_CLUB && id !== "first"),
+  );
+  const level = levels.some(([id]) => id === view.level) ? view.level : "second";
   const assignments = useMemo(
     () =>
       rosterUsageLabels(state,
@@ -270,15 +338,15 @@ function PlayerRoster({
           (!pro || rosterLevelMember(p, level)) &&
           (scope === "all" ||
             (pro
-              ? p.teamId >= 0 && teamClub(p.teamId) === myClub
-              : p.teamId === mine.teamId)) &&
+              ? p.teamId >= 0 && teamClub(p.teamId) === viewTeam
+              : p.teamId === viewTeam)) &&
           (p.name.includes(query) ||
             (teamById(state,p.teamId)?.name ?? "무소속").includes(query)),
       )
       .sort((a, b) =>
         compareRosterPlayers(a, b, field, pro ? level : "total", sort, pro),
       );
-  }, [state, mine.teamId, myClub, field, level, scope, query, sort, pro]);
+  }, [state, viewTeam, field, level, scope, query, sort, pro]);
   const projections = useMemo(
     () =>
       new Map<string, DraftPick>(
@@ -303,27 +371,55 @@ function PlayerRoster({
             ? pro
               ? "리그 선수"
               : "전국 고교 선수"
-            : pro
-              ? "소속 구단 선수"
-              : `${teamById(state,mine.teamId)?.name ?? "우리 학교"} 로스터`}
+            : scope === "club"
+              ? `${teams.find((t) => t.id === viewTeam)?.name ?? ""} 선수`
+              : pro
+                ? "소속 구단 선수"
+                : `${teamById(state,mine.teamId)?.name ?? "우리 학교"} 로스터`}
+          <span className="small muted roster-count">{rows.length.toLocaleString()}명</span>
         </h2>
-        <span className="small muted">{rows.length.toLocaleString()}명</span>
+        {onJerseyChange && (
+          <JerseyChange state={state} onChange={onJerseyChange} disabled={jerseyDisabled} />
+        )}
       </div>
       <div className="roster-controls">
         <div className="segmented" aria-label="선수 범위">
           <button
             className={scope === "team" ? "selected" : ""}
-            onClick={() => setScope("team")}
+            onClick={() => change({ scope: "team" })}
           >
             {pro ? "소속 팀" : "우리 학교"}
           </button>
+          {teams.length > 1 && (
+            <button
+              className={scope === "club" ? "selected" : ""}
+              // 내 군(2군·육성 등)을 이어 쓰면 비어 있는 팀이 많아 다른 팀은 1군부터 보여준다
+              onClick={() => scope !== "club" && change({ scope: "club", ...(pro && { level: "first" }) })}
+            >
+              {pro ? "팀별 선수" : "학교별 선수"}
+            </button>
+          )}
           <button
             className={scope === "all" ? "selected" : ""}
-            onClick={() => setScope("all")}
+            onClick={() => change({ scope: "all" })}
           >
             {pro ? "전체" : "전국"}
           </button>
         </div>
+        {scope === "club" && (
+          <select
+            aria-label={pro ? "볼 팀" : "볼 학교"}
+            value={viewTeam}
+            onChange={(e) => change({ team: Number(e.target.value) })}
+          >
+            {teams.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+                {t.id === myTeam ? (pro ? " (소속 팀)" : " (우리 학교)") : ""}
+              </option>
+            ))}
+          </select>
+        )}
         <div className="segmented" aria-label="투타 구분">
           {(
             [
@@ -334,10 +430,7 @@ function PlayerRoster({
             <button
               key={id}
               className={field === id ? "selected" : ""}
-              onClick={() => {
-                setField(id);
-                setSort("grade");
-              }}
+              onClick={() => change({ field: id, sort: "grade" })}
             >
               {label}
             </button>
@@ -348,22 +441,11 @@ function PlayerRoster({
             className="segmented roster-squad-filter"
             aria-label="선수단과 기록"
           >
-            {(
-              [
-                ["first", "1군"],
-                ["second", "2군"],
-                ["third", "잔류군(3군)"],
-                ["developmental", "육성선수"],
-                ["total", "전체·시즌 합계"],
-              ] as const
-            )
-              // 2군 전용 구단 선수단에는 1군이 없고, 문경 피닉스(상무)는 2군만 있다
-              .filter(([id]) => scope === "all" || !farmOnlyClub || id === "second" || id === "total" || (myClub !== MUNGYEONG_CLUB && id !== "first"))
-              .map(([id, label]) => (
+            {levels.map(([id, label]) => (
               <button
                 key={id}
                 className={level === id ? "selected" : ""}
-                onClick={() => setLevel(id)}
+                onClick={() => change({ level: id })}
               >
                 {label}
               </button>
@@ -383,6 +465,7 @@ function PlayerRoster({
         >
           <option value="grade">등급순 ({pro ? "출전평가" : "평판"})</option>
           <option value="ovr">OVR 높은순</option>
+          <option value="number">등번호순</option>
           {rosterMetrics[field].map((m) => (
             <option key={m.id} value={m.id}>
               {m.label}
@@ -398,7 +481,7 @@ function PlayerRoster({
         level={pro ? level : "total"}
         selectedId={selectedId}
         onSelect={onSelect}
-        assignments={pro || scope === "team" ? assignments : undefined}
+        assignments={pro || scope !== "all" ? assignments : undefined}
         projections={!pro && scope === "all" ? projections : undefined}
         sort={sort}
         onSort={setSort}

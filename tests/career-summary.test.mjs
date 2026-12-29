@@ -147,6 +147,9 @@ test('rookie trophies and gold gloves keep published award counts distinct from 
  assert.equal(honors.rookie.length,1);assert.equal(honors.gold.length,1);assert.equal(honors.mvp.length,1);
  const html=renderToStaticMarkup(createElement(Retirement,{state:s,onRecords(){},onNew(){}}));
  assert.equal((html.match(/class="retirement-honor-icon honor-icon-rookie"/g)||[]).length,1);
+ // 신인왕은 MVP와 같은 모양(월계수·남색 받침)의 은색 트로피에 별 대신 R을 넣어 개인 타이틀 컵과 구분한다
+ const icon=kind=>html.match(new RegExp(`honor-icon-${kind}".*?</svg>`))?.[0]??'',rookie=icon('rookie'),laurel='M17 46C6 39 5 24 12 17',star='m32 20 2.4 4.8';
+ assert(rookie.includes(laurel)&&rookie.includes('honor-rookie-mark')&&rookie.includes('#263d61')&&!rookie.includes(star));assert(!/#e3b34c|#bd8a32|#a77b32/.test(rookie));assert.equal((html.match(/honor-rookie-mark/g)||[]).length,1);
  assert(html.includes('2030년 신인왕'));
 });
 
