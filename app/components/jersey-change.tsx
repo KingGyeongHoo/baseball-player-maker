@@ -14,9 +14,9 @@ export default function JerseyChange({state,onChange,disabled}:{state:GameState;
 export function JerseyDialog({state,onChange,onClose}:{state:GameState;onChange:(number:number)=>void;onClose:()=>void}){
   const ref=useRef<HTMLDialogElement>(null),[picked,setPicked]=useState<number>();
   useEffect(()=>{const el=ref.current;el?.showModal();return()=>el?.close();},[]);
-  const options=jerseyOptions(state),mine=getPlayer(state).jerseyNumber,choice=options.find(o=>o.number===picked);
+  const options=jerseyOptions(state),{jerseyNumber:mine,mainJerseyNumber:main}=getPlayer(state),choice=options.find(o=>o.number===picked);
   return <dialog className="modal jersey-modal" ref={ref} onCancel={onClose} aria-label="등번호 변경"><div className="modal-header"><h2>등번호 변경</h2><button type="button" className="secondary" onClick={onClose}>닫기</button></div>
-    <div className="guide-content"><p>이름이 있는 번호는 팀 동료가 쓰고 있습니다. 고르면 서로 번호를 맞바꿉니다.</p>
+    <div className="guide-content"><p>이름이 있는 번호는 팀 동료가 쓰고 있습니다. 고르면 서로 번호를 맞바꿉니다.{options[0].number>=100&&` 잔류군·육성선수는 100번대를 답니다.${main===undefined?"":` 1·2군에 올라가면 ${main}번을 답니다.`}`}</p>
       <div className="jersey-grid">{options.map(o=><button type="button" key={o.number} aria-pressed={o.number===picked} disabled={!!o.retired||o.current} title={o.retired?`${o.retired} 영구결번`:undefined}
         className={[o.current?"mine":o.retired?"retired":o.holder?"":"free",o.number===picked?"selected":""].filter(Boolean).join(" ")} onClick={()=>setPicked(o.number)}><b>{o.number}</b><small>{o.current?"내 번호":o.retired?"영구결번":o.holder?.name??"비어 있음"}</small></button>)}</div>
       <div className="jersey-confirm"><span role="status">{!choice?"바꿀 번호를 골라 주세요.":choice.holder?`${choice.holder.name} 선수가 ${mine}번을 달고, 나는 ${choice.number}번을 답니다.`:`${mine}번에서 ${choice.number}번으로 바꿉니다.`}</span>

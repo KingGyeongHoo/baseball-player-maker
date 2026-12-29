@@ -17,7 +17,7 @@ function setMilestones(p,on){
 function fixture(count=21,score=80){
  const s=structuredClone(template),p=e.getPlayer(s),pro=p.professional,club=pro.contract.club,rookie=2028,year=rookie+count-1;
  s.date=`${year}-10-31`;s.calendar.seasonYear=year;s.proWorld.year=year;s.proWorld.seasonClosed=true;s.proWorld.stage='summary';s.careerNotice=null;s.noticeQueue=[];
- pro.rookieYear=rookie;pro.firstClub=club;pro.service=[{club,from:rookie,to:year}];pro.movements=[];pro.employment='active';p.teamId=club;p.jerseyNumber=77;pro.contract.endYear=year;
+ pro.rookieYear=rookie;pro.firstClub=club;pro.service=[{club,from:rookie,to:year}];pro.movements=[];pro.employment='active';p.teamId=club;p.jerseyNumber=67;pro.contract.endYear=year;
  pro.assessments=Array.from({length:count},(_,i)=>({year:rookie+i,date:`${rookie+i}-10-31`,score,grade:'A',cumulative:score,cumulativeGrade:'A',ability:80,role:p.primaryRole,squad:'first',developmental:false,reserveSeason:false,firstTeam:true,secondOnly:false,firstGames:0,source:'season-end',firstWarByClub:{[club]:i===0?50:0},honorRegistration:{seasonDays:100,firstDaysByClub:{[club]:90}}}));
  attachTestRanks(p);
  // 영구결번 업적 점수는 통산 기록(5개 + 복합 1개 = 18점)으로 기본 충족시켜 기간·WAR 경로를 독립적으로 검증한다(통산 기록은 수상 가산점과 무관)
@@ -237,7 +237,7 @@ test('loading a doubled-WAR save restores raw grades and removes only a provably
  const {s,p,pro,club}=fixture(16);
  for(const row of pro.assessments){row.role='불펜';row.seasonRank.role='bullpen';row.war.first.batting=0;row.war.first.pitching=1;row.firstWarByClub={[club]:row===pro.assessments[0]?20:0};row.cumulativeGrade='S';}
  retirement.retireProfessional(s);s.proWorld.careerHonorRulesVersion=1;
- s.proWorld.retiredNumbers=[{club,number:77,playerId:p.id,playerName:p.name,date:s.date,grade:'S',score:90,criteria:{clubWar:40,awardBonus:12,seasons:13}}];
+ s.proWorld.retiredNumbers=[{club,number:67,playerId:p.id,playerName:p.name,date:s.date,grade:'S',score:90,criteria:{clubWar:40,awardBonus:12,seasons:13}}];
  const raw=structuredClone(pro.assessments.map(r=>r.war));
  const restored=save.decodeCareerSave(save.serializeCareerSave(save.encodeCareerSave(s))).state;
  assert.equal(e.getPlayer(restored).professional.assessments.at(-1).cumulativeGrade,'B');assert.equal(restored.proWorld.careerHonorRulesVersion,7);
@@ -452,11 +452,11 @@ test('the existing retirement action decides ceremony, tour and number together 
  const html=renderToStaticMarkup(createElement(Retirement,{state:restored,onRecords(){},onNew(){}}));assert.match(html,/은퇴식/);assert.match(html,/은퇴 투어/);assert.doesNotMatch(html,/은퇴 선언/);
 });
 test('retirement criteria render, and saved careers reserve a number across games until removed',()=>{
- const {s,p,club}=fixture();retirement.retireProfessional(s);assert.equal(s.proWorld.retirementHonors[0].ceremony,true);assert.equal(s.proWorld.retiredNumbers[0].number,77);
+ const {s,p,club}=fixture();retirement.retireProfessional(s);assert.equal(s.proWorld.retirementHonors[0].ceremony,true);assert.equal(s.proWorld.retiredNumbers[0].number,67);
  const html=renderToStaticMarkup(createElement(Retirement,{state:s,onRecords(){},onNew(){}}));assert.match(html,/은퇴식/);assert.match(html,/구단 WAR 50.0/);
  const claims=locks.retiredNumberClaims(s);assert.equal(claims.length,1);const other=fixture().s;other.seed='another-career';
- const locked=locks.applyRetiredNumberClaims(other,claims);assert.throws(()=>jersey.choosePlayerJersey(locked,77),/영구결번/);assert.equal(e.getPlayer(locked).jerseyNumber===77,false);
- const released=locks.applyRetiredNumberClaims(locked,[]);jersey.choosePlayerJersey(released,77);assert.equal(e.getPlayer(released).jerseyNumber,77);
+ const locked=locks.applyRetiredNumberClaims(other,claims);assert.throws(()=>jersey.choosePlayerJersey(locked,67),/영구결번/);assert.equal(e.getPlayer(locked).jerseyNumber===67,false);
+ const released=locks.applyRetiredNumberClaims(locked,[]);jersey.choosePlayerJersey(released,67);assert.equal(e.getPlayer(released).jerseyNumber,67);
  assert.equal(save.encodeCareerSave(locked).state.savedRetiredNumbers,undefined,'foreign save locks must be refreshed from storage, not copied into exported files');
  const restored=save.decodeCareerSave(JSON.stringify(save.encodeCareerSave(s))).state;assert.deepEqual(restored.proWorld.retirementHonors,s.proWorld.retirementHonors);
 });
@@ -533,4 +533,8 @@ test('version-six saves without numeric honor progress restore the last season s
  const status=q.professional.retirementHonorStatus;assert.equal(status.year,year);assert.equal(status.progress.clubScore,50);assert.equal(upgrade.needsCareerHonorUpgrade(restored),false);
  q.seasonByLevel.first.batting.HR=99;q.professional.assessments=[];
  assert.deepEqual(honorStatus.displayedHonorStatus(restored,q),status);
+});
+test('a star who retires from the reserve squad is honored with the main-squad number, not the 100s one',()=>{
+ const {s,p,club}=fixture();p.jerseyKind='pro';p.teamId=club+20;jersey.syncJerseyNumbers(s);assert.ok(p.jerseyNumber>=100);assert.equal(p.mainJerseyNumber,67);
+ retirement.retireProfessional(s);assert.equal(s.proWorld.retiredNumbers[0].number,67);jersey.syncJerseyNumbers(s);assert.equal(p.jerseyNumber,67);
 });

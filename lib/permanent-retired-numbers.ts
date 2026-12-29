@@ -1,4 +1,4 @@
-import type {GameState} from './sim/types';
+import type {GameState,Player} from './sim/types';
 
 export const permanentRetiredNumbers = [
   {club:0, number:54, playerName:'김영선'},
@@ -21,6 +21,8 @@ export const permanentRetiredNumbers = [
   {club:3, number:26, playerName:'박강완'},
 ] as const;
 
+/** 1군·2군에서 다는 번호. 잔류군·육성선수가 100번대를 달고 있으면 그 전에 쓰던 번호(없으면 undefined) */
+export const mainJersey=(p:Pick<Player,'jerseyNumber'|'mainJerseyNumber'>)=>p.jerseyNumber!==undefined&&p.jerseyNumber>=100?p.mainJerseyNumber:p.jerseyNumber;
 export function reservedJerseys(state:GameState, club:number){
   return [...permanentRetiredNumbers,...(state.proWorld?.retiredNumbers??[]),...(state.savedRetiredNumbers??[])].filter(row=>row.club===club);
 }

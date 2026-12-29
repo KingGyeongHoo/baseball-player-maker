@@ -18,7 +18,7 @@ import {validSeasonRank} from './sim/pro-season-ranking';
 import {clearProfessionalReputation} from "./sim/pro-selection";
 import {initializeAgingProfile} from "./sim/pro-growth";
 import {isAgingCappedStat} from "./sim/aging-curve";
-import {syncJerseyNumbers} from "./jersey-numbers";
+import {needsJerseyUpgrade,syncJerseyNumbers} from "./jersey-numbers";
 import {discardRetiredPlayers} from "./sim/retired-records";
 import {syncProClubNames} from "./sim/club-names";
 import {statKeys,type GameState} from "./sim/types";
@@ -189,8 +189,7 @@ function validateCareerSave(file:CareerSave):CareerSave {
   backfillSeasonHonors(file.state);
   upgradeCareerHonors(file.state);
   discardRetiredPlayers(file.state);
-  const needsNumbers=file.state.players.some(p=>p.jerseyNumber===undefined);
-  if(needsNumbers)syncJerseyNumbers(file.state);
+  if(needsJerseyUpgrade(file.state))syncJerseyNumbers(file.state);
   if(isRemovedAwardCelebration(file.state.careerNotice))file.state=acknowledgeCareer(file.state);
   else if(file.state.noticeQueue?.some(isRemovedAwardCelebration))file.state.noticeQueue=file.state.noticeQueue.filter(notice=>!isRemovedAwardCelebration(notice));
   file.state=removeBattedBallRecords(compactCareerState(file.state));

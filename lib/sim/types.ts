@@ -77,6 +77,8 @@ export type Player = {
   teamId: number;
   grade: number;
   jerseyNumber?: number;
+  /** 잔류군·육성선수로 100번대를 다는 동안 기억해 두는 1·2군 번호 */
+  mainJerseyNumber?: number;
   jerseyKind?: "school" | "pro";
   freshmanReserve?: boolean;
   evaluationHistory?: EvaluationObservation[];

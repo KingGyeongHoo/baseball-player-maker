@@ -1,6 +1,6 @@
 import {refreshCareerEvaluation,syncClubAwardCounts} from './pro-career-evaluation';
 import {retirementEligibility,retirementHonorRules} from './retirement-honors';
-import {reservedJerseyNumbers} from '../permanent-retired-numbers';
+import {mainJersey,reservedJerseyNumbers} from '../permanent-retired-numbers';
 import {displayedHonorStatus} from './retirement-honor-status';
 import type {GameState,Player} from './types';
 
@@ -40,8 +40,8 @@ export function upgradeCareerHonors(s:GameState){
         if(result.grade!=='—')number.grade=result.grade;
         if(result.score!==null)number.score=result.score;
         if(result.criteria)number.criteria=result.criteria;
-      }else if(result.retiredNumber&&result.criteria&&Number.isInteger(p.jerseyNumber)&&p.jerseyNumber!>=1&&p.jerseyNumber!<=99&&!reservedJerseyNumbers(s,club).has(p.jerseyNumber!)){
-        (w.retiredNumbers??=[]).push({club,number:p.jerseyNumber!,playerId:p.id,playerName:p.name,date,grade:result.grade,score:result.score??Math.min(100,result.criteria.clubWar+result.criteria.awardBonus),criteria:result.criteria});
+      }else if(result.retiredNumber&&result.criteria&&Number.isInteger(mainJersey(p))&&mainJersey(p)!>=1&&mainJersey(p)!<=99&&!reservedJerseyNumbers(s,club).has(mainJersey(p)!)){
+        (w.retiredNumbers??=[]).push({club,number:mainJersey(p)!,playerId:p.id,playerName:p.name,date,grade:result.grade,score:result.score??Math.min(100,result.criteria.clubWar+result.criteria.awardBonus),criteria:result.criteria});
       }
     }
   }
