@@ -22,6 +22,7 @@ import CompetitionSchedule from "./competition-schedule";
 import { competitionName } from "@/lib/sim/calendar";
 import DraftOvrTop10 from "./draft-ovr-top10";
 import PlayerLink from "./player-link";
+import NamesakeBadge from "./namesake-badge";
 import MedicalReport from './medical-report';
 import {pendingMedicalReport,acknowledgeMedicalReport} from '../../lib/medical-report';
 import {ScoutingReportContent} from "./scouting-report";
@@ -140,7 +141,7 @@ function PlayerCard({
 }: {
   player: Player; school: string; state:GameState; footer?:ReactNode;
 }) {
-  return <div className="player-card"><div className="player-card-top"><span className="eyebrow">PLAYER PROFILE</span><PlayerEvaluationButton state={state} player={player}/><span className="number-tag">NO. {player.jerseyNumber??"—"}</span></div><div className="player-identity"><div className="jersey"><svg viewBox="0 0 100 110" aria-hidden="true"><path d="m29 10 13-7q8 9 16 0l13 7 26 23-16 19-11-9v62H30V43L19 52 3 33Z" fill="currentColor" /><path d="M42 3q8 19 16 0M50 19v86" fill="none" stroke="white" strokeOpacity=".5" strokeWidth="2" /><text x="50" y="73" textAnchor="middle" fill="white" fontSize="34" fontWeight="800">{player.jerseyNumber??"—"}</text></svg></div><div><span className="small muted">{school} · {player.grade}학년</span><h2>{player.name || "나의 선수"}</h2><span className="position-tag">{positionLabel(player)}</span><span className="small muted"> {handednessLabel(player)}</span></div><div className="ovr"><span>평판 등급</span><PlayerGrade player={player} pro={state.careerMode==="pro"} state={state}/></div></div><PlayerAbilities player={player} /><PlayerTalents player={player}/>{footer}</div>;
+  return <div className="player-card"><div className="player-card-top"><span className="eyebrow">PLAYER PROFILE</span><PlayerEvaluationButton state={state} player={player}/><span className="number-tag">NO. {player.jerseyNumber??"—"}</span></div><div className="player-identity"><div className="jersey"><svg viewBox="0 0 100 110" aria-hidden="true"><path d="m29 10 13-7q8 9 16 0l13 7 26 23-16 19-11-9v62H30V43L19 52 3 33Z" fill="currentColor" /><path d="M42 3q8 19 16 0M50 19v86" fill="none" stroke="white" strokeOpacity=".5" strokeWidth="2" /><text x="50" y="73" textAnchor="middle" fill="white" fontSize="34" fontWeight="800">{player.jerseyNumber??"—"}</text></svg></div><div><span className="small muted">{school} · {player.grade}학년</span><h2>{player.name || "나의 선수"}<NamesakeBadge player={player}/></h2><span className="position-tag">{positionLabel(player)}</span><span className="small muted"> {handednessLabel(player)}</span></div><div className="ovr"><span>평판 등급</span><PlayerGrade player={player} pro={state.careerMode==="pro"} state={state}/></div></div><PlayerAbilities player={player} /><PlayerTalents player={player}/>{footer}</div>;
 }
 function RecordStats({ records }: { records: RecordLine }) {
   return <div className="both-records"><section className="record-group"><h3>투수 기록</h3><SingleRecordStats records={records} pitching /></section><section className="record-group"><h3>타자 기록</h3><SingleRecordStats records={records} pitching={false} /></section></div>;

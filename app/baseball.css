@@ -3292,6 +3292,9 @@ tbody tr:last-child td {
 .jersey-setting button { padding:9px 13px; font-size:11px; }
 .jersey-setting p { flex-basis:100%; color:var(--muted); font-size:10px; line-height:1.8; }
 .overview-jersey { margin-left:8px; color:#b8c9e2; font:10px Arial,sans-serif; white-space:nowrap; }
+.namesake-badge { display:inline-block; margin-left:7px; padding:3px 6px; border-radius:3px; color:#fff; font:700 10px/1.2 Arial,sans-serif; letter-spacing:.4px; vertical-align:middle; white-space:nowrap; }
+.namesake-badge.active { background:#235c9f; color:#dfedff; box-shadow:inset 0 0 0 1px #8fb8ea; }
+.namesake-badge.legend { background:#a81428; color:#ffe3e3; box-shadow:inset 0 0 0 1px #f0959f; }
 .roster-number { display:inline-block; min-width:36px; margin-right:8px; text-align:center; }
 td>.roster-number { color:var(--navy); font-size:12px; font-weight:700; }
 .roster-count { margin-left:10px; font-weight:400; }
@@ -3362,7 +3365,10 @@ td>.roster-number { color:var(--navy); font-size:12px; font-weight:700; }
 .app-tooltip { position:fixed; z-index:10000; padding:11px 13px; border:1px solid #455b7b; border-radius:8px; background:#182b49; color:#fff; box-shadow:0 5px 20px #0003; font:12px/1.6 KBO,sans-serif; text-align:left; white-space:normal; pointer-events:none; }
 .app-tooltip strong { display:block; font-size:14px; font-weight:700; }
 .app-tooltip span { display:block; color:#c5d3e7; margin-top:3px; }
-.grade-s { background:#fff0c8; color:#8c5b00; box-shadow:inset 0 0 0 1px #e9c866; }
+/* STAR 딱지는 S 등급과 같은 색을 쓰되 바탕과 글자를 맞바꾼다 */
+.grade-s,.namesake-badge.star { --s-pale:#fff0c8; --s-deep:#8c5b00; box-shadow:inset 0 0 0 1px #e9c866; }
+.grade-s { background:var(--s-pale); color:var(--s-deep); }
+.namesake-badge.star { background:var(--s-deep); color:var(--s-pale); }
 .grade-a { background:#f0e6ff; color:#743eae; }
 .grade-b { background:#dfedff; color:#235c9f; }
 .grade-c { background:#e0f3ec; color:#22634e; }
