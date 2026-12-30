@@ -67,7 +67,7 @@ test('a school start never lifts an ability past 75, while pro starts and the cl
     for(const k of ['contact','power','speed','defense','arm','bq','stamina','recovery']){close(b.stats[k],Math.max(a.stats[k],Math.min(75,a.stats[k]*1.35)));if(b.stats[k]===75)reached++;}}
   assert.ok(reached>0);
 });
-test('a badge sits between the name and the number only for players with the bonus',()=>{
+test('a badge sits between the name and the number on the main dashboard only, for players with the bonus',()=>{
   const Dashboard=require('../.test-build/app/components/career-dashboard.js').default,Roster=require('../.test-build/app/components/player-roster.js').default;
   const show=s=>renderToStaticMarkup(createElement(Dashboard,{state:s,onTab(){},onTraining(){},records:null,schedule:null,abilities:null}));
   for(const [name,position,kind,text] of [['백정현','SP','active','PRO'],['김현수','1B','star','STAR'],['이승엽','1B','legend','LEGEND']]){
@@ -76,7 +76,7 @@ test('a badge sits between the name and the number only for players with the bon
     assert.ok(!show(creation.createRandomCareer(name,position)).includes('namesake-badge'));
   }
   const s=e.createGame('badge-roster','김현수','1B',4,true),mates=s.players.filter(p=>p.teamId===4&&p.namesake),html=renderToStaticMarkup(createElement(Roster,{state:s,selectedId:s.playerId,onSelect(){}}));
-  assert.ok(mates.length>=1);assert.ok(html.includes('class="namesake-badge star"'));
+  assert.ok(mates.length>=1);assert.ok(html.includes('김현수')&&!html.includes('namesake-badge'));
 });
 test('generated players receive the bonus once at creation and the club part when they join',()=>{
   const s=e.createGame('npc-world','검증','SS'),marked=s.players.filter(p=>p.namesake);

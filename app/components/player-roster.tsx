@@ -29,7 +29,6 @@ import { MUNGYEONG_CLUB, farmLeagueClubs, isDevelopmentalTeam, isFarmOnlyClub, i
 import {positionRivals} from '../../lib/sim/pro-positions';
 import {proRegistrationStatus} from '../../lib/sim/pro-registration-status';
 import JerseyChange from "./jersey-change";
-import NamesakeBadge from "./namesake-badge";
 import Tooltip from "./tooltip";
 import GradeBadge from "./grade-badge";
 
@@ -173,7 +172,6 @@ export function RosterTable({
                   onClick={() => onSelect(p.id)}
                 >
                   {p.name}
-                  <NamesakeBadge player={p}/>
                   {hideAffiliation&&pro&&p.proContract?.status==='developmental'&&<small className="roster-badge reserve">육성</small>}
                   {pro&&militaryCohortTag(p)&&<small className="roster-badge reserve military-cohort" title={`${p.military?.kind==="active"?"현역":"문경 피닉스(상무)"} ${militaryCohortTag(p)} · ${p.military?.discharge} 전역 예정`}>{militaryCohortTag(p)}</small>}
                   {projections?.has(p.id) ? (
