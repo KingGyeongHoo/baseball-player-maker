@@ -58,6 +58,7 @@ import {presentMilitaryWindow,reviewMilitaryCalendar} from './military';
 import {divisionStandings} from './league-standings';
 import {acceptPohangOffer,isPohangPlayer,noticePohangGraduation,pohangKeepsVeteran,reviewPohangScouting,signUndraftedForPohang} from './pohang-whales';
 import {POHANG_CLUB} from './team-ids';
+import {namesakeClubMessage} from './namesakes';
 
 function payroll(s:GameState,p:Player){
   const pro=p.professional!,year=s.calendar.seasonYear;if(pro.salaries.some(row=>row.year===year))return;
@@ -468,8 +469,9 @@ export function actOnProCareer(input:GameState,action:ProAction):GameState{
   if(action.type==="wait"){advanceStoveLeague(s);return finish();}
   if(action.type==="accept"){
     const offer=w.market?.offers.find(v=>v.id===action.id);if(!offer||w.market!.settled)throw new Error("유효한 계약 제안이 아닙니다.");
+    const joinedBefore=p.namesake?.joinedClub;
     if(offer.club===POHANG_CLUB)acceptPohangOffer(s,p,offer);else {signContract(s,p,offer);if(offer.pohang==="scout")noticePohangGraduation(s,offer);}
-    w.market!.settled=true;proNotice(s,`contract:${offer.id}`,"계약을 체결했습니다",`${clubName(s,offer.club)} · ${offer.years}년 · 연봉 ${Math.trunc(offer.salary/10_000).toLocaleString()}만 원${offer.faPackage?` · ${faPackageSummary(offer.salary,offer.years,offer.faPackage)}`:''}. 예상 역할은 계획이며 출전 보장은 아닙니다.`);return finish();
+    w.market!.settled=true;proNotice(s,`contract:${offer.id}`,"계약을 체결했습니다",`${clubName(s,offer.club)} · ${offer.years}년 · 연봉 ${Math.trunc(offer.salary/10_000).toLocaleString()}만 원${offer.faPackage?` · ${faPackageSummary(offer.salary,offer.years,offer.faPackage)}`:''}. 예상 역할은 계획이며 출전 보장은 아닙니다.${p.namesake?.joinedClub!==joinedBefore?` ${namesakeClubMessage(p)}`:''}`);return finish();
   }
   if(action.type==="unattached"){prepareOffseason(s);if(w.retired||s.careerNotice||s.careerEvent)return finish();if(w.market?.retentionOnly)throw new Error("원소속팀의 마지막 계약 제안 또는 은퇴를 선택해 주세요.");if(w.market?.kind==="renewal"&&p.professional!.employment==="active")throw new Error("FA 전에는 구단 동의 없이 계약을 해제할 수 없습니다.");startNextProSeason(s,true);return finish();}
   if(action.type==="nextSeason"){

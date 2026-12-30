@@ -16,6 +16,7 @@ import {farmLeagueActive,isServingMilitary,pohangBudget} from "./farm-clubs";
 import type {ContractOffer,PohangYearLog,SalaryContract} from "./pro-types";
 import type {GameState,Player,Position,ProSquad} from "./types";
 import {POHANG_CLUB,developmentalTeamOf,hasFirstTeam,inClub,isFirstTeam,isSecondTeam,secondTeamOf,teamClub,thirdTeamOf} from "./team-ids";
+import {settleNamesakeClub} from "./namesakes";
 import {draftAssessment} from "./draft";
 import {undraftedOfferBasis} from "./draft-outcome";
 import {faProposal} from "./pro-fa-terms";
@@ -271,7 +272,7 @@ function transferContract(s:GameState,p:Player,from:number,to:number,year:number
   const stint=pro.service.at(-1);if(stint)stint.to=Math.max(stint.from,Math.min(stint.to,year-1));
   pro.service.push({club:to,from:year,to:year});
   pro.movements.push({date:s.date,from,to,kind:"2차 드래프트",reason:to===POHANG_CLUB?"포항 웨일즈 2차 드래프트 지명":`${clubName(s,to)} 2차 드래프트 지명`});
-  p.teamId=team;pro.lastRegistration=s.date;delete pro.farmVacancyPosition;
+  p.teamId=team;pro.lastRegistration=s.date;delete pro.farmVacancyPosition;settleNamesakeClub(p);
 }
 /**
  * 2차 드래프트(낮은 빈도). 열리는 해에 포항은 일반 구단의 보호 밖 선수(1년 남은 저연봉, 같은 포지션에서 밀렸거나

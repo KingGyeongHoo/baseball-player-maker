@@ -1,5 +1,6 @@
 import roster from './namesake-roster.json';
 import {seededRandom} from './player-names';
+import {hasFirstTeam} from './team-ids';
 import type {Namesake,Player,Position,Stat} from './types';
 
 // 실제 프로 선수·역대 선수와 성과 이름이 모두 같은 선수의 보너스(2026-12-30 사용자 지정).
@@ -58,9 +59,18 @@ export function applyNamesake(p:Player,seed:string,own=false,statLimit=100){
 }
 /** 처음 입단한 구단이 같으면 구단까지 같을 때의 배수가 되도록 나머지를 채운다. */
 export function applyNamesakeClub(p:Player,club:number){
-  const row=p.namesake;if(!row||row.joinedClub!==undefined||!row.clubs.includes(club))return;
+  const row=p.namesake;if(!row||row.joinedClub!==undefined||!row.clubs.includes(club))return false;
   const total=namesakeRules[row.own?'own':'npc'][row.kind].club;
   scale(p,total/row.multiplier);row.multiplier=total;row.joinedClub=club;
+  return true;
+}
+/** 1군이 없는 포항에서 시작한 선수는 그 뒤 처음 들어간 KBO 구단을 입단 구단으로 본다. 이번에 보너스를 채웠으면 true */
+export function settleNamesakeClub(p:Player){
+  const pro=p.professional;if(!pro||!p.namesake)return false;
+  const first=[pro.firstClub,...pro.service.map(stint=>stint.club)].find(hasFirstTeam);
+  if(first===undefined||!applyNamesakeClub(p,first))return false;
+  for(const key of Object.keys(p.stats) as Stat[])pro.peak[key]=Math.max(pro.peak[key],p.stats[key]);
+  return true;
 }
 export function validNamesake(row:Namesake){
   const club=(value:unknown)=>Number.isInteger(value)&&(value as number)>=0&&(value as number)<10;

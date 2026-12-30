@@ -25,7 +25,7 @@ import {syncProClubNames} from "./sim/club-names";
 import {statKeys,type GameState} from "./sim/types";
 import {careerSaveId} from "./career-save-key";
 import {validDepartedRecords} from './record-archive';
-import {validNamesake} from './sim/namesakes';
+import {settleNamesakeClub,validNamesake} from './sim/namesakes';
 import {compactCareerState} from './career-compaction';
 import {backfillSeasonHonors} from './sim/pro-historical-awards';
 import {isRemovedAwardCelebration} from './sim/pro-awards-ceremony';
@@ -189,6 +189,8 @@ function validateCareerSave(file:CareerSave):CareerSave {
   if(!file.state.matchProgress)settleInjuryRetirements(file.state);
   upgradeRawSeasonWar(file.state);
   upgradePendingCareerEvent(file.state);
+  // 포항을 거쳐 같은 이름의 구단에 이미 입단한 선수는 받지 못한 구단 보너스를 한 번 채운다
+  for(const p of file.state.players)settleNamesakeClub(p);
   for(const p of file.state.players){hydrateAssessments(file.state,p);refreshCareerEvaluation(p);initializeAgingProfile(p);clearProfessionalReputation(p);}
   syncProClubNames(file.state);
   upgradeNationalInvitation(file.state);

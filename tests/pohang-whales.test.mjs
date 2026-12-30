@@ -165,6 +165,24 @@ test('the user on Pohang sees pro-club offers with a starting level and can acce
   assert.equal(back.state.proWorld.farmClub.scouting.year,year);
 });
 
+test('the first KBO club after Pohang completes the namesake bonus once, also in saves made before the rule',()=>{
+  const s=offseason(structuredClone(pohangTemplate)),year=s.proWorld.year+1,p=e.getPlayer(s);boost(p,95);p.age=21;
+  ph.reviewPohangScouting(s,year);market.openContractMarket(s);
+  const scout=s.proWorld.market.offers.filter(o=>o.pohang==='scout'),renewal=s.proWorld.market.offers.find(o=>o.pohang==='renewal'),club=scout[0].club;
+  const mark=(q,clubs)=>{q.namesake={kind:'star',own:true,samePosition:true,multiplier:1.35,clubs};q.stats.bq=54;q.professional.peak.bq=54;};
+  mark(p,[club]);
+  const stayed=e.getPlayer(life.actOnProCareer(s,{type:'accept',id:renewal.id}));assert.equal(stayed.stats.bq,54);assert.equal(stayed.namesake.joinedClub,undefined);
+  const moved=life.actOnProCareer(s,{type:'accept',id:scout[0].id}),q=e.getPlayer(moved);
+  assert.ok(Math.abs(q.stats.bq-60)<1e-9,`${q.stats.bq}`);assert.equal(q.namesake.multiplier,1.5);assert.equal(q.namesake.joinedClub,club);assert.ok(Math.abs(q.professional.peak.bq-60)<1e-9);
+  assert.ok([moved.careerNotice,...moved.noticeQueue??[]].some(row=>row?.message.includes('구단까지 같아 동명이인 능력치 보너스가 1.5배로')));
+  // 규칙이 생기기 전에 옮긴 저장: 불러올 때 한 번만 채운다
+  const reload=state=>save.decodeCareerSave(save.serializeCareerSave(save.encodeCareerSave(state,true))).state,old=structuredClone(moved);mark(e.getPlayer(old),[club]);
+  const once=reload(old),twice=reload(once);
+  for(const state of [once,twice]){const r=e.getPlayer(state);assert.ok(Math.abs(r.stats.bq-60)<1e-9,`${r.stats.bq}`);assert.equal(r.namesake.joinedClub,club);}
+  // 처음 들어간 KBO 구단이 다르면 나중에 같은 구단으로 옮겨도 주지 않는다
+  const other=(club+1)%10,late=structuredClone(moved),r=e.getPlayer(late);mark(r,[other]);r.professional.service.push({club:other,from:year,to:year});
+  assert.equal(e.getPlayer(reload(late)).stats.bq,54);
+});
 test('pro clubs bid for a Pohang player only when he is a first-team starter for that club',()=>{
   const winter=(strongClubs)=>{
     const s=offseason(structuredClone(pohangTemplate)),year=s.proWorld.year+1,p=e.getPlayer(s);boost(p,95);p.age=21;

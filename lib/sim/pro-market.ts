@@ -27,6 +27,7 @@ import {carryServingContracts,farmClubFinance,isServingMilitary} from "./farm-cl
 import {militaryEnlistPending,militaryServiceYear} from "./military-rules";
 import {pohangMarketOffers,pohangOffer} from "./pohang-whales";
 import {POHANG_CLUB} from "./team-ids";
+import {settleNamesakeClub} from "./namesakes";
 
 function registrationPayMultiplier(p:Player,year:number,s?:GameState){
   const pro=p.professional,assessment=pro?.assessments?.find(row=>row.year===year);
@@ -174,7 +175,7 @@ export function signContract(s:GameState,p:Player,offer:ContractOffer){
   if(old!==offer.club){
     const stint=pro.service.at(-1);if(stint)stint.to=s.calendar.seasonYear;
     pro.service.push({club:offer.club,from:offer.year,to:offer.year});
-    pro.movements.push({date:s.date,from:old,to:offer.club,kind:offer.kind==="fa"?"FA 이적":"계약",reason:offer.role,registration:p.proContract?.status});p.teamId=destination;
+    pro.movements.push({date:s.date,from:old,to:offer.club,kind:offer.kind==="fa"?"FA 이적":"계약",reason:offer.role,registration:p.proContract?.status});p.teamId=destination;settleNamesakeClub(p);
   }else {
     p.teamId=destination;
     if(offer.kind==="fa")pro.movements.push({date:s.date,from:old,to:offer.club,kind:"FA 잔류",reason:offer.role});
