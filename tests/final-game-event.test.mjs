@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
 const require=createRequire(import.meta.url),e=require('../.test-build/lib/sim/engine.js');
 const {openFinalGameEvent}=require('../.test-build/lib/sim/final-game-event.js'),save=require('../.test-build/lib/career-save.js');
 const template=e.createGame('final-game-event','결승선수','SS');
@@ -24,6 +26,17 @@ test('high-school finals always open one baseball choice before play and resume 
   assert.ok(g.boxScore[p.id].batting.PA>0);assert.deepEqual(e.getPlayer(next).stance,stance);
   if(initial===s)reference=structuredClone(g);else assert.deepEqual(g,reference);
  }
+});
+test('the choice result names hits for a batter and hits allowed for a pitcher in finals and national games',()=>{
+ const Dialog=require('../.test-build/app/components/career-event-dialog.js').default,show=outcome=>renderToStaticMarkup(createElement(Dialog,{event:null,outcome,disabled:false,onChoose(){},onDone(){}}));
+ for(const [role,index,shown,hidden] of [['야수',0,['볼넷 <b>','홈런 <b>','결승전의 모든 타석에 적용'],['피홈런','볼넷 허용','상대 타자']],['야수',1,['홈런 <b>','삼진 <b>'],['피홈런','탈삼진']],['선발',0,['탈삼진 <b>','피안타 <b>','결승전에서 상대하는 모든 타자에 적용'],['모든 타석']],['선발',1,['피안타 <b>','볼넷 허용 <b>'],['모든 타석']]]){
+  const {s,p,game,rosters}=fixture();if(role==='선발'){p.primaryRole='선발';p.position='SP';}
+  assert.equal(openFinalGameEvent(s,game,rosters),true);const next=e.answerCareerEvent(s,s.careerEvent.choices[index].id),html=show(next.careerEventHistory.at(-1));
+  for(const text of shown)assert.ok(html.includes(text),`${role} ${index}: ${text}`);for(const text of hidden)assert.ok(!html.includes(text),`${role} ${index}: ${text} 표시됨`);
+ }
+ const base={id:'x',kind:'game',title:'',date:'2027-07-01',choice:'',stats:{},reputation:0,fatigue:0,definitionId:'NT-CLUTCH',message:'',awakened:[]};
+ const batter=show({...base,choiceId:'power',match:{hr:.015,k:.01}}),pitcher=show({...base,choiceId:'careful',match:{hit:-.008,bb:.015}});
+ assert.ok(batter.includes('이번 타석에 적용')&&!batter.includes('피홈런'));assert.ok(pitcher.includes('이번 상대 타자에 적용')&&pitcher.includes('피안타'));
 });
 test('semifinals, bronze games and other countries never trigger the guaranteed final choice',()=>{
  const {s,game,rosters}=fixture();game.round=2;assert.equal(openFinalGameEvent(s,game,rosters),false);
