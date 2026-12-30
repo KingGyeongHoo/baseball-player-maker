@@ -9,7 +9,7 @@ export type FaTerms={plan:"starter"|"money"|"contender"|"security"|"rebuild"|"co
 export type FaPackage={signingBonus:number;optionPerSeason:number};
 export type SalaryContract = { id:string; club:number; startYear:number; endYear:number; salary:number; segments:{from:string;salary:number}[]; source:"rookie"|"renewal"|"fa"|"released";faTerms?:FaTerms;faPackage?:FaPackage };
 export type AgingProfile={version:1;physical:number;peakStart:number;declineStart:number;loss:Partial<Stats>};
-// 영구결번 업적 점수(해당 구단 소속 때의 1군 시즌 MVP·골든글러브·개인 타이틀·국가대표·KS 우승·KS MVP + 커리어 통산 기록)
+// 영구결번 업적 점수(해당 구단 소속 때의 1군 시즌 MVP·골든글러브·개인 타이틀·국가대표·KS 우승·KS MVP + 절반 이상을 그 구단에서 쌓은 커리어 통산 기록)
 export type RetiredNumberAchievementEntry={kind:'mvp'|'goldGlove'|'title'|'milestone'|'national'|'championship'|'seriesMvp';year?:number;label:string};
 // requiredPoints: 현재 구단 WAR로 들어갈 수 있는 가장 낮은 단계의 필요 점수(WAR 부족이면 null)
 export type RetiredNumberAchievement={mvp:number;goldGloves:number;titles:number;milestones:number;nationals:number;championships:number;seriesMvps:number;points:number;requiredPoints:number|null;met:boolean;entries:RetiredNumberAchievementEntry[]};
@@ -19,7 +19,7 @@ export type ProfessionalPlayer = {
   /** 부상으로 잔류군(3군) 재활 중. 회복하면 원래 있던 군(from) 대신 그날 경쟁 상황에 따라 1군 또는 2군으로 바로 복귀한다 */
   injuryRehab?:{from:ProSquad;date:string};
   eventSelectionBonus?: number;
-  retirementHonorStatus?:{rulesVersion?:2|3|4|5|6;year:number;debutSeasons:number;ceremony:boolean;tour:boolean;retiredNumber:boolean;progress?:RetirementHonorProgress};
+  retirementHonorStatus?:{rulesVersion?:2|3|4|5|6|7;year:number;debutSeasons:number;ceremony:boolean;tour:boolean;retiredNumber:boolean;progress?:RetirementHonorProgress};
   careerHonorBonuses?:{year:number;points:number}[];
   awardBonuses?:{year:number;category:"mvp"|"goldGlove"|"rookie"|"wildcardMvp"|"semiMvp"|"playoffMvp"|"finalMvp";points:number;level?:"second";seriesId?:string}[];
   nationalBonus?:number;

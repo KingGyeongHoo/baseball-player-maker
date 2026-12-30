@@ -4,11 +4,13 @@ import {buildCareerHonorBonusIndex,careerHonorBonusYears} from './career-honor-b
 import {levelWarValue,proWarRules} from './pro-war';
 import {individualTitleFromKind,individualTitleName} from './pro-individual-titles';
 import type {ProfessionalPlayer,ProSeasonAssessment,RetiredNumberAchievement,RetiredNumberAchievementEntry,RetirementHonorProgress} from './pro-types';
-import type {GameState,Player} from './types';
+import type {GameState,Player,RecordLine} from './types';
 import {isFarmOnlyClub,isFirstTeam,isLowerTeam,teamClub} from './team-ids';
 import {militaryChampionshipExcluded} from './military-rules';
 
-export const retirementHonorRules={rookieSeasons:3,rookieWarThreshold:3,registrationRatio:careerRegistrationRatio,ceremonyTotal:10,ceremonyConsecutive:7,tourTotal:13,tourConsecutive:10,debutCeremony:20,debutTour:23,debutTradeGrace:2,numberConsecutive:10,numberAfterTrade:13,numberWar:40,numberScore:50,
+export const retirementHonorRules={rookieSeasons:3,rookieWarThreshold:3,registrationRatio:careerRegistrationRatio,ceremonyTotal:10,ceremonyConsecutive:7,tourTotal:13,tourConsecutive:10,debutCeremony:20,debutTour:23,debutTradeGrace:2,numberConsecutive:10,numberAfterTrade:13,
+  // 영구결번은 선수 생활의 절반 이상을 그 구단에 몸담아야 한다. 통산 기록도 절반 이상을 그 구단에서 쌓아야 업적으로 센다(2026-12-30 사용자 지정)
+  numberCareerShare:.5,milestoneClubShare:.5,numberWar:40,numberScore:50,
   // 은퇴 시 무소속이어도 마지막 소속 구단 기준으로 예우: 은퇴식은 무소속 2시즌, 은퇴 투어는 1시즌까지
   ceremonyUnattached:2,tourUnattached:1,
   // 은퇴식·은퇴 투어 단계(2026-12-11 사용자 지정): 마지막 구단 WAR과 업적 점수. 하나만 충족하면 된다(시즌 수 조건은 별도)
@@ -64,9 +66,16 @@ function recordedClubWar(p:Player,row:ProSeasonAssessment,club:number){
   return levelWarValue(row.war.first,['불펜','중간계투','마무리'].includes(row.role)||['bullpen','reliever','closer'].includes(row.seasonRank?.role??''));
 }
 
-function meetsRetiredNumberService(pro:ProfessionalPlayer,club:number,years:number[]){
-  const {numberConsecutive,numberAfterTrade}=retirementHonorRules;
-  if(years.length<numberConsecutive)return false;
+// 프로에서 구단에 소속된 시즌 가운데 해당 구단에 몸담은 시즌의 비율. 무소속 시즌은 빼고, 군 복무는 원소속 구단으로 센다.
+// 시즌 중 이적한 해는 두 구단 모두 몸담은 시즌으로 본다.
+export function clubCareerShare(pro:ProfessionalPlayer,club:number,lastYear:number){
+  const all=new Set<number>(),here=new Set<number>();
+  for(const stint of pro.service)for(let year=stint.from;year<=Math.min(stint.to,lastYear);year++){all.add(year);if(stint.club===club)here.add(year);}
+  return all.size?here.size/all.size:0;
+}
+function meetsRetiredNumberService(pro:ProfessionalPlayer,club:number,years:number[],lastYear:number){
+  const {numberConsecutive,numberAfterTrade,numberCareerShare}=retirementHonorRules;
+  if(years.length<numberConsecutive||clubCareerShare(pro,club,lastYear)<numberCareerShare)return false;
   const consecutive=pro.service.some(stint=>stint.club===club&&years.filter(year=>year>=stint.from&&year<=stint.to).length>=numberConsecutive);
   if(consecutive)return true;
   if(years.length<numberAfterTrade)return false;
@@ -88,19 +97,28 @@ function retiredNumberCriteria(s:GameState,p:Player,rows:ProSeasonAssessment[],c
   return {clubWar,awardBonus,seasons};
 }
 
-// 커리어 1군 정규시즌 통산 기록(보관된 프로 시즌 + 아직 보관되지 않은 이번 시즌)
-const careerFirstTotals=(p:Player,year:number)=>{
-  const seasons=p.career.filter(row=>row.careerMode==='pro'&&row.year<=year&&row.byLevel).map(row=>row.byLevel!.first);
-  const current=!p.career.some(row=>row.careerMode==='pro'&&row.year===year)&&p.seasonByLevel?[p.seasonByLevel.first]:[];
-  return [...seasons,...current].reduce((sum,r)=>({homeRuns:sum.homeRuns+(r.batting.HR??0),hits:sum.hits+(r.batting.H??0),wins:sum.wins+(r.games?.wins??0),saves:sum.saves+(r.games?.saves??0),strikeouts:sum.strikeouts+(r.pitching.SO??0)}),
-    {homeRuns:0,hits:0,wins:0,saves:0,strikeouts:0});
+type MilestoneTotals={homeRuns:number;hits:number;wins:number;saves:number;strikeouts:number};
+const addMilestones=(sum:MilestoneTotals,r?:RecordLine):MilestoneTotals=>r?{homeRuns:sum.homeRuns+(r.batting.HR??0),hits:sum.hits+(r.batting.H??0),wins:sum.wins+(r.games?.wins??0),saves:sum.saves+(r.games?.saves??0),strikeouts:sum.strikeouts+(r.pitching.SO??0)}:sum;
+// 커리어 1군 정규시즌 통산 기록과 그중 해당 구단에서 쌓은 몫(보관된 프로 시즌 + 아직 보관되지 않은 이번 시즌).
+// 구단별 기록이 없는 시즌은 그해 마지막 소속 구단의 기록으로 본다.
+const careerFirstTotals=(p:Player,year:number,club:number)=>{
+  const rows=p.career.filter(row=>row.careerMode==='pro'&&row.year<=year&&row.byLevel).map(row=>({year:row.year,first:row.byLevel!.first,byClub:row.byClub,teamId:row.schoolId}));
+  if(p.seasonByLevel&&!p.career.some(row=>row.careerMode==='pro'&&row.year===year))rows.push({year,first:p.seasonByLevel.first,byClub:p.seasonByClub,teamId:p.teamId});
+  const none:MilestoneTotals={homeRuns:0,hits:0,wins:0,saves:0,strikeouts:0};
+  return rows.reduce(({total,own},row)=>{
+    const split=row.byClub&&Object.keys(row.byClub).length?row.byClub:undefined;
+    const last=row.teamId!==undefined&&row.teamId>=0?teamClub(row.teamId):p.professional?.service.findLast(stint=>stint.from<=row.year&&stint.to>=row.year)?.club;
+    return {total:addMilestones(total,row.first),own:addMilestones(own,split?split[String(club)]?.first:last===club?row.first:undefined)};
+  },{total:none,own:none});
 };
 const MILESTONE_LABELS={homeRuns:'홈런',hits:'안타',wins:'승',saves:'세이브',strikeouts:'탈삼진'} as const;
-const careerMilestones=(p:Player,year:number):RetiredNumberAchievementEntry[]=>{
-  const totals=careerFirstTotals(p,year),rules=retirementHonorRules.milestones,combo=rules.winsWithSaves;
-  const single=(Object.keys(MILESTONE_LABELS) as (keyof typeof MILESTONE_LABELS)[]).filter(key=>totals[key]>=rules[key])
-    .map(key=>({kind:'milestone' as const,label:`통산 ${totals[key].toLocaleString('ko-KR')}${MILESTONE_LABELS[key]}`}));
-  const both=totals.wins>=combo.wins&&totals.saves>=combo.saves?[{kind:'milestone' as const,label:`통산 ${totals.wins}승 · ${totals.saves}세이브`}]:[];
+// 통산 기록은 커리어 전체로 달성하되, 절반 이상을 해당 구단에서 쌓았을 때만 그 구단의 업적으로 센다
+const careerMilestones=(p:Player,year:number,club:number):RetiredNumberAchievementEntry[]=>{
+  const {total,own}=careerFirstTotals(p,year,club),rules=retirementHonorRules.milestones,combo=rules.winsWithSaves;
+  const mostlyHere=(here:number,all:number)=>here>=all*retirementHonorRules.milestoneClubShare;
+  const single=(Object.keys(MILESTONE_LABELS) as (keyof typeof MILESTONE_LABELS)[]).filter(key=>total[key]>=rules[key]&&mostlyHere(own[key],total[key]))
+    .map(key=>({kind:'milestone' as const,label:`통산 ${total[key].toLocaleString('ko-KR')}${MILESTONE_LABELS[key]}`}));
+  const both=total.wins>=combo.wins&&total.saves>=combo.saves&&mostlyHere(own.wins+own.saves,total.wins+total.saves)?[{kind:'milestone' as const,label:`통산 ${total.wins}승 · ${total.saves}세이브`}]:[];
   return [...single,...both];
 };
 // 구단 WAR로 들어갈 수 있는 가장 낮은 단계의 필요 업적 점수(어느 단계에도 못 들면 null)
@@ -136,7 +154,7 @@ function retiredNumberAchievement(s:GameState,p:Player,club:number,clubWar:numbe
     const memberClub=member.club??Array.from({length:10},(_,id)=>id).find(id=>proTeamName(id)===team);
     if(memberClub===club)entries.push({kind:'national',year:entry.year,label:`${NATIONAL_LABELS[entry.kind]} 국가대표`});
   }
-  entries.push(...careerMilestones(p,s.calendar.seasonYear));
+  entries.push(...careerMilestones(p,s.calendar.seasonYear,club));
   const count=(kind:RetiredNumberAchievementEntry['kind'])=>entries.filter(row=>row.kind===kind).length;
   const value=retirementHonorRules.achievementPoints;
   // 0.1점 항목이 있으므로 10배 정수로 더한 뒤 되돌린다(부동소수 오차 방지)
@@ -206,7 +224,7 @@ export function retirementEligibility(s:GameState,p:Player,withProgress=false){
   const consecutive=stint?years.filter(year=>year>=stint.from&&year<=stint.to).length:0;
   const cumulative=evaluation.cumulativeWar;
   const seasons=years.length,oneClub=club!==undefined&&clubs.size===1&&clubs.has(club);
-  const serviceQualified=activeClub!==undefined&&!!pro&&meetsRetiredNumberService(pro,activeClub,years);
+  const serviceQualified=activeClub!==undefined&&!!pro&&meetsRetiredNumberService(pro,activeClub,years,s.calendar.seasonYear);
   // 은퇴식·은퇴 투어·영구결번 모두 마지막 구단의 WAR과 업적 점수로 판정한다
   const baseCriteria=club!==undefined&&pro?retiredNumberCriteria(s,p,rows,club,seasons):undefined;
   const achievement=club!==undefined&&baseCriteria?retiredNumberAchievement(s,p,club,baseCriteria.clubWar):undefined;

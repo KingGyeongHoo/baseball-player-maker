@@ -437,6 +437,34 @@ test('career first-team milestones add three achievement points each, including 
  first.batting.H=3000;first.pitching.SO=2500;first.games={...first.games,wins:200,saves:250};
  assert.equal(result().milestones,6);assert.equal(result().points,18);assert.equal(honors.retirementEligibility(s,p).retiredNumber,true);
 });
+test('a retired number needs at least half of the professional career at that club',()=>{
+ // A팀 3년 → B팀 7년 → FA로 C팀 10년이면 딱 절반이라 자격이 있고, 그 전에 한 해라도 더 뛰었으면 없다
+ for(const [before,here,eligible] of [[[3,7],10,true],[[4,7],10,false],[[4,7],11,true],[[],10,true]]){
+  const total=before.reduce((sum,n)=>sum+n,0)+here,{s,p,pro,club}=fixture(total),others=[(club+1)%10,(club+2)%10];
+  let year=2028;pro.service=before.map((length,i)=>{const row={club:others[i],from:year,to:year+length-1};year+=length;return row;});
+  for(const row of pro.assessments)if(row.year<year){const from=pro.service.find(stint=>stint.from<=row.year&&stint.to>=row.year).club;row.honorRegistration.firstDaysByClub={[from]:90};row.firstWarByClub={[from]:0};}
+  pro.service.push({club,from:year,to:s.calendar.seasonYear});
+  for(const row of pro.assessments)if(row.year>=year){row.firstWarByClub={[club]:row.year===year?50:0};row.war.first.batting=5;}
+  const result=honors.retirementEligibility(s,p);assert.equal(result.seasons,here);
+  assert.equal(honors.clubCareerShare(pro,club,s.calendar.seasonYear),here/total);assert.equal(result.retiredNumber,eligible,`${before}+${here}`);
+  // 무소속으로 보낸 해는 선수 생활 시즌에 넣지 않는다
+  if(before.length&&!eligible){pro.service[0].to--;assert.equal(honors.retirementEligibility(s,p).retiredNumber,true);}
+ }
+});
+test('a career milestone counts only for the club where at least half of it was built',()=>{
+ const {s,p,pro,club}=fixture();setMilestones(p,false);for(const row of s.proWorld.seasons)row.champion=null;const other=(club+1)%10,first=p.seasonByLevel.first;
+ const line=(HR,games={})=>({...structuredClone(first),batting:{...first.batting,HR},games:{...first.games,...games}}),blank=()=>structuredClone(p.seasonByLevel.second);
+ const labels=()=>honors.retirementEligibility(s,p,true).progress.achievement.entries.filter(row=>row.kind==='milestone').map(row=>row.label);
+ const career=(elsewhere,here)=>{p.career=[{year:2030,careerMode:'pro',schoolId:other,byLevel:{first:elsewhere,second:blank()}},{year:2031,careerMode:'pro',schoolId:club,byLevel:{first:here,second:blank()}}];};
+ career(line(350),line(250));assert.deepEqual(labels(),[]);
+ career(line(300),line(300));assert.deepEqual(labels(),['통산 600홈런']);
+ // 시즌 중 이적한 해는 구단별 기록으로 나눈다
+ p.career=[{year:2030,careerMode:'pro',schoolId:club,byLevel:{first:line(600),second:blank()},byClub:{[other]:{first:line(301),second:blank(),postseason:blank()},[club]:{first:line(299),second:blank(),postseason:blank()}}}];assert.deepEqual(labels(),[]);
+ delete p.career[0].byClub;assert.deepEqual(labels(),['통산 600홈런']);
+ // 100승+150세이브는 승과 세이브를 합쳐 절반을 본다
+ career(line(0,{wins:100,saves:10}),line(0,{wins:0,saves:140}));assert.deepEqual(labels(),['통산 100승 · 150세이브']);
+ career(line(0,{wins:100,saves:50}),line(0,{wins:0,saves:100}));assert.deepEqual(labels(),[]);
+});
 test('regular registration is counted once per day, excludes spring/postseason and freezes per-club evidence',()=>{
  const {s,p,pro,club}=fixture(4);pro.assessments=[];delete pro.honorUsage;
  const competition=s.calendar.competitions.find(row=>row.id==='pro-first');competition.startDate='2031-03-01';competition.endDate=e.addDays(competition.startDate,99);s.calendar.seasonYear=2031;
