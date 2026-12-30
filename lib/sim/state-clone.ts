@@ -13,7 +13,9 @@ export function cloneGameState(input:GameState):GameState{
     if(!finished(game))return game;
     shared.push([index,game]);return null;
   });
-  const s=structuredClone({...input,calendar:{...input.calendar,events:pending}}) as unknown as GameState;
+  // 보관 기록은 고치지 않고 새 객체로만 바꾸므로 함께 쓴다
+  const s=structuredClone({...input,departedRecords:undefined,calendar:{...input.calendar,events:pending}}) as unknown as GameState;
+  if(input.departedRecords)s.departedRecords=input.departedRecords;else delete s.departedRecords;
   for(const [index,game] of shared)s.calendar.events[index]=game;
   return s;
 }

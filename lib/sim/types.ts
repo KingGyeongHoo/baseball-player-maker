@@ -399,6 +399,8 @@ export type MatchProgress = {
 };
 export type GameState = {
   schoolAwardSeasons?: import('./school-awards').SchoolAwardSeason[];
+  /** 은퇴·미지명·졸업으로 선수단에서 빠진 선수의 연도별 기록(선수 ID → 접은 문자열, lib/record-archive.ts) */
+  departedRecords?:Record<string,string>;
   savedRetiredNumbers?:{saveId:string;club:number;number:number;playerId:string;playerName:string}[];
   proClubNamesVersion?:1|2;
   proEvents?:ProEventState;

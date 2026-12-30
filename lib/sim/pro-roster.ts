@@ -39,3 +39,21 @@ export function createCareerNPC(seed:string,teamId:number,index:number,mode:'pro
   if(mode==='pro')p.seasonByLevel={first:emptyRecord(),second:emptyRecord()};
   return p;
 }
+
+/** 처음 만드는 리그에 섞는 노장. 1군의 10%, 2군의 5%를 34~39세로 바꾼다(능력·포지션은 그대로) */
+export const veteranStart={first:.10,second:.05,ages:[34,34,34,34,35,35,35,35,36,36,36,37,37,37,38,38,39]};
+export function mixInitialVeterans(seed:string,players:Player[],first:(p:Player)=>boolean){
+  for(const p of players){
+    if(hash(`${seed}:${p.id}:veteran-start`)%1000>=(first(p)?veteranStart.first:veteranStart.second)*1000)continue;
+    p.age=veteranStart.ages[hash(`${seed}:${p.id}:veteran-age`)%veteranStart.ages.length];
+  }
+  return players;
+}
+/** 35세 이상(다음 시즌부터 은퇴 심사)으로 시작하는 선수는 이전 시즌의 부진 여부를 정해 둔다. 없으면 3시즌을 채울 때까지 아무도 은퇴하지 않는다 */
+export function seedVeteranHistory(s:GameState){
+  for(const p of s.players){
+    if(p.id===s.playerId||!p.professional||(p.age??19)<35)continue;
+    const roll=hash(`${s.seed}:${p.id}:veteran-history`)%10,low=roll<5?2:roll<8?1:0;
+    if(low)p.professional.priorLowSeasons=low;
+  }
+}

@@ -19,10 +19,11 @@ import {syncJerseyNumbers} from "../jersey-numbers";
 import {capturePlayerEvaluations} from "./evaluation-lifecycle";
 import {tryProNationalInvitation} from "./pro-national-events";
 import {syncProClubNames,proTeamName} from "./club-names";
-import {createCareerNPC,proRosterPositions} from './pro-roster';
+import {createCareerNPC,mixInitialVeterans,proRosterPositions,seedVeteranHistory} from './pro-roster';
 import {rookieDevelopmentalIds,setProSquad} from "./pro-squads";
 import {isRemovedAwardCelebration} from './pro-awards-ceremony';
 import {clubAwardLevel,clubAwardNames} from './pro-career-evaluation';
+import {archiveDepartures,schoolDeparture} from '../record-archive';
 import {pendingNationalOffseason} from './national-tournament';
 import {cloneGameState} from './state-clone';
 import {installFarmLeagueClubs} from './farm-clubs';
@@ -140,7 +141,7 @@ export function continueCareer(input: GameState, choice: CareerChoice, developme
   if (choice === "college") {
     if (pick) throw new Error("현재 지명 구단 입단을 먼저 확인해 주세요.");
     if (info.collegeYears >= 4) throw new Error("대학 육성 시즌은 최대 네 번까지 진행합니다.");
-    archiveCareerSeason(s,p); const year = s.calendar.seasonYear + 1; info.collegeYears++;
+    archiveCareerSeason(s,p);archiveDepartures(s,s.players,schoolDeparture(s.draft));const year = s.calendar.seasonYear + 1; info.collegeYears++;
     s.teams = Array.from({ length: 12 },(_,id) => ({ id,name: `${["서울","부산","인천","대구","광주","대전","수원","창원","청주","전주","강릉","제주"][id]}야구대`,shortName:`대학 ${id+1}`,wins:0,losses:0,draws:0 }));
     p.teamId = hash(`${s.seed}:college`) % 12;
     s.players = s.teams.flatMap(t => slots.map((_,i) => npc(`${s.seed}:college:${year}:${t.id}:${i}`,t.id,i,"college")));
@@ -152,9 +153,11 @@ export function continueCareer(input: GameState, choice: CareerChoice, developme
   const rookies = board.filter(d=>entry!=="developmental"&&entry!=="pohang"||d.playerId!==p.id).map(d => ({ pick:d, player:s.players.find(other => other.id === d.playerId) })).filter(row => row.player);
   for (const row of rookies) archiveCareerSeason(s,row.player!);
   if(choice!=="direct")archiveCareerSeason(s,p);
+  // 함께 프로에 가지 않는 고교·대학 선수의 기록은 보관한다
+  {const staying=new Set(rookies.map(row=>row.player!.id));archiveDepartures(s,s.players.filter(other=>!staying.has(other.id)),schoolDeparture(s.draft));}
   const year = s.calendar.seasonYear + 1, oldDate = s.date;
   const teams: Team[] = Array.from({ length:40 },(_,id) => ({ id,name:proTeamName(id),shortName:proTeamName(id),wins:0,losses:0,draws:0 }));
-  s.teams = teams; s.players = teams.filter(t=>isGameTeam(t.id)).flatMap(t => proRosterPositions.map((_,i) => npc(`${s.seed}:pro:${year}:${t.id}:${i}`,t.id,i,"pro",isFirstTeam(t.id))));
+  s.teams = teams; s.players = mixInitialVeterans(s.seed,teams.filter(t=>isGameTeam(t.id)).flatMap(t => proRosterPositions.map((_,i) => npc(`${s.seed}:pro:${year}:${t.id}:${i}`,t.id,i,"pro",isFirstTeam(t.id)))),q=>isFirstTeam(q.teamId));
   const developmentalRookies=rookieDevelopmentalIds(s.seed,year,rookies.filter(row=>row.player!.id!==p.id).map(row=>row.player!.id));
   for (const row of rookies) {
     const rookie = row.player!,developmental=developmentalRookies.has(rookie.id);rookie.teamId = (developmental?developmentalTeamOf:thirdTeamOf)(draftClubs.indexOf(row.pick.club));rookie.proContract={status:developmental?"developmental":"regular",joinedDate:`${year}-02-01`};
@@ -168,7 +171,7 @@ export function continueCareer(input: GameState, choice: CareerChoice, developme
   const developmentalEntry=entry==="developmental"||choice==="direct"&&roleScore(p)<params["pro.second_mean"];
   p.proContract={status:developmentalEntry?"developmental":"regular",joinedDate:s.date};
   if(developmentalEntry){p.teamId=developmentalTeamOf(club);info.pro.level="developmental";}
-  ensureProWorld(s);
+  ensureProWorld(s);seedVeteranHistory(s);
   // 지명 순위·지명 당시 OVR·재능으로 정한 입단 계약금을 서명할 때 한 번 지급한다
   const signingBonus=pick&&!developmentalEntry&&!pohang&&(entry==="draft"||entry==="collegeDraft")&&p.professional?payRookieSigningBonus(p.professional,rookieSigningBonus(pick)):0;
   if(signingBonus)proNews(s,`${p.name} · ${draftClubs[club]} 입단 계약금 ${moneyText(signingBonus)}(전체 ${pick!.overall}순위)`,`rookie-bonus:${p.id}`);

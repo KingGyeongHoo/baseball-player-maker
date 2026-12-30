@@ -44,9 +44,11 @@ export function veteranRetirementReason(p:Player,year:number){
   const required=age>=40?2:3;
   const lowestPassingGrade=age>=40?'B':'C';
   const poorGrades=age>=40?['C','D','E','F']:['D','E','F'];
+  // 처음부터 있던 노장은 리그가 만들어지기 전의 부진한 시즌도 이어서 센다
+  const recordedFrom=Math.min(...rows.map(row=>row.year)),prior=pro.priorLowSeasons??0;
   for(let offset=0;offset<required;offset++){
     const row=rows.find(row=>row.year===year-offset);
-    if(!row)return;
+    if(!row){if(recordedFrom-(year-offset)>0&&recordedFrom-(year-offset)<=prior)continue;return;}
     const low=poorGrades.includes(row.seasonRank?.grade??row.grade);
     if(!low&&meetsCareerRegistration(row.honorRegistration))return;
   }

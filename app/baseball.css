@@ -2305,8 +2305,8 @@ tbody tr:last-child td {
   white-space: normal;
   vertical-align: middle;
 }
-.draft-round-table td button {
-  width: 100%;
+.draft-cell {
+  position: relative;
   min-height: 110px;
   padding: 12px 5px;
   display: flex;
@@ -2316,12 +2316,28 @@ tbody tr:last-child td {
   gap: 5px;
   color: #5c6d86;
 }
-.draft-round-table td button:hover {
+.draft-cell:has(.draft-cell-review:hover) {
   background: #f2f5fa;
+}
+.draft-cell-review {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
+.draft-cell .player-name-button {
+  position: relative;
+  padding: 3px 6px;
 }
 .draft-round-table td button:focus-visible {
   outline: 2px solid var(--navy);
   outline-offset: -3px;
+}
+.draft-cell .player-name-button,.awards-mvp .player-name-button,.gold-glove-player .player-name-button,.postseason-format .player-name-button {
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 3px;
 }
 .draft-round-table td small {
   font-size: 9px;

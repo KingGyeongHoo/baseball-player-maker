@@ -11,6 +11,7 @@ import {restoreWorkerState,workerStateInput} from "../../lib/sim/worker-state";
 import {restoreSchoolAwards} from "../../lib/sim/school-awards";
 import SchoolAwards from "./school-awards";
 import SeasonRecords from "./season-records";
+import {departedPlayer} from "../../lib/record-archive";
 import NationalHonors from "./national-honors";
 import HallOfFameButton from "./hall-of-fame";
 import DashboardRecords from "./dashboard-records";
@@ -20,6 +21,7 @@ import CareerDashboard from "./career-dashboard";
 import CompetitionSchedule from "./competition-schedule";
 import { competitionName } from "@/lib/sim/calendar";
 import DraftOvrTop10 from "./draft-ovr-top10";
+import PlayerLink from "./player-link";
 import MedicalReport from './medical-report';
 import {pendingMedicalReport,acknowledgeMedicalReport} from '../../lib/medical-report';
 import {ScoutingReportContent} from "./scouting-report";
@@ -236,13 +238,13 @@ function DraftView({ state, onRecords, onChange, onRetire }: { state: GameState;
   const boardPanel = <Panel title={ended ? "드래프트 결과" : `${state.calendar.seasonYear} 예상 드래프트 TOP10`} eyebrow="DRAFT BOARD" action={ended && <button className="text-button" onClick={() => setShowOvr(true)}>OVR TOP10</button>}>
     {ended ? <>
       <CareerContinuation state={state} onChange={onChange} onRetire={onRetire}/>
-      <DraftRoundTable players={state.players} picks={state.draft} playerId={p.id} year={state.calendar.seasonYear} onSelect={setSelectedPick} />
-    </> : <DraftForecast state={state} />}
+      <DraftRoundTable players={state.players} picks={state.draft} playerId={p.id} year={state.calendar.seasonYear} onSelect={setSelectedPick} renderPlayerName={(id, name) => <PlayerLink state={state} id={id} name={name} onRecords={onRecords}/>} />
+    </> : <DraftForecast state={state} onRecords={onRecords} />}
   </Panel>;
   return <>
     {!ended && <section className="draft-hero"><span className="outline-tag">THE NEXT CHAPTER</span><h1>당신의 이름이 불리는 그날까지.</h1><p>고3 {calendar(state.calendar.seasonYear + 3 - p.grade).draftDate.slice(5).replace("-", "월 ")}일, 프로를 향한 도전의 결과가 결정됩니다.</p><div className="draft-steps">{[1, 2, 3].map(g => <span className={p.grade >= g ? "active" : ""} key={g}>고교 {g}학년{p.grade > g ? " ✓" : p.grade === g ? " · 진행 중" : ""}</span>)}</div><Diamond decorative /></section>}
     <div className={`draft-grid ${ended ? "draft-grid-ended" : ""}`}>{ended ? <>{boardPanel}{careerPanel}</> : <>{careerPanel}{boardPanel}</>}</div>
-    {ended && showOvr && <Modal title="고3 OVR TOP10" onClose={() => setShowOvr(false)}><DraftOvrTop10 state={state} /></Modal>}
+    {ended && showOvr && <Modal title="고3 OVR TOP10" onClose={() => setShowOvr(false)}><DraftOvrTop10 state={state} onRecords={onRecords} /></Modal>}
     {selectedPick && <Modal title={`${selectedPick.playerName} 지명 평가`} onClose={() => setSelectedPick(null)}><div className="guide-content">
       <p><b>{selectedPick.club} · 전체 {selectedPick.overall}순위</b></p><p>{selectedPick.round ?? Math.floor((selectedPick.overall - 1) / 10) + 1}라운드 · {selectedPick.slot ?? (selectedPick.overall - 1) % 10 + 1}순번 · {selectedPick.teamName} · {draftRoleLabel(selectedPick.role)}</p>
       <div className="event-changes"><span>평판 <b>{scoreText(selectedPick.reputation)}</b></span><span>재능 <b>{selectedPick.talent} / 10</b></span><span>적합도 <b>{scoreText(selectedPick.fit)}</b></span><span>지명 점수 <b>{scoreText(selectedPick.score)}</b></span></div>
@@ -420,10 +422,12 @@ export default function BaseballLife({initialState=null}:{initialState?:GameStat
   }, [auto, busy, state, autoProgress, advance, eventOutcome]);
 
   const player = state ? getPlayer(state) : null;
-  const recordPlayer = state ? state.players.find(p => p.id === recordPlayerId) ?? player! : null;
+  const recordActive = state?.players.find(p => p.id === recordPlayerId), recordDeparted = state && !recordActive ? departedPlayer(state, recordPlayerId) : undefined;
+  const recordPlayer = state ? recordActive ?? recordDeparted?.player ?? player! : null;
   const openRecords = useCallback((playerId: string | null = null) => {
     setRecordPlayerId(playerId);
     setTab("records");
+    window.scrollTo(0, 0);
   },[]);
   const toggleAuto = () => {
     if (autoProgress.active) {
@@ -486,5 +490,5 @@ export default function BaseballLife({initialState=null}:{initialState?:GameStat
   if(locked.current)return;
   try{setState(changePlayerJersey(state,number));notify(`등번호를 ${number}번으로 바꿨습니다.`);}
   catch(error){setError(error instanceof Error?error.message:"등번호를 바꾸지 못했습니다.");}
-}}/>}{tab === "records" && <><SeasonRecords key={recordPlayer!.id} player={recordPlayer!} year={state.calendar.seasonYear} school={teamById(state,recordPlayer!.teamId)!.name} ended={state.phase === "ended"} mine={recordPlayer!.id === state.playerId} onMyRecords={() => openRecords()} /><NationalHonors state={state} playerId={recordPlayer!.id}/></>}{tab === "games" && <GamesView state={state} />}{tab === "international" && <InternationalHub state={state} onRecords={openRecords}/> }{tab === "awards" && <SchoolAwards state={state} onRecords={openRecords}/>}{tab === "draft" && <DraftView state={state} onRecords={openRecords} onChange={setState} onRetire={newGame} />}</fieldset></>}</main><footer className="site-footer"><div><span className="footer-brand">BASEBALL LIFE.</span><span>모든 선수에게는 자신만의 이야기가 있다.</span><span>실제 대회 일정 참고 · 학교·선수·대진은 가상</span></div></footer>{state && <ProgressControls state={state} policy={policy} busy={busy} auto={auto} autoStartWeek={autoStartWeek} onAdvance={advance} onToggleAuto={toggleAuto} pendingOutcome={!!eventOutcome} onContinue={()=>setTab("draft")} />}{toast && <div className="toast" role="status"><Icon name="check" size={17} />{toast}</div>}{busy && <div className="busy-indicator" role="status">훈련 · 경기 · 회복을 계산하고 있습니다.</div>}{state && medicalReport && <MedicalReport key={medicalReport.id} injury={medicalReport} returnDate={player!.injury?.unavailableUntil} onClose={()=>setState(acknowledgeMedicalReport(state,medicalReport.id))}/>}{state && trainingDraft && <Modal title="훈련 설정" className="training-settings-modal" onClose={() => setTrainingDraft(null)}><div className="training-settings-body"><TrainingEditor showTalents player={player!} policy={trainingDraft} setPolicy={setTrainingDraft} date={state?.date} context={state} /></div><div className="training-settings-actions"><button className="secondary" onClick={() => setTrainingDraft(null)}>취소</button><button className="primary" disabled={!validPolicy(trainingDraft)} onClick={() => savePolicy(trainingDraft)}>훈련 설정 저장</button></div></Modal>}{help && <Modal title="플레이 가이드" onClose={() => setHelp(false)}><div className="guide-content"><p>선수 한 명을 만들어 고교 3시즌을 보내고, 고3 가을 드래프트에 도전합니다.</p><ol><li><b>훈련 센터</b>에서 각 항목에 0~5를 자유롭게 배분하세요. 회복력과 배분량에 따른 주간 피로를 막대와 마커로 확인할 수 있습니다.</li><li><b>1주 진행하기</b>는 한 주만, <b>자동 진행</b>은 현재 훈련과 성향을 유지하며 계속 진행합니다. 일시정지는 계산 중인 한 주를 마친 뒤 적용됩니다. 이벤트·역할 제안은 선택과 결과 확인이 끝나면 자동으로 이어집니다. 직접 일시정지하거나 시즌·드래프트가 끝나거나 계산 오류가 발생하면 멈춥니다.</li><li><b>선수 · 로스터</b>에서 주전 경쟁을 확인하세요. 부상·피로·역할 능력·최근 성적에 따라 출전이 달라집니다. 역할이 바뀌어도 기존 출전 자격과 진급 전 평판은 유지됩니다.</li><li><b>개인 기록</b>에서 연도별 타격·투구 기록과 통산 합계를 확인하세요. 로스터에서 선수를 선택하면 다른 선수의 기록도 볼 수 있습니다.</li><li><b>고3 드래프트</b>에서 능력·재능·기록·구단 수요를 종합해 지명합니다.</li></ol></div></Modal>}{reset && <CareerRegenerationDialog busy={busy} onClose={()=>setReset(false)} onChoose={save=>void resetCurrentCareer(save)}/>}</>;
+}}/>}{tab === "records" && <><SeasonRecords key={recordPlayer!.id} player={recordPlayer!} departed={recordDeparted} year={state.calendar.seasonYear} school={teamById(state,recordPlayer!.teamId)?.name ?? "무소속"} ended={!!recordDeparted || state.phase === "ended"} mine={recordPlayer!.id === state.playerId} onMyRecords={() => openRecords()} /><NationalHonors state={state} playerId={recordPlayer!.id}/></>}{tab === "games" && <GamesView state={state} />}{tab === "international" && <InternationalHub state={state} onRecords={openRecords}/> }{tab === "awards" && <SchoolAwards state={state} onRecords={openRecords}/>}{tab === "draft" && <DraftView state={state} onRecords={openRecords} onChange={setState} onRetire={newGame} />}</fieldset></>}</main><footer className="site-footer"><div><span className="footer-brand">BASEBALL LIFE.</span><span>모든 선수에게는 자신만의 이야기가 있다.</span><span>실제 대회 일정 참고 · 학교·선수·대진은 가상</span></div></footer>{state && <ProgressControls state={state} policy={policy} busy={busy} auto={auto} autoStartWeek={autoStartWeek} onAdvance={advance} onToggleAuto={toggleAuto} pendingOutcome={!!eventOutcome} onContinue={()=>setTab("draft")} />}{toast && <div className="toast" role="status"><Icon name="check" size={17} />{toast}</div>}{busy && <div className="busy-indicator" role="status">훈련 · 경기 · 회복을 계산하고 있습니다.</div>}{state && medicalReport && <MedicalReport key={medicalReport.id} injury={medicalReport} returnDate={player!.injury?.unavailableUntil} onClose={()=>setState(acknowledgeMedicalReport(state,medicalReport.id))}/>}{state && trainingDraft && <Modal title="훈련 설정" className="training-settings-modal" onClose={() => setTrainingDraft(null)}><div className="training-settings-body"><TrainingEditor showTalents player={player!} policy={trainingDraft} setPolicy={setTrainingDraft} date={state?.date} context={state} /></div><div className="training-settings-actions"><button className="secondary" onClick={() => setTrainingDraft(null)}>취소</button><button className="primary" disabled={!validPolicy(trainingDraft)} onClick={() => savePolicy(trainingDraft)}>훈련 설정 저장</button></div></Modal>}{help && <Modal title="플레이 가이드" onClose={() => setHelp(false)}><div className="guide-content"><p>선수 한 명을 만들어 고교 3시즌을 보내고, 고3 가을 드래프트에 도전합니다.</p><ol><li><b>훈련 센터</b>에서 각 항목에 0~5를 자유롭게 배분하세요. 회복력과 배분량에 따른 주간 피로를 막대와 마커로 확인할 수 있습니다.</li><li><b>1주 진행하기</b>는 한 주만, <b>자동 진행</b>은 현재 훈련과 성향을 유지하며 계속 진행합니다. 일시정지는 계산 중인 한 주를 마친 뒤 적용됩니다. 이벤트·역할 제안은 선택과 결과 확인이 끝나면 자동으로 이어집니다. 직접 일시정지하거나 시즌·드래프트가 끝나거나 계산 오류가 발생하면 멈춥니다.</li><li><b>선수 · 로스터</b>에서 주전 경쟁을 확인하세요. 부상·피로·역할 능력·최근 성적에 따라 출전이 달라집니다. 역할이 바뀌어도 기존 출전 자격과 진급 전 평판은 유지됩니다.</li><li><b>개인 기록</b>에서 연도별 타격·투구 기록과 통산 합계를 확인하세요. 로스터에서 선수를 선택하면 다른 선수의 기록도 볼 수 있습니다.</li><li><b>고3 드래프트</b>에서 능력·재능·기록·구단 수요를 종합해 지명합니다.</li></ol></div></Modal>}{reset && <CareerRegenerationDialog busy={busy} onClose={()=>setReset(false)} onChoose={save=>void resetCurrentCareer(save)}/>}</>;
 }

@@ -24,6 +24,8 @@
     "app/components/player-setup.tsx",
     "app/components/career-event.tsx",
     "app/components/draft-board.tsx",
+    "app/components/draft-ovr-top10.tsx",
+    "app/components/school-awards.tsx",
     "app/components/training-editor.tsx",
     "app/components/career-continuation.tsx",
     "app/components/season-records.tsx",

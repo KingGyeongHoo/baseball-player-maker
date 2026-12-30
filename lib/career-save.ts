@@ -24,6 +24,7 @@ import {discardRetiredPlayers} from "./sim/retired-records";
 import {syncProClubNames} from "./sim/club-names";
 import {statKeys,type GameState} from "./sim/types";
 import {careerSaveId} from "./career-save-key";
+import {validDepartedRecords} from './record-archive';
 import {compactCareerState} from './career-compaction';
 import {backfillSeasonHonors} from './sim/pro-historical-awards';
 import {isRemovedAwardCelebration} from './sim/pro-awards-ceremony';
@@ -112,6 +113,7 @@ export function validateCareerState(value:unknown):asserts value is GameState {
     const callUp=p.professional?.callUpOffer;
     if(callUp!==undefined&&(!callUp||typeof callUp.date!=="string"||!Number.isInteger(callUp.club)||typeof callUp.reason!=="string"||callUp.downId!==undefined&&typeof callUp.downId!=="string"||callUp.rehab!==undefined&&callUp.rehab!==true)||p.professional?.callUpDeclinedUntil!==undefined&&typeof p.professional.callUpDeclinedUntil!=="string")throw new Error("1군 콜업 제안을 복원할 수 없습니다.");
   }
+  if(!validDepartedRecords(s.departedRecords))throw new Error('은퇴·미지명 선수의 보관 기록을 복원할 수 없습니다.');
   const retiredNumbers=s.proWorld?.retiredNumbers;
   if(s.proWorld?.retiredInjuries!==undefined&&(typeof s.proWorld.retiredInjuries!=='object'||s.proWorld.retiredInjuries===null||Array.isArray(s.proWorld.retiredInjuries)||Object.values(s.proWorld.retiredInjuries).some(row=>!row||typeof row.name!=='string'||!validInjuryData({injury:null,injuryHistory:row.history,injuryRetirement:row.retirement} as import('./sim/types').Player))))throw new Error('은퇴 선수의 부상 이력을 복원할 수 없습니다.');
   const retirementHonors=s.proWorld?.retirementHonors;

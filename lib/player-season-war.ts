@@ -6,6 +6,10 @@ import type {ProWarLine} from './sim/pro-types';
 
 export function playerSeasonWar(player:Player,season:PlayerSeason,scope:string,club='all',context?:ProWarContext){
   if(season.careerMode!=='pro'||scope==='highSchool')return null;
+  if(season.archivedWar){
+    const lines=(scope==='all'?['first','second']:[scope]).flatMap(key=>season.archivedWar![key]??[]);
+    return {batting:lines.reduce((n,line)=>n+line.batting,0),pitching:lines.reduce((n,line)=>n+line.pitching,0)};
+  }
   const regular=['all','first','second'].includes(scope);
   const frozen=club==='all'&&regular?player.professional?.assessments?.find(r=>r.year===season.year)?.war:undefined;
   const split=regular?season.byLevel:undefined;

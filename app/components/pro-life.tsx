@@ -27,6 +27,8 @@ import MedicalReport from './medical-report';
 import {pendingMedicalReport,acknowledgeMedicalReport} from '../../lib/medical-report';
 import {ScoutingReportContent} from "./scouting-report";
 import SeasonRecords from "./season-records";
+import PlayerLink from "./player-link";
+import {departedPlayer,hasPlayerRecords} from "../../lib/record-archive";
 import NationalHonors from "./national-honors";
 import HallOfFameButton from "./hall-of-fame";
 import CareerStorage from "./career-storage";
@@ -102,7 +104,7 @@ export default function ProLife({state,onChange,onReset}:{state:GameState;onChan
   const p=getPlayer(state),pro=state.postSchool?.pro,ended=state.phase==="ended",editing=busy||auto||!!state.weekProgress||ended;
   const nationalAction=ended&&!state.proWorld?.pendingRetirement?nationalOffseasonActionLabel(state):undefined;
   const medicalReport=pendingMedicalReport(state);
-  const recordsPlayer=state.players.find(q=>q.id===recordId)??p;
+  const recordActive=state.players.find(q=>q.id===recordId),recordDeparted=recordActive?undefined:departedPlayer(state,recordId),recordsPlayer=recordActive??recordDeparted?.player??p;
   const [retireConfirm,setRetireConfirm]=useState(false);
   const careerDisabled=busy||auto||!!state.weekProgress||autoWaitingForDecision(state,!!outcome);
   const tradeDisabledReason=busy?'진행 완료 후 요청 가능':auto?'일시정지 후 요청 가능':outcome?'선택 결과 확인 후 요청 가능':tradeRequestProgressBlock(state);
@@ -152,7 +154,8 @@ export default function ProLife({state,onChange,onReset}:{state:GameState;onChan
     }
     autoProgress.schedule(advance);return ()=>autoProgress.cancelScheduled();
   },[auto,busy,ended,state,outcome,advance,advanceNational,nationalAction,autoProgress,stop]);
-  const openRecords=useCallback((id=state.playerId)=>{setRecordId(id);setTab("records");},[state.playerId]);
+  const openRecords=useCallback((id=state.playerId)=>{setRecordId(id);setTab("records");window.scrollTo(0,0);},[state.playerId]);
+  const playerName=(id:string,name:string)=><PlayerLink state={state} id={id} name={name} onRecords={openRecords}/>;
   const changeJersey=useCallback((number:number)=>{if(locked.current)return;try{onChange(changePlayerJersey(state,number));}catch(error){setError(error instanceof Error?error.message:"등번호를 바꾸지 못했습니다.");}},[state,onChange]);
   const openTraining=()=>setTab("training");
   const saveTraining=()=>{if(editing||!validPolicy(policy))return;const next=cloneGameState(state),saved=structuredClone(policy);getPlayer(next).trainingPolicy=saved;getPlayer(next).stance={...stance};setPolicy(structuredClone(saved));onChange(next);setTrainingMessage("훈련 설정을 저장했습니다.");};
@@ -164,11 +167,11 @@ export default function ProLife({state,onChange,onReset}:{state:GameState;onChan
     </header><main className="app-main pro-main"><CareerStorage state={state} onLoad={load} disabled={busy||auto}/><div className="page-kicker"><span>{state.careerMode==="pro"?"PRO LIFE":"THE NEXT CHANCE"} · {careerLabel(p)}</span><span>{dateLabel(state.date)} · {p.teamId<0?(state.proWorld?.stage==="retired"?"은퇴":"무소속"):pro?squadLabel(p.teamId)+" 등록":"대학 육성 시즌"}</span></div>
       {error&&<div className="error-banner" role="alert">{error}<button onClick={()=>setError("")}>닫기</button></div>}
       {tab==="home"&&state.proWorld?.stage==="retired"&&<ProRetirement state={state} onRecords={()=>openRecords()} onNew={()=>setReset(true)} onSave={()=>void saveRetirement()} saving={busy} saveMessage={retirementSaveMessage}/>}
-      {tab==="home"&&state.proWorld?.stage!=="retired"&&<ProDashboard state={state} onTab={tab=>tab==="records"?openRecords():setTab(tab)} onTraining={openTraining} trainingDisabled={editing} records={<ProSeasonStats player={p} state={state}/>} notice={<DevelopmentContract player={p} state={state}/>}/>}
+      {tab==="home"&&state.proWorld?.stage!=="retired"&&<ProDashboard state={state} onRecords={openRecords} onTab={tab=>tab==="records"?openRecords():setTab(tab)} onTraining={openTraining} trainingDisabled={editing} records={<ProSeasonStats player={p} state={state}/>} notice={<DevelopmentContract player={p} state={state}/>}/>}
       {tab==="training"&&<TrainingCenter state={state} policy={policy} setPolicy={next=>{setPolicy(next);setTrainingMessage("");}} onSave={saveTraining} disabled={editing} message={trainingMessage} onChange={onChange} onPositionRequest={state.careerMode==="pro"?position=>onAction({type:"request",kind:"position",position}):undefined} positionRequestDisabled={careerDisabled}/>}
       {tab==="international"&&<InternationalHub state={state} onRecords={openRecords}/>}
       {tab==="roster"&&<><PlayerRoster state={state} onSelect={openRecords} view={rosterView} onView={setRosterView} onJerseyChange={changeJersey} jerseyDisabled={busy||auto}/><PositionCompetition state={state} player={p} onSelect={openRecords}/></>}
-      {tab==="records"&&<><div className="records-evaluation-action"><PlayerEvaluationButton state={state} player={recordsPlayer}/></div><SeasonRecords state={state} key={recordsPlayer.id} player={recordsPlayer} year={state.calendar.seasonYear} school={(recordsPlayer.professional?.employment==="retired"?"은퇴 선수":teamById(state,recordsPlayer.teamId)?.name??"무소속")} ended={ended} mine={recordsPlayer.id===p.id} onMyRecords={()=>openRecords()}/><NationalHonors state={state} playerId={recordsPlayer.id}/></>}
+      {tab==="records"&&<>{!recordDeparted&&<div className="records-evaluation-action"><PlayerEvaluationButton state={state} player={recordsPlayer}/></div>}<SeasonRecords state={state} departed={recordDeparted} key={recordsPlayer.id} player={recordsPlayer} year={state.calendar.seasonYear} school={(recordsPlayer.professional?.employment==="retired"?"은퇴 선수":teamById(state,recordsPlayer.teamId)?.name??"무소속")} ended={!!recordDeparted||ended} mine={recordsPlayer.id===p.id} onMyRecords={()=>openRecords()}/><NationalHonors state={state} playerId={recordsPlayer.id}/></>}
       {tab==="league"&&<ProLeague state={state} onRecords={openRecords}/>}
       {tab==="awards"&&<ProAwardsHub state={state} onRecords={openRecords}/>}
       {tab==="shop"&&state.careerMode==="pro"&&state.proWorld?.stage!=="retired"&&<OffseasonShop state={state} player={p} disabled={careerDisabled} onAction={onAction}/>}
@@ -179,9 +182,9 @@ export default function ProLife({state,onChange,onReset}:{state:GameState;onChan
         {state.proWorld&&<ProContractPanel state={state} onAction={onAction} onRetire={()=>setRetireConfirm(true)} disabled={careerDisabled} tradeDisabled={tradeDisabled} tradeDisabledReason={tradeDisabledReason}/>}
         <DevelopmentContract player={p} state={state}/>
         {p.injuryRetirement&&state.careerMode==="college"&&<p>{p.injuryRetirement.reason}</p>}{ended&&state.careerMode==="college"&&!p.injuryRetirement&&<CareerContinuation state={state} onChange={onChange}/>}
-        {!!state.postSchool?.collegeDraft?.length&&<details className="panel pro-archive"><summary>최근 대학 재도전 드래프트</summary><DraftRoundTable players={state.players} picks={state.postSchool.collegeDraft} playerId={p.id} year={state.careerMode==="college"?state.calendar.seasonYear:state.calendar.seasonYear-1} onSelect={setDraftPick}/></details>}
+        {!!state.postSchool?.collegeDraft?.length&&<details className="panel pro-archive"><summary>최근 대학 재도전 드래프트</summary><DraftRoundTable players={state.players} picks={state.postSchool.collegeDraft} playerId={p.id} year={state.careerMode==="college"?state.calendar.seasonYear:state.calendar.seasonYear-1} onSelect={setDraftPick} renderPlayerName={playerName}/></details>}
         <RetirementHonorsPanel state={state}/>
-        {!!state.draft.length&&<details className="panel pro-archive"><summary>{state.postSchool?.graduationYear} 고교 드래프트 기록</summary><DraftRoundTable players={state.players} picks={state.draft} playerId={p.id} year={state.postSchool?.graduationYear??state.calendar.seasonYear} onSelect={setDraftPick}/></details>}
+        {!!state.draft.length&&<details className="panel pro-archive"><summary>{state.postSchool?.graduationYear} 고교 드래프트 기록</summary><DraftRoundTable players={state.players} picks={state.draft} playerId={p.id} year={state.postSchool?.graduationYear??state.calendar.seasonYear} onSelect={setDraftPick} renderPlayerName={playerName}/></details>}
       </>}
     </main><footer className="site-footer"><div><span className="footer-brand">BASEBALL LIFE.</span><span>고교에서 프로까지, 나의 야구 인생</span><span>가상 구단·게임용 일정</span></div></footer>
     {<ProgressControls state={state} policy={policy} busy={busy} auto={auto} autoStartWeek={autoStartWeek} pendingOutcome={!!outcome} onContinue={()=>setTab(state.proWorld?.stage==="retired"?"home":"career")} onStove={state.proWorld?.seasonClosed&&!state.proWorld.stove&&!nationalAction?()=>onAction({type:pendingSeasonAwards(state)?"awards":"market"}):undefined} nationalAction={nationalAction?{...nationalAction,onClick:()=>onAction({type:'national'})}:undefined} onNextCamp={canEnterNextProCamp(state)?()=>onAction({type:"nextSeason"}):undefined} onAdvance={advance} onToggleAuto={()=>{if(auto)stop();else{setAutoStartWeek(state.week);autoProgress.start();setAuto(true);}}}/>}
@@ -189,7 +192,7 @@ export default function ProLife({state,onChange,onReset}:{state:GameState;onChan
     {medicalReport&&<MedicalReport key={medicalReport.id} injury={medicalReport} returnDate={p.injury?.unavailableUntil} onClose={()=>onChange(acknowledgeMedicalReport(state,medicalReport.id))}/>}
     {!medicalReport&&(state.careerEvent||outcome)&&<CareerEventDialog state={state} event={state.careerEvent??null} outcome={outcome} disabled={busy} onRecover={()=>{autoProgress.cancelScheduled();cancelPendingSimulation({worker,request,locked,timer});setBusy(false);}} onDone={finishEventOutcome} onChoose={id=>{if(locked.current||!state.careerEvent)return false;const next=answerCareerEvent(state,id);if(resultOnlyEvent(state.careerEvent.definitionId)){delete next.pendingEventOutcome;onChange(next);setOutcome(null);return true;}next.pendingEventOutcome=next.careerEventHistory!.at(-1)!;if(acceptedNationalInvitation(state,next)){setAutoStartWeek(next.week);autoProgress.start();setAuto(true);}onChange(next);setOutcome(next.pendingEventOutcome);return true;}}/>}
 
-    {draftPick&&<Dialog title={`${draftPick.playerName} 지명 평가`} onClose={()=>setDraftPick(null)}><p>{draftPick.club} · 전체 {draftPick.overall}순위</p><p>{draftPick.teamName} · {draftRoleLabel(draftPick.role)}</p><p>평판 {scoreText(draftPick.reputation)} · 재능 {draftPick.talent}/10 · 적합도 {scoreText(draftPick.fit)} · 평가 {scoreText(draftPick.score)}</p><ScoutingReportContent state={state} pick={draftPick}/></Dialog>}
+    {draftPick&&<Dialog title={`${draftPick.playerName} 지명 평가`} onClose={()=>setDraftPick(null)}><p>{draftPick.club} · 전체 {draftPick.overall}순위</p><p>{draftPick.teamName} · {draftRoleLabel(draftPick.role)}</p><p>평판 {scoreText(draftPick.reputation)} · 재능 {draftPick.talent}/10 · 적합도 {scoreText(draftPick.fit)} · 평가 {scoreText(draftPick.score)}</p><ScoutingReportContent state={state} pick={draftPick}/>{hasPlayerRecords(state,draftPick.playerId)&&<div className="modal-actions"><button className="secondary" onClick={()=>{const id=draftPick.playerId;setDraftPick(null);openRecords(id);}}>선수 기록 보기</button></div>}</Dialog>}
     {reset&&<CareerRegenerationDialog busy={busy} onClose={()=>setReset(false)} onChoose={save=>void resetCurrentCareer(save)}/>}
     {retireConfirm&&<Dialog title="커리어를 마무리할까요?" onClose={()=>setRetireConfirm(false)}><p>기록과 주요 사건을 보관한 뒤 은퇴 결과를 보여줍니다.</p><p>남아 있는 미래 급여 {salaryText(Math.max(0,(p.professional?.contract?.endYear??state.calendar.seasonYear)-state.calendar.seasonYear)*(p.professional?.contract?.salary??0))}를 포기합니다.</p><div className="modal-actions"><button className="secondary" onClick={()=>setRetireConfirm(false)}>계속 선수 생활</button><button className="primary" onClick={()=>{setRetireConfirm(false);onAction({type:"retire"});setTab("home");}}>은퇴하고 기록 보관</button></div></Dialog>}{busy&&<div className="busy-indicator" role="status">훈련·경기·등록 일정을 계산하고 있습니다.</div>}
   </>;

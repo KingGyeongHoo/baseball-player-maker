@@ -1,8 +1,10 @@
+import {archiveDepartures} from '../record-archive';
 import {stovePlayerMoves} from './stove-report';
 import {emptyRecord,mergeRecord} from "./engine";
 import type {GameState,Player} from "./types";
 
-// Keep small league totals for evaluation baselines, not retired NPC objects.
+// Keep small league totals for evaluation baselines and packed season lines
+// for the records tab, not retired NPC objects.
 // Removing both legacy archive entries and retired roster entries is idempotent.
 export function discardRetiredPlayers(s:GameState){
   const world=s.proWorld;if(!world)return false;
@@ -15,6 +17,7 @@ export function discardRetiredPlayers(s:GameState){
     const moves=stovePlayerMoves(p,start,s.date);
     if(moves.length)(world.departedStoveMoves??=[]).push(...moves);
   }
+  archiveDepartures(s,[...retired.values()],()=>({kind:'retired'}));
   const totals=world.retiredRecords??={};
   for(const p of retired.values())if(p.injuryHistory?.length)(world.retiredInjuries??={})[p.id]={name:p.name,history:structuredClone(p.injuryHistory),...(p.injuryRetirement?{retirement:{...p.injuryRetirement}}:{})};
   for(const p of retired.values())for(const year of [s.calendar.seasonYear,s.calendar.seasonYear-1,s.calendar.seasonYear-2]){
