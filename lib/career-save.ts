@@ -25,6 +25,7 @@ import {syncProClubNames} from "./sim/club-names";
 import {statKeys,type GameState} from "./sim/types";
 import {careerSaveId} from "./career-save-key";
 import {validDepartedRecords} from './record-archive';
+import {validNamesake} from './sim/namesakes';
 import {compactCareerState} from './career-compaction';
 import {backfillSeasonHonors} from './sim/pro-historical-awards';
 import {isRemovedAwardCelebration} from './sim/pro-awards-ceremony';
@@ -52,6 +53,7 @@ export function validateCareerState(value:unknown):asserts value is GameState {
   if(s.schemaVersion!==1||s.proWorld&&s.proWorld.version!==1)throw new Error("지원하지 않는 저장 버전입니다. 원본 파일은 변경하지 않았습니다.");
   if(typeof s.seed!=="string"||typeof s.playerId!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(s.date)||!["weekStart","ended"].includes(s.phase)||!Array.isArray(s.players)||!Array.isArray(s.teams)||!Array.isArray(s.calendar?.events))throw new Error("필수 커리어 데이터가 누락됐습니다.");
   const ids=new Set<string>(),teamIds=new Set(s.teams.map(t=>t?.id));for(const p of s.players){
+    if(p?.namesake!==undefined&&!validNamesake(p.namesake))throw new Error('동명이인 보너스 기록을 복원할 수 없습니다.');
     if(!p||typeof p.id!=="string"||ids.has(p.id)||!Number.isInteger(p.teamId)||p.teamId!==-1&&!teamIds.has(p.teamId)||statKeys.some(k=>!Number.isFinite(p.stats?.[k])||p.stats[k]<1||p.stats[k]>100)||!p.trainingPolicy?.tickets||!Array.isArray(p.career))throw new Error("선수·소속·능력 데이터가 손상됐습니다.");ids.add(p.id);
     const military=p.military;
     if(military!==undefined&&(!military||!['pending','serving','done','exempt'].includes(military.status)||military.kind!==undefined&&!['sangmu','active'].includes(military.kind)||military.club!==undefined&&(!Number.isInteger(military.club)||military.club<0||military.club>=11)||military.status==='serving'&&(typeof military.discharge!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(military.discharge))||military.history!==undefined&&!Array.isArray(military.history)))throw new Error('병역 기록을 복원할 수 없습니다.');

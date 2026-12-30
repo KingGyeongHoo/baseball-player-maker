@@ -36,9 +36,10 @@ export default function PlayerSetup({ onStart }: { onStart: (state: GameState) =
     setName(nextName);
     setKind(nextKind);
     setChoices(previous => ({ ...previous, [nextKind]: nextPosition }));
-    start(nextName, nextPosition);
+    start(nextName, nextPosition, true);
   };
-  const start = (playerName = name, playerPosition = position) => {
+  // 이름까지 무작위로 정해지는 랜덤 시작만 동명이인 보너스를 받는다
+  const start = (playerName = name, playerPosition = position, randomPlayer = false) => {
     if (creating.current) return;
     if (!playerName.trim()) { setError("선수 이름을 입력해 주세요."); return; }
     if (!playerPosition) { setError("투수·타자와 희망 포지션을 선택해 주세요."); return; }
@@ -46,7 +47,7 @@ export default function PlayerSetup({ onStart }: { onStart: (state: GameState) =
     setBusy(true);
     setError("");
     setTimeout(async () => {
-      try { const created=mode==="school"?createRandomCareer(playerName,playerPosition,globalThis.crypto,jerseyNumber??undefined):createRandomProCareer(playerName,playerPosition,jerseyNumber??undefined,globalThis.crypto);onStart(await refreshSavedRetiredNumbers(created)); }
+      try { const created=mode==="school"?createRandomCareer(playerName,playerPosition,globalThis.crypto,jerseyNumber??undefined,undefined,randomPlayer):createRandomProCareer(playerName,playerPosition,jerseyNumber??undefined,globalThis.crypto,undefined,randomPlayer);onStart(await refreshSavedRetiredNumbers(created)); }
       catch (error) { setError(error instanceof Error ? error.message : "선수 생성에 실패했습니다. 다시 시도해 주세요."); creating.current = false; setBusy(false); }
     }, 30);
   };

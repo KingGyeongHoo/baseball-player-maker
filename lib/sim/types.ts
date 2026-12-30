@@ -121,6 +121,8 @@ export type Player = {
   trainingPolicy: Policy;
   stance: Stance;
   seasonStats: RecordLine;
+  /** 실제 프로 선수·역대 선수와 이름이 같아 받은 보너스(lib/sim/namesakes.ts) */
+  namesake?: Namesake;
   career: {
     year: number;
     grade: number;
@@ -147,6 +149,17 @@ export type Player = {
   offerCandidate: Role | null;
   offerWeeks: number;
   offerCooldown: number;
+};
+export type Namesake = {
+  /** 현역 / 현역 최고 / 역대 */
+  kind: "active" | "star" | "legend";
+  own: boolean;
+  samePosition: boolean;
+  /** 지금까지 적용한 능력치 배수 */
+  multiplier: number;
+  /** 구단 보너스를 받을 수 있는 구단 */
+  clubs: number[];
+  joinedClub?: number;
 };
 export type Team = {
   schoolPrestige?: number;

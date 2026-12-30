@@ -4,6 +4,7 @@ import {choosePlayerJersey} from "./jersey-numbers";
 import {choosePlayerHands} from "./player-handedness";
 import type { PlayerHands, Position } from "./sim/types";
 import {applySwitchContact} from './sim/handedness';
+import {applyNamesake,namesakeMessage} from './sim/namesakes';
 
 export type PlayerKind = "batter" | "pitcher";
 export const fieldPositions: { id: Position; x: number; y: number; description: string }[] = [
@@ -37,14 +38,14 @@ export function randomPlayerPosition(entropy:Pick<Crypto,'getRandomValues'>=glob
 
 // The seed is internal: every start gets fresh entropy, while replayable engine
 // inputs remain available to automated tests and diagnostics.
-export function createRandomCareer(name: string, position: Position, entropy: Pick<Crypto, "randomUUID" | "getRandomValues"> = globalThis.crypto, jerseyNumber?:number,hands?:PlayerHands) {
+export function createRandomCareer(name: string, position: Position, entropy: Pick<Crypto, "randomUUID" | "getRandomValues"> = globalThis.crypto, jerseyNumber?:number,hands?:PlayerHands,randomPlayer=false) {
   if (!name.trim()) throw new Error("선수 이름을 입력해 주세요.");
   if (position==="DH"||!Object.hasOwn(positions,position)) throw new Error("희망 수비 포지션이나 투수 보직을 선택해 주세요.");
   const teamId=randomIndex(params["world.teams"],entropy);
-  const s=choosePlayerJersey(createGame(entropy.randomUUID(), name, position, teamId),jerseyNumber);choosePlayerHands(getPlayer(s),hands);return s;
+  const s=choosePlayerJersey(createGame(entropy.randomUUID(), name, position, teamId, randomPlayer),jerseyNumber);choosePlayerHands(getPlayer(s),hands);return s;
 }
 
-export function createRandomProCareer(name:string,position:Position,jerseyNumber?:number,entropy:Pick<Crypto,"randomUUID"|"getRandomValues">=globalThis.crypto,hands?:PlayerHands) {
+export function createRandomProCareer(name:string,position:Position,jerseyNumber?:number,entropy:Pick<Crypto,"randomUUID"|"getRandomValues">=globalThis.crypto,hands?:PlayerHands,randomPlayer=false) {
   const s=createRandomCareer(name,position,entropy,undefined,hands),p=getPlayer(s);
   if(isPitcher(roleFor(position))){assignRole(p,roleFor(position));p.trainingPolicy=defaultPolicy(p.primaryRole);}
   const main=isPitcher(p.primaryRole)?["velocity","control","movement"]:["contact","power","speed","defense"];
@@ -52,10 +53,14 @@ export function createRandomProCareer(name:string,position:Position,jerseyNumber
   for(const key of Object.keys(p.stats) as (keyof typeof p.stats)[]){
     if(main.includes(key)||["stamina","recovery","arm","bq"].includes(key))p.stats[key]=Math.max(1,Math.min(100,center+(hash(`${s.seed}:direct:${key}`)%1201)/100-6));
   }
-  if(main.includes('contact'))applySwitchContact(p);p.initialStats={...p.stats};p.grade=3;p.reputation=reputationScore(p);
+  if(main.includes('contact'))applySwitchContact(p);
+  if(randomPlayer)applyNamesake(p,`${s.seed}:${p.id}`,true);
+  p.initialStats={...p.stats};p.grade=3;p.reputation=reputationScore(p);
   delete p.evaluationHistory;delete p.evaluationAvailability;delete s.evaluationSystem;
   s.date=s.calendar.draftDate;s.phase="ended";s.draftOutcome={revealed:true,offer:null};
   s.postSchool={graduationYear:s.calendar.seasonYear,graduationSchool:"프로 직접 시작",collegeYears:0,tryouts:[]};
   s.history=[{week:1,ovr:main.reduce((sum,key)=>sum+p.stats[key as keyof typeof p.stats],0)/main.length,ovrScale:100,fatigue:0}];
-  return choosePlayerJersey(continueCareer(s,"direct"),jerseyNumber);
+  const bonus=namesakeMessage(p),joined=continueCareer(s,"direct");
+  if(bonus&&joined.careerNotice)joined.careerNotice.message=`${bonus} ${joined.careerNotice.message}`;
+  return choosePlayerJersey(joined,jerseyNumber);
 }

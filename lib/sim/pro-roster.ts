@@ -1,6 +1,7 @@
 import {assignRole,clamp,defaultPolicy,emptyRecord,hash,isPitcher,params,previewPlayer,random,reputationScore,roleFor} from './engine';
 import {proPitchingFatigueRules} from './pro-pitching-fatigue';
 import {seededPlayerName} from './player-names';
+import {applyNamesake} from './namesakes';
 import type {GameState,Player,Position} from './types';
 import {applySwitchContact} from './handedness';
 
@@ -35,7 +36,7 @@ export function createCareerNPC(seed:string,teamId:number,index:number,mode:'pro
     p.stats[key]=clamp(center+(core?profile:0)+(random(source,'generation')-.5)*(core&&mode==='pro'?(isPitcher(p.primaryRole)?25:28):core||shared?15:10),1);
   }
   if(mode==='pro'&&position==='SP')p.stats.stamina=Math.max(proPitchingFatigueRules.minimumStarterStamina,p.stats.stamina);
-  applySwitchContact(p);p.initialStats={...p.stats};p.performanceReputation=null;p.reputation=reputationScore(p);
+  applySwitchContact(p);applyNamesake(p,seed);p.initialStats={...p.stats};p.performanceReputation=null;p.reputation=reputationScore(p);
   if(mode==='pro')p.seasonByLevel={first:emptyRecord(),second:emptyRecord()};
   return p;
 }

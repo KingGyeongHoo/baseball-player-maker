@@ -60,7 +60,9 @@ const roster = `
 `.trim().split(/\s+/);
 const excluded = `무라카미 페덱 사토시 후라도 디아즈 스기모토 힐리어드 올러 시라카와 카스트로 톨허스트 카라스코 케네디 오스틴 고토 타카다 잭로그 벤자민 세베리노 세리자와 아빌라 에레디아 이이무라 레이예스 클레빈저 토다 블레인 짐머맨 화이트 페라자 와일스 유토 알칸타라 브룩스`.split(' ');
 const historicalRoster = `선동열 최동원 이종범 이승엽 송진우 장효조 양준혁 구대성 이강철 장종훈 박철순 이만수 정민철 김태균 박용택 김용수 박재홍 정민태 이병규 김시진 임창용 김기태 박경완 백인천 김성한 조계현 이상훈 한대화 김동주 심정수 김재박 박정태 전준호 배영수 홍성흔 이순철 정근우 박진만 장성호 이호준 정명원 이범호 김재현 류중일 마해영 윤학길 김원형 박한이`.split(' ');
-roster.push(...historicalRoster);
+// 위 명단에 없던 영구결번 선수 세 명과 현역 선수 여섯 명(2026-12-30 추가)
+const retiredNumberRoster = `김영신 오승환 이대호`.split(' '),addedActiveRoster = `구자욱 김혜성 송성문 이정후 정철원 천현재`.split(' ');
+roster.push(...historicalRoster,...retiredNumberRoster,...addedActiveRoster);
 assert.equal(baseNames.length,502);
 assert.equal(new Set(baseNames).size,502);
 assert.ok(excluded.every(name=>roster.includes(name)));
@@ -82,8 +84,8 @@ assert.ok(pools.givenNames.every(n=>/^[가-힣]{1,3}$/.test(n)));
 fs.writeFileSync(poolPath,JSON.stringify(pools,null,2)+'\n');
 const statsPath='docs/player-name-statistics.json';
 const previous=JSON.parse(fs.readFileSync(statsPath,'utf8'));
-const stats={version:3,updatedAt:'2026-11-12',surnameSource:previous.surnameSource,surnameRanks:previous.surnameRanks,
-  givenNameSource:{source:'사용자 제공 남자 이름 502개, KBO 10개 구단 선수·감독·코치 및 역대 선수 48명 명단',method:'순위·인원 무시. 외국인 선수·코치 제외 후 성/이름 분리. 기본 502개에 없는 이름만 중복 없이 추가. 모든 이름 동일 확률.',baseCount:baseNames.length,addedCount:addedGivenNames.length,selected:pools.givenNames.length,singleSyllableNames:pools.givenNames.filter(n=>n.length===1).length},
+const stats={version:3,updatedAt:'2026-12-30',surnameSource:previous.surnameSource,surnameRanks:previous.surnameRanks,
+  givenNameSource:{source:'사용자 제공 남자 이름 502개, KBO 10개 구단 선수·감독·코치 및 역대 선수 48명 명단, 영구결번 선수 3명, 추가 현역 선수 6명',method:'순위·인원 무시. 외국인 선수·코치 제외 후 성/이름 분리. 기본 502개에 없는 이름만 중복 없이 추가. 모든 이름 동일 확률.',baseCount:baseNames.length,addedCount:addedGivenNames.length,selected:pools.givenNames.length,singleSyllableNames:pools.givenNames.filter(n=>n.length===1).length},
   baseGivenNames:baseNames,rosterEntries:roster,excludedForeignNames:excluded,parsedDomesticNames:parsed,addedSurnames,addedGivenNames};
 fs.writeFileSync(statsPath,JSON.stringify(stats,null,2)+'\n');
 console.log(JSON.stringify({surnames:pools.surnames.length,base:baseNames.length,added:addedGivenNames.length,total:pools.givenNames.length,foreignExcluded:excluded.length,rosterEntries:roster.length,singleSyllable:stats.givenNameSource.singleSyllableNames,addedSurnames,addedGivenNames},null,2));

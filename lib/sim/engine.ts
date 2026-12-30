@@ -2,6 +2,7 @@ import {currentProPosition,guaranteedProStarter} from "./pro-positions";
 import {farmSelectionTier} from "./pro-farm-roster";
 import { buildCalendar } from "./calendar";
 import { seededPlayerName } from "./player-names";
+import { applyNamesake, namesakeRules } from "./namesakes";
 import { createSchool, recruitmentProfile, updateSchoolPrestige } from "./school-recruiting";
 import {createTalentCohort,talentFromRoll} from "./talent-generation";
 import {schoolPositionIntake} from './position-generation';
@@ -317,7 +318,7 @@ function applySchoolTrainingHistory(p:Player,weeks:number){
     if(pitchingExposure)p.talentExposure.pitching+=amount/days;
   }
 }
-function makePlayer(s: Pick<GameState,'seed'|'rngStates'|'teams'>, teamId: number, grade: number, index: number, year: number, pos: Position, talent?:Player["talent"]): Player {
+function makePlayer(s: Pick<GameState,'seed'|'rngStates'|'teams'>, teamId: number, grade: number, index: number, year: number, pos: Position, talent?:Player["talent"], namesake:{name?:string;bonus?:"npc"|"own"}={}): Player {
   const recruitment = recruitmentProfile(teamById(s,teamId));
   const center = params["generation.mean"] + recruitment.abilityOffset + normal(s) * params["generation.player_sd"];
   const stats = Object.fromEntries(statKeys.map(k => [k, clamp(center + normal(s) * params["generation.stat_sd"], 1)])) as Stats;
@@ -328,7 +329,7 @@ function makePlayer(s: Pick<GameState,'seed'|'rngStates'|'teams'>, teamId: numbe
   const rolledTalent={batting:talentFromRoll(random(s,"generation")),pitching:talentFromRoll(random(s,"generation"))};
   const p: Player = {
     id: `${year}-${teamId}-${grade}-${index}`,
-    name: seededPlayerName(`${s.seed}:player-name:${year}-${teamId}-${grade}-${index}`),
+    name: namesake.name??seededPlayerName(`${s.seed}:player-name:${year}-${teamId}-${grade}-${index}`),
     teamId,
     grade,
     ...(grade===1?{freshmanReserve:true}:{}),
@@ -380,6 +381,7 @@ function makePlayer(s: Pick<GameState,'seed'|'rngStates'|'teams'>, teamId: numbe
   Object.assign(p,randomPlayerHands(pos,()=>random(handSource,'generation')));
   p.eligiblePositions=p.eligiblePositions.filter(position=>canPlayPosition(p,position));
   applySwitchContact(p);
+  if(namesake.bonus)applyNamesake(p,`${s.seed}:${p.id}`,namesake.bonus==='own',namesake.bonus==='own'?namesakeRules.schoolStatLimit:100);
   p.initialStats = { ...p.stats };
   assignSchoolPitchingRole(p,true);
   p.trainingPolicy=defaultPolicy(p.primaryRole);
@@ -437,7 +439,8 @@ function skeleton(seed: string): GameState {
     lastCareerEventWeek: 0
   };
 }
-export function createGame(seed: string, name: string, position: Position, teamId = 0): GameState {
+/** randomPlayer는 이름까지 무작위로 만든 내 선수. 이때만 내 선수에게 동명이인 보너스를 준다 */
+export function createGame(seed: string, name: string, position: Position, teamId = 0, randomPlayer = false): GameState {
   if (!name.trim() || !seed.trim()) throw new Error("이름과 시드를 입력해 주세요.");
   if (!Object.hasOwn(positions, position)) throw new Error("희망 포지션을 선택해 주세요.");
   if (!Number.isInteger(teamId) || teamId < 0 || teamId >= params["world.teams"]) throw new Error("학교 배정이 올바르지 않습니다.");
@@ -450,7 +453,8 @@ export function createGame(seed: string, name: string, position: Position, teamI
   own[0]=position;
   const talents=[1,2,3].map(grade=>schoolTalentCohort(s,2027,grade,intakes[grade-1]));
   for (let t = 0; t < params["world.teams"]; t++) {
-    for (let g = 1; g <= 3; g++) for (let i = 0; i < params["world.grade_size"]; i++) s.players.push(makePlayer(s, t, g, i, 2027, intakes[g-1].get(t)![i],talents[g-1].get(`2027-${t}-${g}-${i}`)));
+    for (let g = 1; g <= 3; g++) for (let i = 0; i < params["world.grade_size"]; i++) s.players.push(makePlayer(s, t, g, i, 2027, intakes[g-1].get(t)![i],talents[g-1].get(`2027-${t}-${g}-${i}`),
+      t===teamId&&g===1&&i===0?{name:name.trim(),bonus:randomPlayer?"own":undefined}:{bonus:"npc"}));
   }
   assignSchoolTeamPitchingRoles(s,true);
   const p = s.players[teamId * params["world.grade_size"] * 3];
@@ -709,7 +713,7 @@ export function promote(s: GameState) {
   const intake=schoolPositions(s,year),talents=schoolTalentCohort(s,year,1,intake);
   for (const t of s.teams) {
     t.wins = t.losses = t.draws = 0;
-    for (let i = 0; i < params["world.grade_size"]; i++) s.players.push(makePlayer(s, t.id, 1, i, year, intake.get(t.id)![i],talents.get(`${year}-${t.id}-1-${i}`)));
+    for (let i = 0; i < params["world.grade_size"]; i++) s.players.push(makePlayer(s, t.id, 1, i, year, intake.get(t.id)![i],talents.get(`${year}-${t.id}-1-${i}`),{bonus:"npc"}));
   }
   const pitchingReview=assignSchoolTeamPitchingRoles(s).get(s.playerId);
   s.calendar = calendar(year);

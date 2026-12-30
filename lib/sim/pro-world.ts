@@ -25,6 +25,7 @@ import {clubLabel,syncProClubNames} from "./club-names";
 import {ensureFarmClubTeams} from "./farm-clubs";
 import {compareClosers,proPostseasonStarter,proRotationStarter,proStarterReady} from './pro-balance';
 import {createCareerNPC,firstTeamRosterCapacity,firstTeamSlotPosition} from './pro-roster';
+import {applyNamesakeClub} from './namesakes';
 import {trimPostseasonRostersForOpening} from './pro-postseason-roster';
 import {callUpDeclined,ensureProSquadTeams,needsProSquadUpgrade,normalizeFirstTeamRoster,proSquad,reorganizeProSquads,reservePromotionCandidates,restoreGuaranteedSquads,setProSquad} from "./pro-squads";
 import {cachedScore} from './score-cache';
@@ -46,6 +47,7 @@ export function proNotice(s:GameState,code:string,title:string,message:string|Re
 }
 export function initializeProfessional(s:GameState,p:Player,club:number,entry="veteran") {
   if(p.professional){clearProfessionalReputation(p);initializeProTwoWay(s,p,true);initializeAgingProfile(p);seedNpcFaHistory(s,p);return;}
+  applyNamesakeClub(p,club);
   const year=s.calendar.seasonYear,age=p.age??19,rookieYear=entry==="veteran"?year-Math.max(0,age-19):year;
   p.proContract??={status:"regular",joinedDate:`${rookieYear}-03-01`};
   const salary=entry!=="veteran"?(p.proContract.status==="developmental"?MIN_PRO_SALARY:BASE_SALARY):(!isLowerTeam(p.teamId)?2+Math.max(0,ovr(p)-66)*.2:1)*BASE_SALARY;

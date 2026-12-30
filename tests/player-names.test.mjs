@@ -9,13 +9,13 @@ const {addRookieClass}=require('../.test-build/lib/sim/pro-season.js');
 const valid=name=>n.surnamePool.some(surname=>name.startsWith(surname)&&n.givenNamePool.includes(name.slice(surname.length)));
 const total=n.surnamePopulations.reduce((a,b)=>a+b,0);
 
-test('pools contain 100 ranked weighted surnames and 724 unique supplied given names',()=>{
-  for(const [pool,size] of [[n.surnamePool,100],[n.givenNamePool,724]]){assert.equal(pool.length,size);assert.equal(new Set(pool).size,size);}
+test('pools contain 100 ranked weighted surnames and 727 unique supplied given names',()=>{
+  for(const [pool,size] of [[n.surnamePool,100],[n.givenNamePool,727]]){assert.equal(pool.length,size);assert.equal(new Set(pool).size,size);}
   assert.equal(n.surnamePopulations.length,100);
   assert.deepEqual(n.surnamePool.slice(0,3),['김','이','박']);
   assert.ok(n.surnamePopulations.every((v,i)=>Number.isInteger(v)&&v>0&&(!i||n.surnamePopulations[i-1]>=v)));
   assert.ok(n.givenNamePool.every(s=>/^[가-힣]{1,3}$/.test(s)));
-  for(const name of ['다니엘','성문','자욱','종진','수종','준완','동열','종범','효조','한이']) assert.ok(n.givenNamePool.includes(name));
+  for(const name of ['다니엘','성문','자욱','종진','수종','준완','동열','종범','효조','한이','영신','대호','철원']) assert.ok(n.givenNamePool.includes(name));
   assert.ok(n.givenNamePool.some(s=>s.length===1));
 });
 

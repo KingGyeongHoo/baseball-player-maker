@@ -17,6 +17,7 @@ import {canAssignProSquad} from "./pro-positions";
 import {canPromoteToFirst} from "./pro-squads";
 import {syncJerseyNumbers} from "../jersey-numbers";
 import {seededPlayerName} from "./player-names";
+import {applyNamesake} from "./namesakes";
 import {captureEvaluationChange,capturePlayerEvaluations} from "./evaluation-lifecycle";
 import {discardRetiredPlayers} from "./retired-records";
 import {addDays,available,clamp,draftClubs,draftPlayers,emptyRecord,generatedTalentCohort,getPlayer,hash,params,previewPlayer,proRecoversAsPitcher,random,reputationScore,roleScore,train,updateReputation} from "./engine";
@@ -232,7 +233,7 @@ export function addRookieClass(s:GameState,year:number){
     p.grade=3;p.teamId=i%100;candidates.push(p);
   }
   const talents=generatedTalentCohort(candidates,`${s.seed}:graduates:${year}`);
-  for(const p of candidates){p.talent=talents.get(p.id)!;for(let week=0;week<70;week++)train(p,params["training.days"]);p.reputation=reputationScore(p);}
+  for(const p of candidates){p.talent=talents.get(p.id)!;applyNamesake(p,`${s.seed}:${p.id}`);for(let week=0;week<70;week++)train(p,params["training.days"]);p.reputation=reputationScore(p);}
   const state={...s,calendar:{...s.calendar,seasonYear:year},players:candidates,teams:Array.from({length:100},(_,id)=>({id,name:`가상고교 ${id+1}`,shortName:`고교 ${id+1}`,wins:0,losses:0,draws:0}))};
   const order=[...(w.seasons.at(-1)?.standings??[])].reverse().map(r=>r.teamId);
   for(let club=0;club<regularClubCount;club++)if(!order.includes(club))order.push(club);

@@ -22,14 +22,15 @@ export function generatePlayerName(random: () => number): string {
 
 // Private name stream: names depend on career seed and identity, not ability,
 // age or other simulation streams. The same save/seed remains replayable.
-export function seededPlayerName(seed: string): string {
+export function seededRandom(seed: string): () => number {
   let state = 2166136261;
   for (const c of seed) state = Math.imul(state ^ c.charCodeAt(0), 16777619);
-  return generatePlayerName(() => {
+  return () => {
     let a = state += 0x6D2B79F5;
     a = Math.imul(a ^ a >>> 15, a | 1);
     a ^= a + Math.imul(a ^ a >>> 7, a | 61);
     state >>>= 0;
     return ((a ^ a >>> 14) >>> 0) / 4294967296;
-  });
+  };
 }
+export const seededPlayerName = (seed: string): string => generatePlayerName(seededRandom(seed));

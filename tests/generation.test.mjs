@@ -33,13 +33,21 @@ const mean = values => values.reduce((sum, n) => sum + n, 0) / values.length;
 const initialOvr = (p, pitch) => e.ovr({ ...p, stats: p.initialStats }, pitch);
 const talents=(players,secondary=false)=>players.map(p=>p.talent[e.isPitcher(p.primaryRole)!==secondary?'pitching':'batting']);
 const histogram=values=>Array.from({length:11},(_,i)=>values.filter(n=>n===i).length);
+// 비주력 재능은 정해진 인원과 정확히 같다. 주력 재능은 실제 선수와 동명이인인 소수만 보너스로 올라가고 나머지는 정해진 인원 안에 있다
+const assertTalentIntake=players=>{
+ assert.deepEqual(histogram(talents(players,true)),[...talentIntake]);
+ const named=players.filter(p=>p.namesake),rest=histogram(talents(players.filter(p=>!p.namesake)));
+ assert.ok(named.length<=30,`동명이인 ${named.length}명`);assert.ok(talents(named).every(n=>n>=7));
+ rest.forEach((count,talent)=>assert.ok(count<=talentIntake[talent],`재능 ${talent}: ${count}`));
+ assert.equal(talentIntake.reduce((sum,n,i)=>sum+n-rest[i],0),named.length);
+};
 
 test('every fresh school class has exactly the descending 1,000-player talent intake in both primary and secondary skills',()=>{
  const s=e.createGame('pyramid-intake','피라미드','SP');
  assert.equal(talentIntake.reduce((sum,n)=>sum+n,0),1000);
  for(let i=1;i<talentIntake.length;i++)assert(talentIntake[i]<talentIntake[i-1]);
- for(const grade of [1,2,3])for(const secondary of [false,true])assert.deepEqual(histogram(talents(s.players.filter(p=>p.grade===grade),secondary)),[...talentIntake]);
- const main=talents(s.players.filter(p=>p.grade===1));assert.equal(mean(main),2.305);
+ for(const grade of [1,2,3])assertTalentIntake(s.players.filter(p=>p.grade===grade));
+ assert.equal(mean(talentIntake.flatMap((count,talent)=>Array(count).fill(talent))),2.305);
 });
 
 test('new annual school intake uses the pyramid without rerolling surviving or saved players',()=>{
@@ -48,7 +56,7 @@ test('new annual school intake uses the pyramid without rerolling surviving or s
  const save=require('../.test-build/lib/career-save.js'),restored=save.decodeCareerSave(JSON.stringify(save.encodeCareerSave(s))).state;
  assert.deepEqual(e.getPlayer(restored).talent,{batting:10,pitching:10});
  e.promote(restored);const incoming=restored.players.filter(p=>!old.has(p.id));
- assert.equal(incoming.length,1000);for(const secondary of [false,true])assert.deepEqual(histogram(talents(incoming,secondary)),[...talentIntake]);
+ assert.equal(incoming.length,1000);assertTalentIntake(incoming);
  for(const player of restored.players.filter(p=>old.has(p.id)))assert.deepEqual(player.talent,old.get(player.id));
 });
 
